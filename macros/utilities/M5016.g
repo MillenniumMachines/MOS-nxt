@@ -119,7 +119,6 @@ if { !exists(global.nxtProbeVirtualTsZ) }
 else
     set global.nxtProbeVirtualTsZ = { var.zAct }
 echo "M5016: nxtProbeVirtualTsZ = " ^ global.nxtProbeVirtualTsZ ^ " mm (datum platen Z)"
-M98 P"nxt-probe-virtual-sync.g"
 
 ; Park Z before moving / computing reference surface
 G27 Z1
@@ -199,6 +198,10 @@ else
 
     set global.nxtDeltaMachine = { var.refZ - var.zAct }
     echo "M5016: nxtDeltaMachine = " ^ global.nxtDeltaMachine ^ " mm (Z_ref - Z_act)"
+
+; Save the datum now, not only at the next Configuration Save: a restart would bring back the
+; old one from nxt-user-vars.g. Saved once here, so a cancel above leaves the saved datum as it was.
+M98 P"nxt-probe-virtual-sync.g"
 
 G27 Z1
 

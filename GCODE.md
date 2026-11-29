@@ -288,7 +288,7 @@ Mill **paper-touch** Z from Phase 0 / `M5016` V1 is geometry for `nxtDeltaMachin
 
 Temporarily zeros Z deflection during hits, then restores.
 
-**Results (R1 or first run with virtual unset):** Sets `global.nxtRefSurfaceProbed`, `global.nxtLastProbeResult`, **`global.nxtProbeVirtualTsZ`** (`meanZ − nxtDeltaMachine`), session mill cache under the probe index, and rewrites **`0:/sys/nxt-probe-virtual.g`**. Successful **`M5016`** writes platen virtual and **`nxt-probe-virtual-sync.g`** (does not null it). Geometry Save rewrites virtual from the new setter Z; missing live OM is not a change. Explicit invalidate: **`nxt-probe-virtual-clear.g`**.
+**Results (R1 or first run with virtual unset):** Sets `global.nxtRefSurfaceProbed`, `global.nxtLastProbeResult`, **`global.nxtProbeVirtualTsZ`** (`meanZ − nxtDeltaMachine`), session mill cache under the probe index, and rewrites **`0:/sys/nxt-probe-virtual.g`**. Successful **`M5016`** runs **`nxt-probe-virtual-sync.g`** once it has the datum, which writes the virtual and the toolsetter datum (`nxtDeltaMachine`, `nxtToolSetterPos`, `nxtTouchProbeRefPos`) to `nxt-probe-virtual.g`. `nxt.g` loads that file after `nxt-user-vars.g` (both times), so the datum survives a restart without a Configuration Save. Geometry Save sets the live datum to the saved values and runs the same sync; missing live OM is not a change. Explicit invalidate: **`nxt-probe-virtual-clear.g`**.
 
 ---
 

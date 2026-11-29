@@ -1,6 +1,9 @@
-; Example: mill length datum = M5016 platen Z_act (nxtProbeVirtualTsZ).
-; Copied from M5016 via nxt-probe-virtual-sync.g, or set in nxt-user-vars.g.
-; Loaded by nxt.g after nxt-user-vars.g when the file exists.
+; Example: mill length datum = M5016 platen Z_act (nxtProbeVirtualTsZ), and the toolsetter datum.
+; Written by nxt-probe-virtual-sync.g after M5016 / G6511 / geometry Save, or set in nxt-user-vars.g.
+; Loaded by nxt.g after nxt-user-vars.g (both times) when the file exists.
 ; Explicit invalidate: M98 P"nxt-probe-virtual-clear.g"
 ;
 ; set global.nxtProbeVirtualTsZ = -42.123
+; set global.nxtDeltaMachine = -41.5
+; set global.nxtToolSetterPos = {292.5, 179, -68.813}
+; set global.nxtTouchProbeRefPos = {292.5, 129.3, -110.05}

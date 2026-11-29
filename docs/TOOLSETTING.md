@@ -70,7 +70,7 @@ With pad virtual (live or persisted after a T49 G6511), every mill is measured *
 
 1.  A tool change from Cutter A (e.g. T1) to Cutter B (e.g. T7) is commanded from DWC or CAM — **not** only at job start.
 2.  **No measurement of T1 on tfree.**
-3.  After **M999**, mill cache is empty: tpost still uses **persisted `nxtProbeVirtualTsZ`**. A new T49 **G6511 R1** refreshes it from the reference surface.
+3.  After **M999**, mill cache is empty: tpost still uses **persisted `nxtProbeVirtualTsZ`** (and the datum `nxtDeltaMachine`) from `nxt-probe-virtual.g`, which M5016 and G6511 write and `nxt.g` loads after `nxt-user-vars.g`. A new T49 **G6511 R1** refreshes the virtual from the reference surface.
 4.  **Measure "New" Tool:** Cutter B on the **toolsetter**.
 5.  **Calculate Offset:** `New_Offset = -(Z_act_B − virtual)`.
 6.  **Apply & Cache:** `G10 L1` on B and cache `Z_act_B` for session diagnostics.
