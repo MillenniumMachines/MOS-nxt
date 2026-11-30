@@ -75,13 +75,13 @@ var overtravel = { exists(param.O) ? param.O : 2.0 }
 ; guided cycles. The X-face (probed in X) runs along Y, so its length is I; the Y-face runs along X: H.
 var faceLenX = { param.I }
 var faceLenY = { param.H }
-; The start can be up to C inside the corner, and the face helper measures along each side
-; from the start, so sample each side over its length minus C. That keeps the far point at
-; least E from the far end.
-var sampleLenX = { var.faceLenX - var.clearance }
-var sampleLenY = { var.faceLenY - var.clearance }
+; As in MillenniumOS, the jog point is taken as the corner: the face helper places the points
+; E, half the length and the length minus E along each face from it. Jog within E of the
+; corner, or the far point can land past the far end.
+var sampleLenX = { var.faceLenX }
+var sampleLenY = { var.faceLenY }
 if { var.sampleLenX <= var.cornerOffset || var.sampleLenY <= var.cornerOffset }
-    abort { "G6520: H and I must each be more than C + E (" ^ (var.clearance + var.cornerOffset) ^ " mm)" }
+    abort { "G6520: H and I must each be more than E (" ^ var.cornerOffset ^ " mm)" }
 
 var dirX = { (param.N == 0 || param.N == 3) ? -1 : 1 }
 var dirY = { (param.N == 0 || param.N == 1) ? 1 : -1 }
