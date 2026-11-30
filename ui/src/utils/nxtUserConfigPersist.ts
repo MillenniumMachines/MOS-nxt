@@ -7,6 +7,8 @@ import {
   buildNxtUserVarsGcode,
   snapshotConfigFromOm,
   applyDatumVirtualFromSetter,
+  formatPersistedNumber,
+  formatPersistedVector,
   emptyConfigDraft,
   probeGeometryChanged,
   setterDatumZ
@@ -206,11 +208,17 @@ export async function persistNxtUserConfig(
   if (opts.sendCode && connected) {
     try {
       if (probeGeometryChanged(live, draft)) {
+        // nxt-probe-virtual-sync.g writes the live datum to nxt-probe-virtual.g, which nxt.g
+        // loads after nxt-user-vars.g, so the live values must be the saved ones first.
+        // (Formatted as nxt-user-vars.g is, so both files hold the same values.)
+        await ensureSetFirmwareGlobal('nxtDeltaMachine', formatPersistedNumber(draft.nxtDeltaMachine), opts.sendCode)
+        await ensureSetFirmwareGlobal('nxtToolSetterPos', formatPersistedVector(draft.nxtToolSetterPos), opts.sendCode)
+        await ensureSetFirmwareGlobal('nxtTouchProbeRefPos', formatPersistedVector(draft.nxtTouchProbeRefPos), opts.sendCode)
         const z = setterDatumZ(draft.nxtToolSetterPos)
         if (z != null) {
           await ensureSetFirmwareGlobal('nxtProbeVirtualTsZ', String(z), opts.sendCode)
-          await opts.sendCode('M98 P"nxt-probe-virtual-sync.g"')
         }
+        await opts.sendCode('M98 P"nxt-probe-virtual-sync.g"')
       }
     } catch (e) {
       console.warn('nxt: probe virtual rewrite after geometry Save', e)

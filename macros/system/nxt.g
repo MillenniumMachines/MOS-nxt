@@ -11,7 +11,8 @@
 ;   2) nxt-custom-globals.g    — only if Custom sentinel/overlays (if !exists → null)
 ;   3) optional MOS import / tool table / probe-wcs
 ;   4) nxt-user-vars.g         — operator Save overlay (set only)
-;   4b) nxt-probe-virtual.g    — persisted datum platen Z (after user-vars)
+;   4b) nxt-probe-virtual.g    — persisted probe virtual + toolsetter datum (after user-vars,
+;                                and again after the RGB re-apply of user-vars below)
 ;   5) board pack, tools, workplaces (nxt-user-wcs.g), boot checks, plugins, RGB, …
 ;   6) nxt-user-overrides.g    — last wins, then nxtLoaded
 ; Arm motor/VFD via Status / M80.9 only — never block boot with M291 (locks nxt.g on SD).
@@ -228,6 +229,10 @@ if { fileexists("0:/sys/nxt-rgb-colours.g") }
 ; Legacy colour files may still set them; re-apply user-vars so Configuration wins.
 if { fileexists("0:/sys/nxt-user-vars.g") }
     M98 P"nxt-user-vars.g"
+    ; That also brought back user-vars' probe virtual and datum, which can be older than the
+    ; ones M5016 / G6511 saved: load those again so they win (as at 4b).
+    if { fileexists("0:/sys/nxt-probe-virtual.g") }
+        M98 P"nxt-probe-virtual.g"
 
 ; Legacy docs used T3 for RGBW; RRF M950 uses T2. Coerce once before M950.
 if { exists(global.nxtRGBType) && global.nxtRGBType == 3 }

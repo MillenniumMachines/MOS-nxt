@@ -792,7 +792,7 @@ export function formatPersistedVector(value: unknown): string {
   return `{${vec.join(', ')}}`
 }
 
-function formatPersistedNumber(value: number | null | undefined): string {
+export function formatPersistedNumber(value: number | null | undefined): string {
   return value !== null && value !== undefined ? String(value) : 'null'
 }
 
