@@ -1,4 +1,5 @@
-; nxt-ts-large-tool.g — INTERNAL (tpost): find the lowest point of a tool wider than the toolsetter pad
+; nxt-ts-large-tool.g — INTERNAL (nxt-ts-measure.g, for tpost and G37): find the lowest point of a
+; tool wider than the toolsetter pad
 ;
 ; As MillenniumOS G37: when the tool radius (nxtTT[tool][0], M4000 R) is larger than the pad
 ; radius (nxtToolSetterRadius), the cutting edge can be at the rim with a recessed centre (face
@@ -30,7 +31,7 @@ if { var.padR <= 0 || var.toolR <= var.padR }
 var points = { ceil((2 * pi * var.toolR) / (2 * var.padR)) }
 var safeZ = { move.axes[2].machinePosition }
 var probeId = { global.nxtToolSetterID }
-echo { "tpost.g: tool radius " ^ var.toolR ^ " mm is larger than the toolsetter pad (" ^ var.padR ^ " mm): probing " ^ var.points ^ " rim points" }
+echo { "nxt-ts-large-tool: tool radius " ^ var.toolR ^ " mm is larger than the toolsetter pad (" ^ var.padR ^ " mm): probing " ^ var.points ^ " rim points" }
 
 var bestZ = { param.Z }
 var bestX = null
@@ -41,7 +42,7 @@ while { iterations < var.points }
     var tX = { param.X + var.toolR * cos(var.a) }
     var tY = { param.Y + var.toolR * sin(var.a) }
     if { var.tX < move.axes[0].min || var.tX > move.axes[0].max || var.tY < move.axes[1].min || var.tY > move.axes[1].max }
-        echo { "tpost.g: rim point " ^ (iterations + 1) ^ " is outside the machine limits, skipped" }
+        echo { "nxt-ts-large-tool: rim point " ^ (iterations + 1) ^ " is outside the machine limits, skipped" }
         continue
     G53 G0 Z{var.safeZ}
     G53 G0 X{var.tX} Y{var.tY}
@@ -57,10 +58,10 @@ while { iterations < var.points }
     G53 G0 Z{var.safeZ}
 
 if { var.bestX == null }
-    echo { "tpost.g: no rim point is lower than the centre (" ^ var.probed ^ " of " ^ var.points ^ " probed)" }
+    echo { "nxt-ts-large-tool: no rim point is lower than the centre (" ^ var.probed ^ " of " ^ var.points ^ " probed)" }
     G53 G0 X{param.X} Y{param.Y}
     M99
 
-echo { "tpost.g: lowest rim point at X" ^ var.bestX ^ " Y" ^ var.bestY ^ ", " ^ (var.bestZ - param.Z) ^ " mm below the centre (" ^ var.probed ^ " of " ^ var.points ^ " probed)" }
+echo { "nxt-ts-large-tool: lowest rim point at X" ^ var.bestX ^ " Y" ^ var.bestY ^ ", " ^ (var.bestZ - param.Z) ^ " mm below the centre (" ^ var.probed ^ " of " ^ var.points ^ " probed)" }
 G53 G0 X{var.bestX} Y{var.bestY}
 set global.nxtTsRimXY = { var.bestX, var.bestY }
