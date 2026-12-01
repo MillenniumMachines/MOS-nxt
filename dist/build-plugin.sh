@@ -129,6 +129,8 @@ echo "Checking no millis() in macros (use state.upTime*1000+state.msUpTime)..."
 node "${ROOT}/dist/check-no-millis.mjs" || exit 1
 echo "Checking RRF caret-as-power misuse..."
 node "${ROOT}/dist/check-rrf-caret-power.mjs" || exit 1
+echo "Checking probe pin polarity at boot..."
+node "${ROOT}/dist/check-probe-pin-polarity.mjs" || exit 1
 echo "Checking G6512 single-axis call contract..."
 node "${ROOT}/dist/check-g6512-axis-contract.mjs" || exit 1
 echo "Checking G6512 deflection math..."

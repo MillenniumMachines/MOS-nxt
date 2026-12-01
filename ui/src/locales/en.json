@@ -94,6 +94,8 @@
       "outputAux3": "Aux 3",
       "outputGpHint": "Select a named board pin (Mist, Coolant, Relay, Aux, …). Clear to unassign. Pins already used by another role are shown disabled.",
       "outputRoleConflict": "{role} already uses this pin — clear that role first, or pick another pin.",
+      "probePolarityFromFile": "At boot, {file} sets this pin instead, so a change to Invert pin lasts only until a restart. To keep it, edit the pin in that file (a ! before the pin name inverts it), or delete the file so the board pack sets the pin with this setting.",
+      "probePolarityFromMachineConfig": "The board pack isn't loaded, so your machine config sets this pin at boot, and a change to Invert pin lasts only until a restart. To keep it, edit the pin there, or set Pack load preference to Auto.",
       "outputTestHint": "Hold to turn the output on (M42 for gpOut, M106 for fan-mode pins); release to turn it off. Pointer is captured so leaving the button does not drop the OFF command.",
       "boardFanPins": "Board pins as fans",
       "boardFanPinsHint": "Selected pins are created as M950 F (not gpOut). Default: Aux 1 (any motor voltage). Save + reboot/board pack reload required to recreate hardware.",

@@ -52,6 +52,15 @@ jobs:
       - name: Check OM global hygiene
         run: node dist/check-om-global-budget.mjs
 
+  probe-pin-polarity:
+    name: Probe pin polarity at boot
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check board packs apply the Invert pin settings
+        run: node dist/check-probe-pin-polarity.mjs
+
   g6512-axis-contract:
     name: G6512 single-axis call contract
     runs-on: ubuntu-latest
