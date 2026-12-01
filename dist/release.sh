@@ -15,6 +15,8 @@ echo "Checking G6512 single-axis call contract..."
 node "${ROOT}/dist/check-g6512-axis-contract.mjs" || exit 1
 echo "Checking G6512 deflection math..."
 node "${ROOT}/dist/check-g6512-deflection-math.mjs" || exit 1
+echo "Checking G6510 return to the jog start..."
+node "${ROOT}/dist/check-g6510-return.mjs" || exit 1
 echo "Checking G6512.1 touch sampling..."
 node "${ROOT}/dist/check-g6512-1-sampling.mjs" || exit 1
 echo "Checking G6512 touch sampling..."
