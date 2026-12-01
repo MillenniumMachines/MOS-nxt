@@ -234,8 +234,7 @@ s_actual = s_current × (d2_measured - d1_measured) / (d2_actual - d1_actual)
    
 5. **Apply Correction**:
    - Update firmware: `M92 X{s_new}`
-   - Add to config.g for persistence
-   - Restart or reload configuration
+   - Persist with the Calibration panel's **Save** (see **Save calibration** in §4.1)
 
 6. **Verify**:
    - Re-measure both dimensions
@@ -456,7 +455,11 @@ echo {sensors.probes[global.nxtToolSetterID].value[0]}
 | `G9000` | Probe-mode 8/16/24: probe → away → re-probe ×3 per leg (backlash only); XY via `M5018 … R0` then `J0 H±1` |
 | `M4005` / `M4006` | Job preamble: version check + require non-zero deflection when touch probe on |
 
-**Save calibration:** uploads `nxt-user-vars.g` (`nxtProbeDeflection`, `nxtTouchProbeRefPos`, `nxtToolSetterPos`, `nxtDeltaMachine`, finite **`nxtProbeVirtualTsZ`**; on **Custom** also `nxtCustom*Steps` / `nxtCustom*Backlash`). Blocked when touch probe is on and D is unset / factory zero / recheck pending. On **Custom** platform, also regenerates pack overlays (`steps.g`, `drives-overlay.g` with `M425`).
+**Save calibration:** uploads `nxt-user-vars.g` (`nxtProbeDeflection`, `nxtTouchProbeRefPos`, `nxtToolSetterPos`, `nxtDeltaMachine`, finite **`nxtProbeVirtualTsZ`**, plus the steps/mm and backlash applied this session). Blocked when touch probe is on and D is unset / factory zero / recheck pending.
+
+- **Custom** platform: steps/backlash go to `nxtCustom*Steps` / `nxtCustom*Backlash`, and Save regenerates the pack overlays (`steps.g`, `drives-overlay.g` with `M425`). Save also sets them live, so the Configuration tab's Custom fields pick them up (a field you've edited since keeps your edit) and a later Configuration Save doesn't write the old values back.
+- **Other platforms** (`v1.5`, `v1.6`, `v2.0-milo`, `v2.0-miley`, or no pack): steps/backlash go to `nxtCalSteps` / `nxtCalBacklash`, each `{X, Y, Z, A}` with `null` for an axis not calibrated. Save merges this session's values into the saved ones, so axes can be calibrated one at a time. `nxt.g` runs `nxt-cal-apply.g` near the end of boot, after `config.g` (and `user-config.g`), the board/machine pack and plugin init, so **the saved values override `M92` / `M425` set there**. `nxt-user-overrides.g` still runs after it.
+- To go back to the machine config's values on a non-Custom platform, run `set global.nxtCalSteps = null` (or `nxtCalBacklash`), then **Save** in Configuration.
 
 ### 4.2 Implementation Approach
 
@@ -534,7 +537,7 @@ Two implementation approaches are possible:
    ```
 
 3. **Calibration Results Storage**:
-   - `0:/sys/nxt-user-vars.g` for globals (`nxtProbeDeflection`; Custom: `nxtCustomX/Y/Z/ASteps`, `nxtCustom*Backlash`)
+   - `0:/sys/nxt-user-vars.g` for globals (`nxtProbeDeflection`; Custom: `nxtCustomX/Y/Z/ASteps`, `nxtCustom*Backlash`; other platforms: `nxtCalSteps` / `nxtCalBacklash`, applied at boot by `nxt-cal-apply.g`)
    - Custom platform: regenerate `0:/sys/nxt-user-custom/steps.g` and `drives-overlay.g` (`M92` / `M425`)
    - A steps also kept consistent with MosFourthAxis via live `M4806`
 

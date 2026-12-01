@@ -4,6 +4,7 @@
 import { NXT_PROBE_TOOL_ID } from './nxtProbeToolId'
 import { migrateLegacyBoardKitKey, migratePlatformProfileId, nxtBoardPackRelPath } from './nxtBoardManifest'
 import { readFirmwareGlobal } from './nxtToolChangerOm'
+import { formatCalAxisVector, readCalAxisVector, type NxtCalAxisVector } from './nxtCalibrationMath'
 
 export type NxtUserConfigDraft = {
   nxtFeatureTouchProbe: boolean
@@ -95,6 +96,12 @@ export type NxtUserConfigDraft = {
   nxtCustomYBacklash: number | null
   nxtCustomZBacklash: number | null
   nxtCustomABacklash: number | null
+  /**
+   * Calibration panel steps/mm (M92) and backlash (M425) on non-Custom platforms, {X, Y, Z, A};
+   * null = not calibrated. nxt-cal-apply.g re-applies them near the end of nxt.g.
+   */
+  nxtCalSteps: NxtCalAxisVector | null
+  nxtCalBacklash: NxtCalAxisVector | null
 }
 
 export const NXT_USER_VARS_PERSISTED_KEYS = [
@@ -177,7 +184,9 @@ export const NXT_USER_VARS_PERSISTED_KEYS = [
   'nxtCustomXBacklash',
   'nxtCustomYBacklash',
   'nxtCustomZBacklash',
-  'nxtCustomABacklash'
+  'nxtCustomABacklash',
+  'nxtCalSteps',
+  'nxtCalBacklash'
 ] as const
 
 export type MachineListContext = {
@@ -498,7 +507,9 @@ export function emptyConfigDraft(): NxtUserConfigDraft {
     nxtCustomXBacklash: null,
     nxtCustomYBacklash: null,
     nxtCustomZBacklash: null,
-    nxtCustomABacklash: null
+    nxtCustomABacklash: null,
+    nxtCalSteps: null,
+    nxtCalBacklash: null
   }
 }
 
@@ -662,7 +673,17 @@ export function snapshotConfigFromOm(globalVal: unknown): NxtUserConfigDraft {
   draft.nxtCustomYBacklash = readConfigNumber(readFirmwareGlobal(globalVal, 'nxtCustomYBacklash'))
   draft.nxtCustomZBacklash = readConfigNumber(readFirmwareGlobal(globalVal, 'nxtCustomZBacklash'))
   draft.nxtCustomABacklash = readConfigNumber(readFirmwareGlobal(globalVal, 'nxtCustomABacklash'))
+  carryCalibrationFromOm(draft, globalVal)
   return draft
+}
+
+/**
+ * Saved steps/backlash vectors from the OM. Configuration has no fields for them, so its Save
+ * takes them from here: a draft loaded before a Calibration Save would otherwise drop them.
+ */
+export function carryCalibrationFromOm(draft: NxtUserConfigDraft, globalVal: unknown): void {
+  draft.nxtCalSteps = readCalAxisVector(readFirmwareGlobal(globalVal, 'nxtCalSteps'))
+  draft.nxtCalBacklash = readCalAxisVector(readFirmwareGlobal(globalVal, 'nxtCalBacklash'))
 }
 
 /** Mirror nxt-mos-import.g — fill only where draft field is still unset. */
@@ -1021,6 +1042,20 @@ export function buildNxtUserVarsGcode(config: NxtUserConfigDraft): string {
       '; Custom platform (ensure-set — nxt-custom-globals.g declares at boot when Custom active)'
     )
     lines.push(...customLines)
+  }
+
+  // Calibration panel M92 / M425 on non-Custom platforms (#70): declared on use, omitted when unset
+  // (OM budget). nxt-cal-apply.g applies them after config.g and the packs, so they win.
+  const calLines: string[] = []
+  if (config.nxtCalSteps != null) {
+    calLines.push(gcodeEnsureSetGlobal('nxtCalSteps', formatCalAxisVector(config.nxtCalSteps)))
+  }
+  if (config.nxtCalBacklash != null) {
+    calLines.push(gcodeEnsureSetGlobal('nxtCalBacklash', formatCalAxisVector(config.nxtCalBacklash)))
+  }
+  if (calLines.length) {
+    lines.push('', '; Calibrated steps/mm (M92) and backlash (M425), {X, Y, Z, A}; null = not calibrated')
+    lines.push(...calLines)
   }
 
   return lines.join('\n')

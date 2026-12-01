@@ -1766,6 +1766,8 @@ import {
   nxtConfigPendingInOm,
   nxtUserVarsPresentInOm,
   snapshotConfigFromOm,
+  carryCalibrationFromOm,
+  readConfigNumber,
   formatPersistedStringVector,
   isFactoryZeroDeflection,
   type NxtUserConfigDraft
@@ -1794,7 +1796,9 @@ import { readFirmwareGlobal } from '../../utils/nxtToolChangerOm'
 import { isAtcPluginInstalled, isArborCtlFirmwareLive } from '../../utils/nxtInstalledPlugins'
 import {
   probeTipDiameterMm,
-  suspectTipDiameterAsRadius
+  suspectTipDiameterAsRadius,
+  NXT_CUSTOM_CAL_KEYS,
+  syncUneditedFromLive
 } from '../../utils/nxtCalibrationMath'
 import {
   isRgbLightHardwareConfigured,
@@ -2286,6 +2290,16 @@ export default defineNxtComponent({
 
     isCustomPlatform(): boolean {
       return this.configDraft.nxtPlatformProfile === 'custom'
+    },
+
+    /** Live Custom steps/backlash (NXT_CUSTOM_CAL_KEYS); Calibration Save can change them while this tab stays mounted. */
+    customCalLive(): Record<string, number | null> {
+      const g = this.$store.state.machine.model.global
+      const out: Record<string, number | null> = {}
+      for (const key of NXT_CUSTOM_CAL_KEYS) {
+        out[key] = readConfigNumber(readFirmwareGlobal(g, key))
+      }
+      return out
     },
 
     customAxisLetters(): Array<'X' | 'Y' | 'Z' | 'A'> {
@@ -3599,6 +3613,8 @@ export default defineNxtComponent({
             return
           }
         }
+        // No fields here for Calibration's saved steps/backlash: keep what the machine has now.
+        carryCalibrationFromOm(this.configDraft, this.$store.state.machine.model.global)
         const result = await persistNxtUserConfig(this.configDraft, {
           sendCode: (c) => this.sendCode(c),
           isConnected: this.isConnected,
@@ -4040,6 +4056,9 @@ export default defineNxtComponent({
   },
 
   watch: {
+    customCalLive(after: Record<string, number | null>, before: Record<string, number | null> | undefined) {
+      syncUneditedFromLive(this.configDraft, before, after, NXT_CUSTOM_CAL_KEYS)
+    },
     showToolSetterPosDialog(val: boolean) {
       const pos = this.configDraft.nxtToolSetterPos
       if (val && pos && Array.isArray(pos)) {
