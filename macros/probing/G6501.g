@@ -2,6 +2,9 @@
 ;
 ; Three triangulated OD touches at 0/120/240 deg via G6513 (same geometry
 ; family as G6501.1). C = approach clearance (outside air before OD).
+; nxt-probe-circle-fit.g fits the circle through the raw touches (G6513 C0) and
+; applies the tip radius along each radius, so the centre doesn't depend on
+; where the probe starts (#75).
 ; Raises to startZ between touches. After fit: M400, raise to startZ
 ; with XY pinned, then G53 G1 to circumcenter XY. G10 uses the fit.
 ;
@@ -91,7 +94,7 @@ while { iterations < var.numPoints - 1 }
     var tPY = { var.sY + (var.bR - var.overtravel) * sin(var.probeAngle) }
     set var.probePoints[var.pointNo][0][1] = { var.tPX, var.tPY, var.probeZ }
 
-G6513 I{var.probeI} P{var.probePoints} S{var.startZ} R{var.retries}
+G6513 I{var.probeI} P{var.probePoints} S{var.startZ} R{var.retries} C0
 
 var result = { global.nxtAbsPos }
 var pXY = { vector(3, null) }
@@ -108,52 +111,14 @@ if { var.pXY[1][0] == null || var.pXY[1][1] == null }
 if { var.pXY[2][0] == null || var.pXY[2][1] == null }
     abort { "G6501: Null hit 2 from G6513" }
 
-var x1 = { var.pXY[0][0] }
-var y1 = { var.pXY[0][1] }
-var x2 = { var.pXY[1][0] }
-var y2 = { var.pXY[1][1] }
-var x3 = { var.pXY[2][0] }
-var y3 = { var.pXY[2][1] }
-
-; Vector circumcenter: A = P2-P1, B = P3-P1 (not P3-P2 — that parks at a hit)
-var ax = { var.x2 - var.x1 }
-var ay = { var.y2 - var.y1 }
-var bx = { var.x3 - var.x1 }
-var by = { var.y3 - var.y1 }
-var d = { 2 * (var.ax * var.by - var.ay * var.bx) }
-
-if { abs(var.d) < 1e-7 }
-    abort { "G6501: Degenerate boss fit (collinear hits) — check D/O/centering" }
-
-var ma = { var.ax * var.ax + var.ay * var.ay }
-var mb = { var.bx * var.bx + var.by * var.by }
-var calculatedCenterX = { var.x1 + (var.by * var.ma - var.ay * var.mb) / var.d }
-var calculatedCenterY = { var.y1 + (var.ax * var.mb - var.bx * var.ma) / var.d }
-
-; RRF ^ is string concat — use multiply for squares (not ^2)
-var dx0 = { var.calculatedCenterX - var.x1 }
-var dy0 = { var.calculatedCenterY - var.y1 }
-var dx1 = { var.calculatedCenterX - var.x2 }
-var dy1 = { var.calculatedCenterY - var.y2 }
-var dx2 = { var.calculatedCenterX - var.x3 }
-var dy2 = { var.calculatedCenterY - var.y3 }
-var r0 = { sqrt(var.dx0 * var.dx0 + var.dy0 * var.dy0) }
-var r1 = { sqrt(var.dx1 * var.dx1 + var.dy1 * var.dy1) }
-var r2 = { sqrt(var.dx2 * var.dx2 + var.dy2 * var.dy2) }
-var avgDiameter = { (2 * var.r0 + 2 * var.r1 + 2 * var.r2) / 3 }
-
-echo "G6501: radii r0=" ^ var.r0 ^ " r1=" ^ var.r1 ^ " r2=" ^ var.r2
-var rMin = { var.r0 }
-var rMax = { var.r0 }
-if { var.r1 < var.rMin }
-    set var.rMin = { var.r1 }
-if { var.r2 < var.rMin }
-    set var.rMin = { var.r2 }
-if { var.r1 > var.rMax }
-    set var.rMax = { var.r1 }
-if { var.r2 > var.rMax }
-    set var.rMax = { var.r2 }
-var rSpread = { var.rMax - var.rMin }
+; Circle through the raw touches, tip radius applied along each radius (#75)
+var tx = { var.pXY[0][0], var.pXY[1][0], var.pXY[2][0] }
+var ty = { var.pXY[0][1], var.pXY[1][1], var.pXY[2][1] }
+M98 P"nxt-probe-circle-fit.g" X{var.tx} Y{var.ty} S-1
+var calculatedCenterX = { global.nxtCircleFit[0] }
+var calculatedCenterY = { global.nxtCircleFit[1] }
+var avgDiameter = { global.nxtCircleFit[2] }
+var rSpread = { global.nxtCircleFit[3] }
 var rLimit = { param.D * 0.25 }
 if { var.rSpread > var.rLimit }
     abort { "G6501: Radii disagree — check D/O/centering (do not park at wall)" }

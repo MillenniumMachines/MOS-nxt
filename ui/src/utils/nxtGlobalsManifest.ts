@@ -61,6 +61,7 @@ export const NXT_GLOBAL_MANIFEST: NxtGlobalManifestEntry[] = [
   { key: 'nxtProbeSampleOuterRetries', description: 'G6512 extra sample blocks after failed spread (default nxt-vars.g)' },
   { key: 'nxtCornerOffset', description: 'Along-face inset from corner before Z dive (mm); G6508/G6509/G6520 when E omitted' },
   { key: 'nxtFaceLineN', description: 'Session: last nxt-probe-face-line point count (1 or 3)' },
+  { key: 'nxtCircleFit', description: 'Session: last nxt-probe-circle-fit {centre X, centre Y, diameter, radius spread} (G6500/G6501)' },
   { key: 'nxtFaceCornerX', description: 'Session: nxt-corner-intersect corner X (mm)' },
   { key: 'nxtFaceCornerY', description: 'Session: nxt-corner-intersect corner Y (mm)' },
   { key: 'nxtFaceThetaDeg', description: 'Session: nxt-corner-intersect skew (deg)' },
