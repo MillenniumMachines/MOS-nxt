@@ -38,6 +38,9 @@ if { !var.skipSelect && state.currentTool != global.nxtProbeToolID }
     echo "nxt-probe-tool-ready: Selecting touch probe T" ^ global.nxtProbeToolID
     T{global.nxtProbeToolID}
     set var.didSelect = true
+    ; A cancelled tool change keeps the old tool (or none): don't probe with it (#77).
+    if { state.currentTool != global.nxtProbeToolID }
+        abort { "nxt-probe-tool-ready: touch probe T" ^ global.nxtProbeToolID ^ " not loaded (tool change cancelled)" }
 
 ; Q1 prompt if a wait is still needed (not already on probe, T did not run tpre).
 var needWait = false

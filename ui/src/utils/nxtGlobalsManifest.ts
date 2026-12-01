@@ -75,7 +75,7 @@ export const NXT_GLOBAL_MANIFEST: NxtGlobalManifestEntry[] = [
   { key: 'nxtToolSetterRefDir', description: 'V2 ref pad side: 0=Left(+X) 1=Right(-X) 2=Back(+Y) 3=Front(-Y); operator at front' },
   { key: 'nxtToolSetterProbeTravelMm', description: 'Downward travel from known Z (mill tpost platen; G6511 mill-touch) (mm)' },
   { key: 'nxtToolChangeState', description: 'Tool-change macro state' },
-  { key: 'nxtToolChangeCancelled', description: 'Operator cancelled tfree/tpre; tpost skips measure; firmware never issues T' },
+  { key: 'nxtToolChangeCancelled', description: 'Operator cancelled tfree/tpre; tpost skips measure; the change ends on the old tool (tfree) or none (tpre)' },
   { key: 'nxtCoolantAirID', description: 'Coolant air GP out ID' },
   { key: 'nxtCoolantMistID', description: 'Coolant mist GP out ID (Scylla preferred P4)' },
   { key: 'nxtCoolantFloodID', description: 'Coolant flood GP out ID (Scylla preferred P3)' },
