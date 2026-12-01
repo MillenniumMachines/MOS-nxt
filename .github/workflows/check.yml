@@ -88,6 +88,15 @@ jobs:
       - name: Check calibration math self-test
         run: node dist/check-calibration-math.mjs
 
+  rotation-skew-math:
+    name: Rotation skew math
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check skew maths and the G6502 / G6503 fit lines
+        run: node dist/check-rotation-skew-math.mjs
+
   line-endings:
     name: LF line endings (no CRLF)
     runs-on: ubuntu-latest

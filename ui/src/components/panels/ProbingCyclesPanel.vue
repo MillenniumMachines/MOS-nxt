@@ -412,7 +412,7 @@
                             hide-details
                           />
                         </v-col>
-                        <v-col cols="12" sm="6" md="4" v-if="selectedCycle === 'G6503'">
+                        <v-col cols="12" sm="6" md="4" v-if="selectedCycle === 'G6502' || selectedCycle === 'G6503'">
                           <v-text-field
                             v-model.number="params.pointsPerFace"
                             :label="$t('plugins.nxt.panels.probingCycles.pointsPerFace')"
@@ -515,7 +515,7 @@ interface CycleParams {
   /** Face length (S) for G6510 X/Y multi-point */
   faceLengthS: number | null
   retries: number | null
-  /** Points per face (N) for G6503 rectangle block; default 2 */
+  /** Points per face (N) for G6502 pocket / G6503 block; default 2 */
   pointsPerFace: number | null
 }
 
@@ -593,7 +593,8 @@ export default defineNxtComponent({
         G6502: {
           gcode: 'G6502',
           name: 'Rectangle Pocket',
-          description: 'Probes all 4 edges of a rectangular pocket in X and Y to find the center.',
+          description:
+            'Probes the walls of a rectangular pocket from inside to find the center and skew (default 2 points per wall, inset from corners). Jog over the approximate center first. Raise points per wall under Optional Parameters if needed.',
           icon: 'mdi-rectangle-outline',
           params: ['W', 'H', 'L', 'C']
         },
@@ -857,9 +858,9 @@ export default defineNxtComponent({
           throw new Error(this.$t('plugins.nxt.panels.probingCycles.cornerRequired').toString())
         }
         gcode += ` N${this.params.corner}`
-      } else if (this.selectedCycle === 'G6503') {
+      } else if (this.selectedCycle === 'G6502' || this.selectedCycle === 'G6503') {
         // Blank keeps the macro default (2). Anything else must be a whole
-        // number 2-5: G6503 spaces points by (N - 1), so 2.5 lands past the corner.
+        // number 2-5: the macros space points by (N - 1), so 2.5 lands past the corner.
         const nPts = this.params.pointsPerFace
         if (nPts != null && String(nPts) !== '') {
           const n = Number(nPts)
