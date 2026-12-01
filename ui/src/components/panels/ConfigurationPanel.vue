@@ -657,6 +657,22 @@
                 </v-select>
               </v-col>
             </v-row>
+            <v-row v-if="showSpindleType">
+              <v-col cols="12">
+                <v-select
+                  :model-value="spindleTypeValue"
+                  :items="spindleTypeItems"
+                  item-title="title"
+                  item-value="value"
+                  label="VFD run inputs"
+                  :disabled="uiFrozen || !isConnected || spindleTypeBusy || !spindleTypeEditable"
+                  :loading="spindleTypeBusy"
+                  @update:model-value="onSpindleType($event)"
+                  :hint="spindleTypeHint"
+                  persistent-hint
+                />
+              </v-col>
+            </v-row>
             <v-row>
               <v-col cols="12" md="6">
                 <v-text-field
@@ -1793,6 +1809,12 @@ import {
 import { readFirmwareGlobal } from '../../utils/nxtToolChangerOm'
 import { isAtcPluginInstalled, isArborCtlFirmwareLive } from '../../utils/nxtInstalledPlugins'
 import {
+  NXT_SPINDLE_TYPE_ITEMS,
+  normalizeSpindleType,
+  spindleTypeChangeAllowed,
+  spindleTypeShown
+} from '../../utils/nxtSpindleType'
+import {
   probeTipDiameterMm,
   suspectTipDiameterAsRadius
 } from '../../utils/nxtCalibrationMath'
@@ -1840,6 +1862,7 @@ export default defineNxtComponent({
 
       // Spindle test state
       spindleTesting: false,
+      spindleTypeBusy: false,
       // Coolant / relay hold-to-test (M42 / M106) — capture id at press to avoid race
       gpOutTestingKey: null as string | null,
       gpOutTestingId: null as number | null,
@@ -1976,6 +1999,37 @@ export default defineNxtComponent({
 
       // Default to 10000 RPM if not specified
       return 10000
+    },
+
+    /** OM spindles[] entry for the selected spindle, or null. */
+    selectedSpindleOm(): { state?: unknown; type?: unknown; canReverse?: unknown } | null {
+      if (this.configDraft.nxtSpindleID === null) return null
+      const spindles = this.$store.state.machine.model.spindles || []
+      return spindles[this.configDraft.nxtSpindleID] ?? null
+    },
+
+    /** VFD run inputs (M950 T) only matter with a direction / reverse pin. */
+    showSpindleType(): boolean {
+      return this.selectedSpindleOm?.canReverse === true
+    },
+
+    spindleTypeItems(): ReadonlyArray<{ value: number; title: string }> {
+      return NXT_SPINDLE_TYPE_ITEMS
+    },
+
+    spindleTypeValue(): number | null {
+      return spindleTypeShown(this.configDraft.nxtSpindleType, this.selectedSpindleOm)
+    },
+
+    spindleTypeEditable(): boolean {
+      return spindleTypeChangeAllowed(this.selectedSpindleOm)
+    },
+
+    spindleTypeHint(): string {
+      if (this.selectedSpindleOm?.state !== 'stopped') {
+        return 'Stop the spindle to change this'
+      }
+      return 'Forward + Reverse for a VFD with separate FOR and REV run inputs (M950 T1). With Enable + Direction, M4 turns both on and the VFD doesn\'t run.'
     },
 
     arborCtlOwnsRamp(): boolean {
@@ -2754,6 +2808,24 @@ export default defineNxtComponent({
       }
       return ''
     },
+    /** VFD run inputs: set live and apply now (spindle stopped); Save Configuration keeps it. */
+    async onSpindleType(raw: unknown) {
+      const v = normalizeSpindleType(raw)
+      if (v === null || !spindleTypeChangeAllowed(this.selectedSpindleOm)) return
+      this.spindleTypeBusy = true
+      try {
+        this.configDraft.nxtSpindleType = v
+        await this.updateVariable('nxtSpindleType', v)
+        await this.sendCode('M98 P"nxt-spindle-type-apply.g"')
+        const title = NXT_SPINDLE_TYPE_ITEMS.find((i) => i.value === v)?.title ?? `T${v}`
+        this.showStatus(`VFD run inputs set to ${title}. Save Configuration to keep it after a restart.`, 'success')
+      } catch (e: any) {
+        this.showStatus(e?.message ?? 'Failed to set VFD run inputs', 'error')
+      } finally {
+        this.spindleTypeBusy = false
+      }
+    },
+
     async onConfigDraftSelect(key: keyof NxtUserConfigDraft, value: unknown) {
       const v = value === undefined || value === '' ? null : value
       if (
