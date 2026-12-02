@@ -8,8 +8,8 @@
 ; replace prompts with pick-from-pocket motion or M98 to extension macros
 ; (docs/TOOLCHANGING.md). Preserve nxtToolChangeState (2 -> 3).
 ; Operator Cancel / soft-fail of the install: set nxtToolChangeCancelled, run
-; nxt-tc-install-cancelled.g, then M99. The old tool is already out, so outside a
-; job that ends the change with no tool selected (#77); in a job tpost requests M25.
+; nxt-tc-install-cancelled.g, then M99. The old tool is already out, so that ends
+; the change with no tool selected (#77), and stops a running job (#43).
 ; Never abort (leaves RRF stuck Changing Tool). No T here except through that macro.
 ;
 ; NO PARAMETERS - called automatically by RRF
