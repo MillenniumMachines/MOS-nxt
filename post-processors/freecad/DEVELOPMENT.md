@@ -65,7 +65,7 @@ FreeCAD hardcodes coolant commands as `M7`/`M07`, `M8`/`M08`, and `M9`/`M09`. A 
 - `_make_postable(label, [])` does not create a deduplication barrier. A postable without a path does; an empty `Path` does not. A `str` postable, such as those `_expand_prefix()` makes from `PREAMBLE`, is a barrier.
 - `supported_commands` is substring-matched, so `M3` also matches `M30`.
 - The `.fcm` validator checks axis limit ordering, kinematic chains, post resolution, property keys, and ignored keys.
-- `processing.f_for_rapid_moves` is not read from `.fcm` by this FreeCAD version. `_convert_rapid_move()` enforces the desired behavior directly.
+- The definitions don't set `f_for_rapid_moves`. FreeCAD doesn't read it from `processing`, and since 26.3rc3 it is a post property that is off by default. `_convert_rapid_move()` drops `F` from every `G0` either way.
 - `processing.filter_inefficient_moves` is currently unused upstream. Keep it `false`; `_optimize_g0()` is not called by `export2()` and `collapse_g0()` has no active caller.
 - Command annotations include `ANNOT_MODAL_BARRIER`, `ANNOT_ALLOW_UNSUPPORTED`, and `ANNOT_NO_COLLAPSE_G0`.
 
@@ -77,7 +77,6 @@ These are not FreeCAD defaults; each was arrived at by comparing output against 
 |---|---|---|
 | `processing.filter_inefficient_moves` | `false` | `collapse_g0()` removed ~1500 rapids on a test job, including the XY approach before every operation. Currently unwired upstream |
 | `processing.translate_drill_cycles` | `false` | nxt implements G73/G81/G83 natively |
-| `processing.f_for_rapid_moves` | `false` | legacy emits no `F` on `G0`; the `.fcm` key is dropped by the loader, `_convert_rapid_move()` enforces it |
 | `output.duplicates.commands` | `true` | means "emit the command word every line"; `false` suppressed the `M4000` prefix on repeated lines, producing bare parameter lines RRF would reject |
 | `output.duplicates.parameters` | `false` | suppress unchanged axis words, as legacy does |
 | `output.comments.symbol` | `"("` | `;` produces a file mixing both styles |
