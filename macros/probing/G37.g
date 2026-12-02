@@ -23,7 +23,7 @@ if { global.nxtToolSetterID == null }
 if { state.currentTool < 0 }
     abort { "G37: No tool selected" }
 if { global.nxtFeatureTouchProbe && state.currentTool == global.nxtProbeToolID }
-    abort { "G37: T" ^ state.currentTool ^ " is the touch probe; its datum comes from G6511 when it's loaded" }
+    abort { "G37: T" ^ state.currentTool ^ " is the touch probe; its datum comes from G6511 when it''s loaded" }
 ; Re-measuring would change the offset the paused job resumes with
 if { state.status == "paused" }
     abort { "G37: Not available while a job is paused" }
