@@ -21,7 +21,7 @@ if { exists(global.nxtSpindleID) && global.nxtSpindleID != null }
     set var.sid = global.nxtSpindleID
 
 if { var.sid < 0 || var.sid >= #spindles || spindles[var.sid] == null || spindles[var.sid].state == "unconfigured" }
-    echo { "nxt: spindle " ^ var.sid ^ " isn't configured; VFD run inputs (nxtSpindleType) not set" }
+    echo { "nxt: spindle " ^ var.sid ^ " isn''t configured; VFD run inputs (nxtSpindleType) not set" }
     M99
 
 if { spindles[var.sid].state != "stopped" }
