@@ -1812,6 +1812,7 @@ import {
   NXT_SPINDLE_TYPE_ITEMS,
   normalizeSpindleType,
   spindleTypeChangeAllowed,
+  spindleTypeSelectShown,
   spindleTypeShown
 } from '../../utils/nxtSpindleType'
 import {
@@ -2008,9 +2009,9 @@ export default defineNxtComponent({
       return spindles[this.configDraft.nxtSpindleID] ?? null
     },
 
-    /** VFD run inputs (M950 T) only matter with a direction / reverse pin. */
+    /** VFD run inputs (M950 T) only matter with a direction / reverse pin, and not with ArborCTL (RS-485). */
     showSpindleType(): boolean {
-      return this.selectedSpindleOm?.canReverse === true
+      return spindleTypeSelectShown(this.selectedSpindleOm, isArborCtlFirmwareLive(this.$store.state.machine.model.global))
     },
 
     spindleTypeItems(): ReadonlyArray<{ value: number; title: string }> {

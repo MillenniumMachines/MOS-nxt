@@ -16,7 +16,8 @@
  *     configured or not stopped, all before the one M950 R{var.sid} T{...}.
  *   - nxt.g runs it unconditionally after the board pack.
  *   - nxt-vars.g doesn't declare nxtSpindleType (declare on use; OM budget).
- *   - UI wiring: user-vars write/read, Configuration select runs the macro.
+ *   - UI wiring: user-vars write/read, Configuration select runs the macro and
+ *     is hidden when ArborCTL is live (an RS-485 VFD doesn't use the run inputs).
  *
  * Usage (from repo root):
  *   node dist/check-spindle-type.mjs
@@ -166,6 +167,9 @@ function block(lines, idx) {
 		const runAt = body.indexOf(`await this.sendCode('M98 P"nxt-spindle-type-apply.g"')`);
 		if (setAt < 0 || runAt < 0 || runAt < setAt) {
 			failures.push(`${cfg}: onSpindleType must set nxtSpindleType live, then run nxt-spindle-type-apply.g`);
+		}
+		if (!/showSpindleType\(\): boolean \{\s*return spindleTypeSelectShown\(this\.selectedSpindleOm, isArborCtlFirmwareLive\(this\.\$store\.state\.machine\.model\.global\)\)\s*\}/.test(cfgText)) {
+			failures.push(`${cfg}: showSpindleType must use spindleTypeSelectShown with isArborCtlFirmwareLive (hidden when ArborCTL is live)`);
 		}
 		if (!/@update:model-value="onSpindleType\(\$event\)"/.test(cfgText)) {
 			failures.push(`${cfg}: the VFD run inputs select must call onSpindleType`);

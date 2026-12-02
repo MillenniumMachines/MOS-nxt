@@ -45,6 +45,17 @@ export function spindleTypeChangeAllowed(
   return spindle?.state === 'stopped' && spindle?.canReverse === true
 }
 
+/**
+ * Configuration shows the select only for a spindle with a direction / reverse pin, and not
+ * when ArborCTL is live: it runs the VFD over RS-485, so the run inputs aren't used.
+ */
+export function spindleTypeSelectShown(
+  spindle: { canReverse?: unknown } | null | undefined,
+  arborCtlLive: boolean
+): boolean {
+  return spindle?.canReverse === true && !arborCtlLive
+}
+
 export function runNxtSpindleTypeSelfTest(): void {
   if (normalizeSpindleType(0) !== 0 || normalizeSpindleType(1) !== 1) {
     throw new Error('normalizeSpindleType must keep 0 and 1')
@@ -87,6 +98,22 @@ export function runNxtSpindleTypeSelfTest(): void {
   ]) {
     if (spindleTypeChangeAllowed(s)) {
       throw new Error(`spindleTypeChangeAllowed must refuse ${JSON.stringify(s)}`)
+    }
+  }
+
+  // Shown only with a direction / reverse pin, and not when ArborCTL drives the VFD over RS-485.
+  if (!spindleTypeSelectShown({ canReverse: true }, false)) {
+    throw new Error('spindleTypeSelectShown: a spindle with a direction pin shows the select')
+  }
+  for (const [s, arbor] of [
+    [{ canReverse: true }, true],
+    [{ canReverse: false }, false],
+    [{}, false],
+    [null, false],
+    [undefined, false]
+  ] as const) {
+    if (spindleTypeSelectShown(s, arbor)) {
+      throw new Error(`spindleTypeSelectShown must hide for ${JSON.stringify(s)}, ArborCTL ${arbor}`)
     }
   }
 
