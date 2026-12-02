@@ -27,6 +27,9 @@ jobs:
       - name: Plugin id / path contract
         run: node dist/verify-nxt-plugin-contract.mjs
 
+      - name: ArborCTL runs without its dispatcher hooks (#27)
+        run: node dist/check-arborctl-fallback.mjs
+
       - name: Post-processor naming (FreeCAD _post.py)
         run: |
           chmod +x dist/verify-post-processor-naming.sh

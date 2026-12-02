@@ -189,6 +189,14 @@ if { global.nxtBootOk && var.nxtHookInit && !global.nxtPluginsInited }
 elif { global.nxtBootOk && var.nxtHookInit }
     set global.nxtPluginsInited = true
 
+; ArborCTL when this build has no hooks for it (#27): the dispatcher only includes a
+; catalog plugin whose repo sat next to nxt's at build time, and then declares
+; nxtPluginLoaded_arborctl. Release builds don't, so run ArborCTL's init hook here,
+; at boot like the dispatcher above. It loads arborctl.g once, and does nothing more
+; if config.g already did.
+if { global.nxtBootOk && !exists(global.nxtPluginLoaded_arborctl) && fileexists("0:/sys/plugins/arborctl/arborctl-init.g") }
+    M98 P"plugins/arborctl/arborctl-init.g"
+
 ; MosFourthAxis loads via nxt-plugin-init-dispatch.g when nxtFeatureFourthAxis is
 ; on (catalog plugin). Mapping in rotary-plugin-config.g is skipped if A already
 ; exists (Scylla axis-a.g). Do not M98 rotary-plugin-config.g from config.g.
