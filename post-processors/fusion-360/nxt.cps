@@ -9,8 +9,8 @@
  * (e.g. tool length calculation being automatic or manual) is a concern for the
  * firmware, _not_ this post-processor.
  *
- * As such, it is a very simple post-processor and only supports 3 axis and one
- * spindle. It will NOT output any gcode that we are not 100% certain
+ * As such, it is a very simple post-processor and supports 3+1 axis (indexed or
+ * simultaneous 4th axis) and one spindle. It will NOT output any gcode that we are not 100% certain
  * will be safe, based on the following assumptions:
  *
  * - Your G27 (Park) macro raises Z away from the work piece _before_ running M5.
@@ -46,8 +46,8 @@ String.prototype.capitalize = function() {
 };
 
 // Set display configuration of Postprocessor in Fusion360
-description = "nxt %%NXT_VERSION%% for Milo v1.5";
-longDescription = "nxt %%NXT_VERSION%% Post Processor for Milo v1.5.";
+description = "nxt %%NXT_VERSION%% for Milo and Miley";
+longDescription = "nxt %%NXT_VERSION%% Post Processor for Milo and Miley.";
 vendor = "Millennium Machines";
 vendorUrl = "https://www.millennium-machines.com/";
 legal = "Copyright (C) 2012-2018 by Autodesk, Inc. 2023-2024 Millennium Machines";
@@ -117,6 +117,12 @@ groupDefinitions = {
     description: "Optional MQTT tool-change events from RRF (duet/{device}/tool) for a display, logger or other MQTT subscriber.",
     collapsed: true,
     order: 30
+  },
+  multiAxis: {
+    title: "Multi-Axis Setup",
+    description: "4th Axis configuration",
+    collapsed: false,
+    order: 40
   }
 };
 
@@ -222,7 +228,7 @@ properties = {
     group: "configuration",
     scope: "post",
     type: "boolean",
-    value: true
+    value: false
   },
   mqttTelemetryEnabled: {
     title: "Enable MQTT telemetry",
@@ -263,6 +269,47 @@ properties = {
     scope: "post",
     type: "string",
     value: ""
+  },
+  fourthAxisAround: {
+    title: "Fourth axis mounted along",
+    description: "Specifies which axis the fourth axis is mounted on.",
+    group: "multiAxis",
+    scope: "post",
+    type: "enum",
+    values: [
+      {id: "none", title: "None"},
+      {id: "x", title: "Along X"},
+      {id: "y", title: "Along Y"}
+    ],
+    value: "none"
+  },
+  fourthAxisIsTable: {
+    title: "4th Axis is a table",
+    description: "True - table, false - rotary",
+    group: "multiAxis",
+    scope: "post",
+    type: "boolean",
+    value: false
+  },
+  xRetractMode: {
+    title: "X Retract during Indexing",
+    description: "Retract behavior for X axis during 4th axis rotation.",
+    group: "multiAxis",
+    scope: "post",
+    type: "enum",
+    values: [
+      {id: "disabled", title: "Disabled"},
+      {id: "safeX", title: "Safe X-position (machine coordinates)"}
+    ],
+    value: "disabled"
+  },
+  xSafeCoordinate: {
+    title: "Safe X-position (machine coordinates, mm)",
+    description: "Machine X coordinate used during indexing retract when Safe X-position is selected.",
+    group: "multiAxis",
+    scope: "post",
+    type: "number",
+    value: 54
   }
 };
 
@@ -284,6 +331,9 @@ var tFmt = createFormat({ prefix: "T", decimals: 0 }); // Create formatting comm
 var axesFmt   = createFormat({ decimals: 4, type: FORMAT_REAL, minDigitsRight: 1});
 var radiusFmt = axesFmt;
 
+// Rotary axis angles, 3 d.p. in degrees.
+var abcFmt = createFormat({decimals: 3, type: FORMAT_REAL, minDigitsRight: 1, scale: DEG});
+
 // Create formatting output for feed variable.
 var feedFmt   = createFormat({decimals:(unit == MM ? 1 : 2), type: FORMAT_REAL, minDigitsRight: 1 });
 
@@ -298,7 +348,10 @@ var tCmd = createOutputVariable({ control: CONTROL_FORCE }, tFmt );
 // Output X, Y and Z variables when set
 var xVar = createOutputVariable({ prefix: "X" }, axesFmt);
 var yVar = createOutputVariable({ prefix: "Y" }, axesFmt);
-var zVar = createOutputVariable({ prefix: "Z" }, axesFmt); // TODO: Investigate safe retracts using parking location
+var zVar = createOutputVariable({ prefix: "Z" }, axesFmt);
+var aVar = createOutputVariable({ prefix: "A" }, abcFmt);
+var bVar = createOutputVariable({ prefix: "B" }, abcFmt);
+var cVar = createOutputVariable({ prefix: "C" }, abcFmt); // TODO: Investigate safe retracts using parking location
 
 // Output Feed variable when set
 var fVar = createOutputVariable({ prefix:"F"}, feedFmt);
@@ -437,6 +490,16 @@ var mCodes = createModalGroup(
   mFmt);
 
 
+// 4th axis state
+var currentWorkPlaneABC = undefined;
+var closestABC = false; // choose closest machine angles
+var currentMachineABC;
+
+// Feed mode state (G94 units/min, G93 inverse time for simultaneous 4th axis moves)
+var feedMode = 94;
+var inverseTimeFmt = createFormat({decimals: 4, forceDecimal: true});
+var inverseTimeOutput = createOutputVariable({prefix: "F", control: CONTROL_FORCE}, inverseTimeFmt);
+
 // Called to make sure X/Y/Z variables are output when next called
 function resetXYZ() {
   xVar.reset();
@@ -444,9 +507,17 @@ function resetXYZ() {
   zVar.reset();
 };
 
+// Force output of A, B, and C.
+function forceABC() {
+  aVar.reset();
+  bVar.reset();
+  cVar.reset();
+}
+
 // Called to make sure X/Y/Z and F variables are output when next called.
 function resetAll() {
   resetXYZ();
+  forceABC();
   fVar.reset();
   gCodes.reset();
 }
@@ -939,8 +1010,109 @@ function writeMqttToolPublish(toolNumber, previousTool, toolDescription, nextToo
   writeln("");
 }
 
-// Function onOpen. Called at start of each CAM operation
+// Calculates the required machine angles for a given tool orientation.
+function getWorkPlaneMachineABC(workPlane) {
+  var W = workPlane;
+  var abc = machineConfiguration.getABC(W);
+  if (closestABC) {
+    if (currentMachineABC) {
+      abc = machineConfiguration.remapToABC(abc, currentMachineABC);
+    } else {
+      abc = machineConfiguration.getPreferredABC(abc);
+    }
+  } else {
+    abc = machineConfiguration.getPreferredABC(abc);
+  }
+
+  try {
+    abc = machineConfiguration.remapABC(abc);
+    currentMachineABC = abc;
+  } catch (e) {
+    error(
+      "Machine angles not supported:"
+      + conditional(machineConfiguration.isMachineCoordinate(0), " A" + abcFmt.format(abc.x))
+      + conditional(machineConfiguration.isMachineCoordinate(1), " B" + abcFmt.format(abc.y))
+      + conditional(machineConfiguration.isMachineCoordinate(2), " C" + abcFmt.format(abc.z))
+    );
+  }
+
+  var direction = machineConfiguration.getDirection(abc);
+  if (!isSameDirection(direction, W.forward)) {
+    error("Orientation not supported.");
+  }
+
+  if (!machineConfiguration.isABCSupported(abc)) {
+    error(
+      "Work plane is not supported:"
+      + conditional(machineConfiguration.isMachineCoordinate(0), " A" + abcFmt.format(abc.x))
+      + conditional(machineConfiguration.isMachineCoordinate(1), " B" + abcFmt.format(abc.y))
+      + conditional(machineConfiguration.isMachineCoordinate(2), " C" + abcFmt.format(abc.z))
+    );
+  }
+
+  // Remaining (non-rotary) orientation is applied to XYZ output.
+  var R = machineConfiguration.getRemainingOrientation(abc, W);
+  setRotation(R);
+
+  return abc;
+}
+
+// Writes the G-code to rotate the 4th axis. Caller is responsible for retracting first.
+function setWorkPlane(abc) {
+  if (!machineConfiguration.isMultiAxisConfiguration()) {
+    return; // ignore for 3-axis
+  }
+
+  if (!((currentWorkPlaneABC == undefined) ||
+        abcFmt.areDifferent(abc.x, currentWorkPlaneABC.x) ||
+        abcFmt.areDifferent(abc.y, currentWorkPlaneABC.y) ||
+        abcFmt.areDifferent(abc.z, currentWorkPlaneABC.z))) {
+    return; // no change
+  }
+
+  forceABC();
+  writeComment("Rotate rotary axis");
+  writeBlock(
+    gCodesF.format(0),
+    conditional(machineConfiguration.isMachineCoordinate(0), aVar.format(abc.x)),
+    conditional(machineConfiguration.isMachineCoordinate(1), bVar.format(abc.y)),
+    conditional(machineConfiguration.isMachineCoordinate(2), cVar.format(abc.z))
+  );
+  writeln("");
+
+  currentMachineABC = abc;
+  currentWorkPlaneABC = abc;
+  setCurrentABC(abc); // required for machine simulation
+}
+
 function onOpen() {
+  // Configure 4th axis if enabled.
+  if (getProperty("fourthAxisAround") != "none") {
+    var aAxis = createAxis({
+      coordinate: 0,
+      table: getProperty("fourthAxisIsTable"),
+      axis: [(getProperty("fourthAxisAround") == "x" ? 1 : 0), (getProperty("fourthAxisAround") == "y" ? 1 : 0), 0],
+      cyclic: true,
+      range: [-180, 180],
+      preference: 0
+    });
+    machineConfiguration = new MachineConfiguration(aAxis);
+    setMachineConfiguration(machineConfiguration);
+    optimizeMachineAngles2(1); // map tip mode
+  }
+
+  if (!machineConfiguration.isMachineCoordinate(0)) {
+    aVar.disable();
+  }
+  if (!machineConfiguration.isMachineCoordinate(1)) {
+    bVar.disable();
+  }
+  if (!machineConfiguration.isMachineCoordinate(2)) {
+    cVar.disable();
+  }
+
+  currentMachineABC = new Vector(0, 0, 0);
+
   var seenWCS = [];
 
   // Don't allow use of WCS 0 (machine co-ordinates in RRF) as this probably
@@ -1156,6 +1328,15 @@ function onSection() {
     currentSection.getForceToolChange && currentSection.getForceToolChange() ||
     (tool.number != getPreviousSection().getTool().number);
 
+  // Check if the work plane (4th axis angle) is changing.
+  var newWorkPlane = isFirstSection() ||
+    !isSameDirection(getPreviousSection().getGlobalFinalToolAxis(), currentSection.getGlobalInitialToolAxis()) ||
+    (currentSection.isOptimizedForMachine() && getPreviousSection().isOptimizedForMachine() &&
+      Vector.diff(getPreviousSection().getFinalToolAxisABC(), currentSection.getInitialToolAxisABC()).length > 1e-4) ||
+    (!machineConfiguration.isMultiAxisConfiguration() && currentSection.isMultiAxis()) ||
+    (!getPreviousSection().isMultiAxis() && currentSection.isMultiAxis() ||
+      getPreviousSection().isMultiAxis() && !currentSection.isMultiAxis());
+
   var curWorkOffset = currentSection.workOffset;
 
   if(curWorkOffset > 9) {
@@ -1188,7 +1369,34 @@ function onSection() {
       writeBlock(gCodesF.format(G.PROBE_OPERATOR));
       writeln("");
     }
+  } else if (newWorkPlane) {
+    // Only the 4th axis is rotating: retract Z (and optionally X) in machine
+    // coordinates before indexing, rather than doing a full park.
+    writeComment("Safe retract for rotation");
+    writeBlock(gFmt.format(53), gCodesF.format(0), "Z" + axesFmt.format(0));
+    if (getProperty("xRetractMode") == "safeX") {
+      writeComment("Retract X to Safe X-position");
+      writeBlock(gFmt.format(53), gCodesF.format(0), "X" + axesFmt.format(getProperty("xSafeCoordinate")));
+    }
+    writeln("");
+  }
 
+  // If the work plane is changing, set it.
+  if (newWorkPlane) {
+    if (machineConfiguration.isMultiAxisConfiguration()) {
+      var abc = getWorkPlaneMachineABC(currentSection.workPlane);
+      setWorkPlane(abc); // Writes the G0 A# move
+    } else {
+      var remaining = currentSection.workPlane;
+      if (!isSameDirection(remaining.forward, new Vector(0, 0, 1))) {
+        error("Tool orientation is not supported on a 3-axis machine configuration.");
+        return;
+      }
+      setRotation(remaining);
+    }
+  }
+
+  if (wcsChanging) {
     writeComment("Enable rotation compensation if necessary");
     writeBlock(mCodes.format(M.ENABLE_ROTATION_COMPENSATION));
     writeln("");
@@ -1300,6 +1508,12 @@ function onSectionEnd() {
     writeComment("Disable Coolant");
     writeBlock(mFmt.format(M.COOLANT_OFF));
     writeln("");
+  }
+
+  // Return to units/min feed mode so macros and the next section start in G94.
+  if (feedMode == 93) {
+    writeBlock(gCodes.format(94));
+    feedMode = 94;
   }
 
   // Reset all variable outputs ready for the next section
@@ -1419,6 +1633,13 @@ function onSpindleSpeed(rpm) {
 
 // Called when a rapid linear move is requested
 function onRapid(x, y, z) {
+  // Ensure we are in G94 mode
+  if (feedMode == 93) {
+    writeBlock(gCodes.format(94));
+    feedMode = 94;
+    fVar.reset();
+  }
+
   var a1 = xVar.format(x);
   var a2 = yVar.format(y);
   var a3 = zVar.format(z);
@@ -1433,6 +1654,13 @@ function onRapid(x, y, z) {
 
 // Called when a controlled linear move is requested
 function onLinear(x, y, z, f) {
+  // Ensure we are in G94 mode
+  if (feedMode == 93) {
+    writeBlock(gCodes.format(94));
+    feedMode = 94;
+    fVar.reset();
+  }
+
   var a1 = xVar.format(x);
   var a2 = yVar.format(y);
   var a3 = zVar.format(z);
@@ -1603,6 +1831,13 @@ function outputArcRadiusCommand(clockwise, x, y, z, f) {
 // Uses the above output* functions to generate the correct G2 or G3 calls
 // Linearizes arcs that cannot be processed by RRF.
 function onCircular(clockwise, cx, cy, cz, x, y, z, f) {
+  // Ensure we are in G94 mode
+  if (feedMode == 93) {
+    writeBlock(gCodes.format(94));
+    feedMode = 94;
+    fVar.reset();
+  }
+
   var plane = getCircularPlane();
   if (plane == PLANE_XY) {  // an arc in another plane sweeps through Z between its ends
     writeMqttZLevel(x, y, z, true);
@@ -1648,6 +1883,61 @@ function onCircular(clockwise, cx, cy, cz, x, y, z, f) {
   }
 }
 
+// Simultaneous 4th axis moves. Feed is output in G93 (inverse time).
+function onRapid5D(_x, _y, _z, _a, _b, _c) {
+  if (feedMode == 93) {
+    writeBlock(gCodes.format(94));
+    feedMode = 94;
+  }
+
+  var x = xVar.format(_x);
+  var y = yVar.format(_y);
+  var z = zVar.format(_z);
+  var a = aVar.format(_a);
+  var b = bVar.format(_b);
+  var c = cVar.format(_c);
+
+  writeBlock(gCodesF.format(0), x, y, z, a, b, c);
+
+  currentMachineABC = new Vector(_a, _b, _c);
+  fVar.reset();
+}
+
+function onLinear5D(_x, _y, _z, _a, _b, _c, feed) {
+  if (feedMode != 93) {
+    writeBlock(gCodes.format(93));
+    feedMode = 93;
+  }
+
+  var x = xVar.format(_x);
+  var y = yVar.format(_y);
+  var z = zVar.format(_z);
+  var a = aVar.format(_a);
+  var b = bVar.format(_b);
+  var c = cVar.format(_c);
+
+  // G93 F = feedrate / distance. Use XYZ distance, or rotary angle (degrees)
+  // if the move is purely rotary.
+  var start = getCurrentPosition();
+  var startABC = currentMachineABC || new Vector(0, 0, 0);
+  var dist = Vector.diff(new Vector(_x, _y, _z), start).length;
+
+  if (dist < 1e-4) {
+    var distA = Math.abs(_a - startABC.x);
+    if (distA > 180) { distA = 360 - distA; }
+    dist = distA;
+  }
+
+  var f = (dist > 1e-5) ? feed / dist : feed;
+
+  if (x || y || z || a || b || c) {
+    inverseTimeOutput.reset();
+    writeBlock(gCodesF.format(1), x, y, z, a, b, c, inverseTimeOutput.format(f));
+  }
+
+  currentMachineABC = new Vector(_a, _b, _c);
+}
+
 function onManualNC(command, value) {
   switch(command) {
     case COMMAND_COMMENT:
@@ -1681,6 +1971,16 @@ function onClose() {
   writeComment("Park");
   writeBlock(gCodesF.format(G.PARK));
   writeln("");
+
+  // Return to G94 and reset the rotary axis (safe to move now that Z is parked).
+  if (feedMode == 93) {
+    writeBlock(gCodes.format(94));
+    feedMode = 94;
+  }
+  if (machineConfiguration.isMultiAxisConfiguration()) {
+    writeComment("Reset rotary axis to home position");
+    setWorkPlane(new Vector(0, 0, 0));
+  }
 
   writeComment("Double-check spindle is stopped!");
   writeBlock(mFmt.format(M.SPINDLE_OFF));
