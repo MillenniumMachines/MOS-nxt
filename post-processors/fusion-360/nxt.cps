@@ -46,8 +46,8 @@ String.prototype.capitalize = function() {
 };
 
 // Set display configuration of Postprocessor in Fusion360
-description = "nxt %%NXT_VERSION%% for Milo/Miley";
-longDescription = "nxt %%NXT_VERSION%% Post Processor for Milo/Miley.";
+description = "nxt %%NXT_VERSION%% for Milo and Miley";
+longDescription = "nxt %%NXT_VERSION%% Post Processor for Milo and Miley.";
 vendor = "Millennium Machines";
 vendorUrl = "https://www.millennium-machines.com/";
 legal = "Copyright (C) 2012-2018 by Autodesk, Inc. 2023-2024 Millennium Machines";
@@ -332,7 +332,7 @@ var axesFmt   = createFormat({ decimals: 4, type: FORMAT_REAL, minDigitsRight: 1
 var radiusFmt = axesFmt;
 
 // Rotary axis angles, 3 d.p. in degrees.
-var abcFmt = createFormat({decimals: 3, minDigitsRight: 1, scale: DEG});
+var abcFmt = createFormat({decimals: 3, type: FORMAT_REAL, minDigitsRight: 1, scale: DEG});
 
 // Create formatting output for feed variable.
 var feedFmt   = createFormat({decimals:(unit == MM ? 1 : 2), type: FORMAT_REAL, minDigitsRight: 1 });
@@ -1132,7 +1132,7 @@ function onOpen() {
   // Output header and preamble
   writeComment("Exported by Fusion360");
 
-  var version = "v0.7.0-rc9";
+  var version = "%%NXT_VERSION%%";
 
   // Write post-processor and generation details.
   writeComment("Post Processor: {desc} by {vendor}, version: {version}".supplant({desc: description, vendor: vendor, version: version }));
