@@ -64,11 +64,14 @@ X=54 on a V1.5. Add it to `pre_rotary_move` if you want it.
 
 **Three limitations worth knowing before you cut:**
 
-- **Indexed (3+1) only.** Continuous 4-axis needs inverse-time feed (`G93`). RRF has
-  supported `G93` since 3.5, and FreeCAD has a continuous op (`Path/Op/RotarySurface.py`),
-  but FreeCAD's post pipeline never emits `G93` — `GCODE_FEED_INVERSE_TIME` exists only in
-  its modal-command lists. A continuous path would come out with a units-per-minute feed
-  on a move that is mostly rotation.
+- **Indexed (3+1) only: don't post a Rotary Surface op.** FreeCAD has a continuous op
+  (`Path/Op/RotarySurface.py`), and the post does not stop on one: it writes it out with a
+  normal units-per-minute feed. Continuous 4-axis needs inverse-time feed (`G93`). RRF has
+  supported `G93` since 3.5, but FreeCAD's post pipeline never emits it —
+  `GCODE_FEED_INVERSE_TIME` exists only in its modal-command lists. Whenever X, Y or Z
+  moves, RRF applies the F word to that linear distance alone, so on a wrapping move with
+  little X/Z travel the A axis can turn far faster than intended, up to its `M203` limit.
+  The Fusion post (`nxt.cps`) does output `G93` for continuous moves.
 - **Work zero must sit on the rotary centreline.** Nothing applies a pivot offset, so
   rotation only leaves the WCS valid if the origin is on the axis of rotation. Probe it
   with `M4910`.
