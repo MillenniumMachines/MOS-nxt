@@ -62,19 +62,32 @@ X retract is set.** The Fusion post defaults its X retract to disabled too, and 
 is a per-setup value you have to verify against your own fixture; its reference figure is
 X=54 on a V1.5. Add it to `pre_rotary_move` if you want it.
 
-**Three limitations worth knowing before you cut:**
+**Continuous 4-axis.** FreeCAD's Rotary Surface operation (Preferences → CAM → Advanced →
+"Enable OCL dependent features") writes G1 moves that turn A. Whenever X, Y or Z moves, RRF
+applies a units-per-minute F to that linear distance alone, so on a move with little X/Z
+travel A could turn far faster than intended, up to its `M203` limit. FreeCAD never emits
+inverse-time feed, so the post does: it writes each run of such moves in `G93`, with F worked
+out from the tool tip's path over the part, so the tip moves at the tool controller's feed.
+It switches back to `G94`, and restates F, before anything else. The Fusion post (`nxt.cps`)
+does the same.
 
-- **Indexed (3+1) only: don't post a Rotary Surface op.** FreeCAD has a continuous op
-  (`Path/Op/RotarySurface.py`), and the post does not stop on one: it writes it out with a
-  normal units-per-minute feed. Continuous 4-axis needs inverse-time feed (`G93`). RRF has
-  supported `G93` since 3.5, but FreeCAD's post pipeline never emits it —
-  `GCODE_FEED_INVERSE_TIME` exists only in its modal-command lists. Whenever X, Y or Z
-  moves, RRF applies the F word to that linear distance alone, so on a wrapping move with
-  little X/Z travel the A axis can turn far faster than intended, up to its `M203` limit.
-  The Fusion post (`nxt.cps`) does output `G93` for continuous moves.
+**Limitations worth knowing before you cut:**
+
+- **Rotary Surface turns A the opposite way to indexed operations.** On the same machine
+  definition, an indexed operation brings the part's −Y face up at `A-90`, as the Fusion post
+  does, but Rotary Surface cuts the −Y side at `A90`. A part that is not symmetric front to
+  back comes out mirrored. This is a FreeCAD issue; until it is fixed, use Rotary Surface only
+  on parts that are.
+- **Rotary Surface's Feed Mode must be Axial Only.** Surface Speed writes F in degrees per
+  minute, so the post refuses it.
+- **A must stay within the axis limits.** The post refuses a move outside the A limits in the
+  machine definition (±3600°, from `M208`), where RRF would stop the job. A Rotary Surface
+  spiral turns A once per Step Over: 40 mm at a 2 mm Step Over is 7200°. Use a larger Step
+  Over or split the operation. Leave the A axis wrap strategy at Unwound: RRF has no
+  shortest-way wrap on a Cartesian machine, so the post refuses the others.
 - **Work zero must sit on the rotary centreline.** Nothing applies a pivot offset, so
-  rotation only leaves the WCS valid if the origin is on the axis of rotation. Probe it
-  with `M4910`.
+  rotation only leaves the WCS valid if the origin is on the axis of rotation, and the `G93`
+  feeds are worked out from it. Probe it with `M4910`.
 - **Untested on hardware.** No posted rotary job has been cut. Dry-run above the work.
 
 **V1.6 is beta.** Its travels and rapids are inherited from V1.5. The XY and Z plates and anti-backlash block are new compared to V1.5 and change the workarea, so verify the limits against your machine's `M208` before use.
