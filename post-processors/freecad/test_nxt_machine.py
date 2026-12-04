@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import math
 import sys
 import types
 import unittest
@@ -51,6 +52,43 @@ class _StubPostProcessor:
     def get_file_extension(self):
         return self.values.get("FILE_EXTENSION", "gcode")
 
+    # Command conversion, reduced to what the inverse-time tests need.
+    def convert_command_to_gcode(self, command):
+        if command.Name in ("G1", "G01"):
+            return self._convert_linear_move(command)
+        if command.Name in ("G0", "G00"):
+            return self._convert_rapid_move(command)
+        return self._convert_move(command)
+
+    def _convert_linear_move(self, command):
+        return self._convert_move(command)
+
+    def _convert_rapid_move(self, command):
+        return self._convert_move(command)
+
+    def _convert_move(self, command):
+        if command.Name.startswith("("):
+            return command.Name
+        # F is FreeCAD's internal mm/s, written as mm/min.
+        words = [f"{k}{v * 60 if k == 'F' else v:g}" for k, v in command.Parameters.items()]
+        return " ".join([command.Name] + words)
+
+
+class _StubCommand:
+    """Path.Command: a name, parameters and annotations."""
+
+    def __init__(self, name, parameters=None, annotations=None):
+        self.Name = name
+        self.Parameters = dict(parameters or {})
+        self.Annotations = dict(annotations or {})
+
+
+class _StubPath:
+    """Path.Path: a list of commands."""
+
+    def __init__(self, commands=None):
+        self.Commands = list(commands or [])
+
 
 class _StubFilenameGenerator:
     """Mimics FreeCAD's FilenameGenerator: <template>[-<subpart>][-<n>].<ext>."""
@@ -85,7 +123,7 @@ def _stub_module(name, **attrs):
 
 _log = types.SimpleNamespace(debug=lambda *a: None, error=lambda *a: None, warning=lambda *a: None)
 _stub_module("FreeCAD", Qt=types.SimpleNamespace(translate=lambda _ctx, text: text))
-_stub_module("Path", Log=_log)
+_stub_module("Path", Log=_log, Command=_StubCommand, Path=_StubPath)
 _stub_module("Path.Post")
 _stub_module("Path.Post.Processor", PostProcessor=_StubPostProcessor)
 _stub_module("Path.Post.Utils", FilenameGenerator=_StubFilenameGenerator)
@@ -734,6 +772,285 @@ class TestToolNumbers(unittest.TestCase):
         pp = _make_post(MQTT_TELEMETRY=False)
         job = types.SimpleNamespace(Operations=types.SimpleNamespace(Group=[_op(5, "6mm")]))
         self.assertEqual(pp.get_sanity_checks(job), [])
+
+
+# ----------------------------------------------------------------------
+# Inverse-time feed for continuous rotary moves
+# ----------------------------------------------------------------------
+class TestRotaryTipPath(unittest.TestCase):
+    X = (1.0, 0.0, 0.0)
+
+    def test_turn_at_a_radius_is_the_arc(self):
+        length = post.rotary_tip_path((0, 0, 10), (0, 0, 10), 90, self.X)
+        self.assertAlmostEqual(length, 10 * math.pi / 2, places=3)
+
+    def test_sign_of_the_turn_does_not_matter_on_the_centre_plane(self):
+        self.assertAlmostEqual(
+            post.rotary_tip_path((0, 0, 10), (5, 0, 12), -270, self.X),
+            post.rotary_tip_path((0, 0, 10), (5, 0, 12), 270, self.X),
+        )
+
+    def test_linear_moves_without_a_turn(self):
+        self.assertAlmostEqual(post.rotary_tip_path((0, 0, 10), (5, 0, 10), 0, self.X), 5)
+        self.assertAlmostEqual(post.rotary_tip_path((0, 0, 10), (0, 0, 6), 0, self.X), 4)
+
+    def test_spiral_turn(self):
+        length = post.rotary_tip_path((0, 0, 10), (5, 0, 10), 360, self.X)
+        self.assertAlmostEqual(length, math.hypot(5, 20 * math.pi), places=2)
+
+    def test_axis_along_y(self):
+        length = post.rotary_tip_path((0, 0, 10), (0, 0, 10), 90, (0.0, 1.0, 0.0))
+        self.assertAlmostEqual(length, 10 * math.pi / 2, places=3)
+
+    def test_tip_on_the_centreline_does_not_move(self):
+        self.assertAlmostEqual(post.rotary_tip_path((3, 0, 0), (3, 0, 0), 90, self.X), 0)
+
+    def test_tip_moving_around_the_axis_uses_the_part_frame(self):
+        # The rotary turns the part by +A about +X, which carries the material at the top
+        # towards -Y, so a tip moving -Y with it hardly moves over the part.
+        r = 10.0
+        sweep = 10.0
+        y = r * math.tan(math.radians(sweep))
+        with_part = post.rotary_tip_path((0, 0, r), (0, -y, r), sweep, self.X)
+        against = post.rotary_tip_path((0, 0, r), (0, y, r), sweep, self.X)
+        self.assertLess(with_part, 0.2)
+        self.assertGreater(against, 3.4)
+
+
+class TestInverseTimeWord(unittest.TestCase):
+    def test_value(self):
+        self.assertEqual(post.inverse_time_word(1000, 10), "100")
+        self.assertEqual(post.inverse_time_word(1000, 3), "333.3333")
+
+    def test_no_path_gets_the_ceiling(self):
+        self.assertEqual(post.inverse_time_word(1000, 0), "99999.9999")
+        self.assertEqual(post.inverse_time_word(1000, 1e-6), "99999.9999")
+
+    def test_never_zero(self):
+        self.assertEqual(post.inverse_time_word(1, 1e6), "0.0001")
+
+
+class _MachineState:
+    """MachineState, reduced: `previous` is the state before the last command."""
+
+    Tracked = ["X", "Y", "Z", "A", "B", "C", "F"]
+
+    def __init__(self, **known):
+        for key in self.Tracked:
+            setattr(self, key, known.get(key))
+        self.previous = {}
+
+    def add(self, command):
+        self.previous = {key: getattr(self, key) for key in self.Tracked}
+        for key, value in command.Parameters.items():
+            if key in self.Tracked and not (key == "F" and command.Name in ("G0", "G00")):
+                setattr(self, key, value)
+
+
+def _rotary_post(wrap="unwound", limit=3600, **known):
+    pp = _make_post(MQTT_TELEMETRY=False)
+    pp._machine = types.SimpleNamespace(
+        rotary_axes={
+            "A": types.SimpleNamespace(
+                rotation_vector=types.SimpleNamespace(x=1.0, y=0.0, z=0.0),
+                min_limit=-limit,
+                max_limit=limit,
+                wrap_strategy=wrap,
+            )
+        }
+    )
+    pp.machine_state = _MachineState(**known)
+    return pp
+
+
+def _g(name, **params):
+    """A command, with F in mm/min like the G-code, converted to FreeCAD's mm/s."""
+    if "F" in params:
+        params["F"] = params["F"] / 60.0
+    return _StubCommand(name, params)
+
+
+def _post_moves(pp, *commands):
+    lines = []
+    for command in commands:
+        pp.machine_state.add(command)
+        gcode = pp.convert_command_to_gcode(command)
+        if gcode:
+            lines.extend(gcode.split("\n"))
+    return lines
+
+
+class TestInverseTimeOutput(unittest.TestCase):
+    START = dict(X=0.0, Y=0.0, Z=20.0, A=0.0, F=500 / 60.0)
+
+    def test_rotary_run_is_wrapped_in_g93(self):
+        pp = _rotary_post(**self.START)
+        lines = _post_moves(
+            pp,
+            _g("G1", Z=10.0, F=500),
+            _g("G1", X=5.0, A=360.0, F=1000),
+            _g("G1", X=10.0, A=720.0),
+            _g("G1", Z=15.0, F=500),
+            _g("G0", Z=20.0),
+        )
+        self.assertEqual(lines[0], "G1 Z10 F500")
+        self.assertEqual(lines[1], "G93")
+        self.assertTrue(lines[2].startswith("G1 X5 A360 F"))
+        self.assertTrue(lines[3].startswith("G1 X10 A720 F"))
+        expected = 1000 / math.hypot(5, 20 * math.pi)
+        for line in lines[2:4]:
+            self.assertEqual(line.count("F"), 1)  # the units-per-minute F is replaced
+            self.assertAlmostEqual(float(line.rsplit("F", 1)[1]), expected, places=2)
+        self.assertEqual(lines[4:], ["G94", "G1 Z15 F500", "G0 Z20"])
+
+    def test_feed_is_restated_after_a_run(self):
+        pp = _rotary_post(**self.START)
+        lines = _post_moves(
+            pp, _g("G1", A=90.0, F=1000), _g("G0", Z=25.0), _g("G1", X=10.0)
+        )
+        self.assertEqual(lines[0], "G93")
+        self.assertEqual(lines[2:], ["G94", "G0 Z25", "G1 X10 F1000"])
+
+    def test_comment_keeps_g93(self):
+        pp = _rotary_post(**self.START)
+        lines = _post_moves(
+            pp, _g("G1", A=90.0, F=1000), _StubCommand("(pass 2)"), _g("G1", A=180.0)
+        )
+        self.assertEqual(lines.count("G93"), 1)
+        self.assertNotIn("G94", lines)
+
+    def test_literal_gcode_leaves_g93(self):
+        pp = _rotary_post(**self.START)
+        _post_moves(pp, _g("G1", A=90.0, F=1000))
+        gcode_lines = []
+        pp._convert_item_commands(types.SimpleNamespace(item_type="str", label="park"), gcode_lines)
+        self.assertEqual(gcode_lines, ["G94", "(item park)"])
+
+    def test_rapid_turn_is_not_inverse_time(self):
+        pp = _rotary_post(**self.START)
+        self.assertEqual(_post_moves(pp, _g("G0", A=90.0)), ["G0 A90"])
+
+    def test_each_file_starts_in_g94(self):
+        pp = _rotary_post(**self.START)
+        _post_moves(pp, _g("G1", A=90.0, F=1000))
+        pp._convert_start_section("allitems", [])
+        self.assertEqual(_post_moves(pp, _g("G1", X=4.0, F=800)), ["G1 X4 F800"])
+
+    def test_angle_outside_the_limits_is_refused(self):
+        pp = _rotary_post(**self.START)
+        with self.assertRaisesRegex(ValueError, "outside the A limits"):
+            _post_moves(pp, _g("G1", A=3700.0, F=1000))
+        with self.assertRaisesRegex(ValueError, "outside the A limits"):
+            _post_moves(pp, _g("G0", A=-3601.0))
+
+    def test_wrapping_axis_is_refused(self):
+        pp = _rotary_post(wrap="modulo", **self.START)
+        with self.assertRaisesRegex(ValueError, "wrap strategy is 'modulo'"):
+            _post_moves(pp, _g("G1", A=90.0, F=1000))
+
+    def test_unknown_start_is_refused(self):
+        pp = _rotary_post(X=0.0, Y=0.0, Z=None, A=0.0, F=1000 / 60.0)
+        with self.assertRaisesRegex(ValueError, "position the post doesn't know"):
+            _post_moves(pp, _g("G1", A=90.0))
+
+    def _rotary_surface_op(self, mode="AxialOnly"):
+        class ObjectRotarySurface:
+            pass
+
+        return types.SimpleNamespace(
+            Proxy=ObjectRotarySurface(), FeedMode=mode, Label="Wrap", ToolController=None
+        )
+
+    def test_surface_speed_is_refused(self):
+        rotary_op = self._rotary_surface_op
+
+        self.assertIsNone(post.rotary_feed_mode_problem(rotary_op("AxialOnly")))
+        self.assertIsNone(
+            post.rotary_feed_mode_problem(types.SimpleNamespace(FeedMode="SurfaceSpeed"))
+        )
+        self.assertIn("Wrap: Feed Mode 'Surface Speed'",
+                      post.rotary_feed_mode_problem(rotary_op("SurfaceSpeed")))
+
+        pp = _rotary_post()
+        dressup = types.SimpleNamespace(Base=rotary_op("SurfaceSpeed"))
+        item = types.SimpleNamespace(item_type="operation", source=dressup, label="Wrap")
+        with self.assertRaisesRegex(ValueError, "Set Feed Mode to Axial Only"):
+            pp._check_rotary_feed_modes([("allitems", [item])])
+        pp._check_rotary_feed_modes([("allitems", [
+            types.SimpleNamespace(item_type="operation", source=rotary_op("AxialOnly"))
+        ])])
+
+        job = types.SimpleNamespace(
+            Operations=types.SimpleNamespace(Group=[rotary_op("SurfaceSpeed")])
+        )
+        pp._machine = None
+        warnings = [i["Note"] for i in pp.get_sanity_checks(job) if i["squawkType"] == "WARNING"]
+        self.assertEqual(len(warnings), 1)
+        self.assertIn("Surface Speed", warnings[0])
+
+    def test_reverse_rotary_angles(self):
+        commands = [
+            _StubCommand("(Wrap)"),
+            _StubCommand("G0", {"X": 1.0, "A": 0.0}),
+            _StubCommand("G1", {"X": 2.0, "Z": 3.0, "A": 45.0, "F": 5.0}, {"note": "kept"}),
+            _StubCommand("G1", {"Z": 9.0}),
+        ]
+        result = post.reverse_rotary_angles(commands)
+        self.assertIs(result[0], commands[0])
+        self.assertIs(result[3], commands[3])
+        self.assertEqual(result[1].Parameters, {"X": 1.0, "A": 0.0})
+        self.assertEqual(math.copysign(1, result[1].Parameters["A"]), 1)  # not -0.0
+        self.assertEqual(result[2].Parameters, {"X": 2.0, "Z": 3.0, "A": -45.0, "F": 5.0})
+        self.assertEqual(result[2].Annotations, {"note": "kept"})
+        self.assertEqual(commands[2].Parameters["A"], 45.0)  # the original is left alone
+
+    def test_rotary_surface_is_reversed_and_says_so(self):
+        def item(source):
+            return types.SimpleNamespace(
+                item_type="operation",
+                source=source,
+                path=_StubPath([
+                    _StubCommand("(Wrap)"),
+                    _StubCommand("G0", {"A": 10.0}),
+                    _StubCommand("G1", {"X": 1.0, "A": 20.0}),
+                ]),
+            )
+
+        pp = _rotary_post()
+        surface = item(self._rotary_surface_op())
+        dressed = item(types.SimpleNamespace(Base=self._rotary_surface_op()))
+        other = item(types.SimpleNamespace(ToolController=None, Label="Profile"))
+        untouched = other.path
+        pp._reverse_rotary_surface([("allitems", [surface, dressed, other])])
+
+        for it in (surface, dressed):
+            names = [c.Name for c in it.path.Commands]
+            self.assertEqual(names, ["(Wrap)", post.ROTARY_SURFACE_REVERSED_COMMENT, "G0", "G1"])
+            self.assertEqual([c.Parameters.get("A") for c in it.path.Commands[2:]], [-10.0, -20.0])
+        self.assertIs(other.path, untouched)
+        self.assertEqual(other.path.Commands[1].Parameters, {"A": 10.0})
+
+    def test_sanity_check_notes_the_reversal(self):
+        pp = _rotary_post()
+        pp._machine = None
+        job = types.SimpleNamespace(
+            Operations=types.SimpleNamespace(Group=[self._rotary_surface_op()])
+        )
+        notes = [i["Note"] for i in pp.get_sanity_checks(job) if i["squawkType"] == "NOTE"]
+        self.assertEqual(len(notes), 1)
+        self.assertIn("FreeCAD issue 34792", notes[0])
+
+    def test_sanity_check_warns_about_wrapping(self):
+        pp = _rotary_post(wrap="modulo")
+        pp._machine.kinematics = types.SimpleNamespace(
+            rotation_strategy=types.SimpleNamespace(value="dwo")
+        )
+        pp._machine.toolheads = [object()]
+        pp.values["VERSION_CHECK"] = True
+        issues = pp.get_sanity_checks(types.SimpleNamespace())
+        warnings = [i["Note"] for i in issues if i["squawkType"] == "WARNING"]
+        self.assertEqual(len(warnings), 1)
+        self.assertIn("wrap strategy is 'modulo'", warnings[0])
 
 
 if __name__ == "__main__":

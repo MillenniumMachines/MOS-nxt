@@ -26,7 +26,10 @@ The FreeCAD `PostProcessor` base class handles these features through the machin
 - `_convert_fixture` parks before a WCS change, then optionally probes and emits M5011.
 - `_convert_coolant_command` labels coolant commands inserted by FreeCAD.
 - `_delay_leading_z`, called from `_convert_item_commands`, moves a leading Z-only approach after the first XY move.
-- `get_sanity_checks` warns about rotary axes, multiple spindles, and disabled version checks.
+- `get_sanity_checks` warns about rotary axes without a rotation strategy or with a wrapping wrap strategy, Rotary Surface in Surface Speed feed mode, multiple spindles, and disabled version checks.
+- `convert_command_to_gcode` writes each run of G1 moves that turn a rotary axis in `G93`, and switches back to `G94` before any other command except a comment; `_convert_item_commands` does the same before a literal G-code item. After the switch back the next feed move restates F, because RRF keeps no units-per-minute F through `G93`. See "Inverse-time feed" below.
+- `_check_rotary_limits` refuses a move to a rotary angle outside the machine definition's limits, and `_check_rotary_feed_modes` refuses Rotary Surface in Surface Speed feed mode.
+- `_reverse_rotary_surface`, called from `_expand_prefix`, negates the rotary angles of Rotary Surface operations. **It is a workaround for a FreeCAD bug and has to be removed when FreeCAD fixes it**; see "Rotary Surface direction" below.
 - `_optimize_duplicates_doubles` and `_convert_linear_move` implement the arc-start restatement after plane changes; see "Parity with the legacy post's v0.7.0 fixes" in the README.
 
 Compatibility fixes:
@@ -36,6 +39,26 @@ Compatibility fixes:
 - `_convert_rapid_move` removes `F` from `G0` and drops rapid moves whose axes were all deduplicated. The base class's `F_FOR_RAPID_MOVES` check is unreachable when `output.duplicates.parameters` is false.
 - `_convert_arc_move` removes zero-valued `I`/`J`/`K` offsets, matching legacy output.
 - `_convert_modal_command` drops `G80`, `G98`, and `G99` (see the divergence table in the README) and labels `G17`/`G18`/`G19`.
+
+## Inverse-time feed
+
+RRF 3.7 follows NIST rule A: when any linear axis moves, a `G94` F applies to the X/Y/Z distance alone, and a rotary-only move uses degrees per minute. In `G93` a move takes 1/F minutes, F is required on every `G1`, and each axis is still held to its `M203` speed. `G0` is not coordinated in CNC mode, so it needs no F in `G93`, but the post leaves `G93` before it anyway. Macros run in the caller's feed mode, so the post leaves `G93` before every literal item and tool change.
+
+For a `G1` that turns a rotary axis, F = tool-tip feed / tool-tip path length:
+
+- The feed is the move's F (machine_state.F, FreeCAD's mm/s × 60). With Rotary Surface's Axial Only feed mode that is the tool controller's horizontal feed, lowered near the centreline by the op's `MaxFeed` clamp. Surface Speed writes degrees per minute instead, so it is refused.
+- The path is followed in the part's frame: the tool tip, interpolated linearly in X/Y/Z and A as the machine moves, is turned by −A about the axis's `rotation_vector` and the chord lengths are summed in steps of at most 1° (`rotary_tip_path`). That assumes work zero on the rotary centreline. The sign is the work-plane solver's (the rotary turns the part by +A); it only matters when the tip also moves around the axis, which Rotary Surface never does.
+- The start is machine_state.previous and the end machine_state; a rotary `G1` from an unknown position is refused. A move whose tip doesn't move over the part (on the centreline) gets F99999.9999, as in the Fusion post, and RRF runs it at the `M203` limits.
+
+Checked by posting Rotary Surface jobs (Spiral, Rings and Parallel, a 24 mm shaft with a flat) on 26.3 and weekly-2026.12.02, which give the same output. Read with RRF's `G93` rule, every rotary move runs at the tool controller's feed at the tip. The indexed die fixture and the 3-axis z-tram fixture post the same as before.
+
+### Rotary Surface direction
+
+Rotary Surface's angle sign is opposite to the work-plane solver's ([FreeCAD #34792](https://github.com/FreeCAD/FreeCAD/issues/34792)). `rotary_dropcutter.sample()` turns the part by −θ before dropping the cutter at +Z, and the generators emit A = θ, so at `A=θ` the operation cuts the material at +θ about the axis. The solver (`Path/Base/Generator/rotation.py`) turns the part by +A, and the Fusion post agrees with it. On a shaft with a flat on +Y, an indexed operation on the flat posts `G0 A90`, while Rotary Surface reaches the flat's depth at A≡270°. Reversing the axis vector in the `.fcm` reverses both, so no machine setting lines them up.
+
+The post therefore negates the rotary angles of Rotary Surface operations (`REVERSE_ROTARY_SURFACE`, `_reverse_rotary_surface`), found by the operation's proxy class `ObjectRotarySurface` and through dressups. It writes `(Rotary Surface: rotary angles reversed to match indexed operations)` after the operation's leading comments, and `get_sanity_checks` adds a note. With the reversal, the same shaft's Rotary Surface reaches the flat at A≡90°.
+
+**When FreeCAD fixes #34792, the reversal must be removed** (tracked in #112): with a fixed FreeCAD it is the reversal that mirrors the part. Set `REVERSE_ROTARY_SURFACE` to `False`, re-run the shaft check on a build with the fix, and decide how to treat older builds (a minimum build or a version check), since the post cannot tell from the path which convention produced it.
 
 ## Approach ordering
 
@@ -108,4 +131,4 @@ Nothing in this port has been verified against nxt firmware on real hardware; th
 
 Both FreeCAD posts restate X and Y whatever the plane, whereas `nxt.cps` restates the in-plane axes. Entering an `XZ` arc may want X and Z restated; resolve this across all three posts rather than diverging further.
 
-No job has exercised multiple fixtures/WCSs or probing operations; `_convert_fixture()`'s park-before-change branch and multiline return remain untested. Rotary support is also untested on hardware. The README documents the operational limitations and dry-run guidance.
+No job has exercised multiple fixtures/WCSs or probing operations; `_convert_fixture()`'s park-before-change branch and multiline return remain untested. Rotary support, indexed and continuous, is also untested on hardware. The README documents the operational limitations and dry-run guidance.
