@@ -1,6 +1,7 @@
 /**
  * nxt Configuration panel — nxt-user-vars.g persistence helpers.
  */
+import { normalizeSpindleType } from './nxtSpindleType'
 import { NXT_PROBE_TOOL_ID } from './nxtProbeToolId'
 import { migrateLegacyBoardKitKey, migratePlatformProfileId, nxtBoardPackRelPath } from './nxtBoardManifest'
 import { readFirmwareGlobal } from './nxtToolChangerOm'
@@ -26,6 +27,8 @@ export type NxtUserConfigDraft = {
   nxtSpindleID: number | null
   nxtSpindleAccelSec: number | null
   nxtSpindleDecelSec: number | null
+  /** VFD run inputs, M950 T: 0 = enable + direction, 1 = forward + reverse; null = leave the machine config. */
+  nxtSpindleType: number | null
   nxtTouchProbeID: number | null
   nxtTouchProbeInvert: boolean
   nxtProbeTipRadius: number | null
@@ -114,6 +117,7 @@ export const NXT_USER_VARS_PERSISTED_KEYS = [
   'nxtSpindleID',
   'nxtSpindleAccelSec',
   'nxtSpindleDecelSec',
+  'nxtSpindleType',
   'nxtTouchProbeID',
   'nxtTouchProbeInvert',
   'nxtProbeTipRadius',
@@ -435,6 +439,7 @@ export function emptyConfigDraft(): NxtUserConfigDraft {
     nxtSpindleID: null,
     nxtSpindleAccelSec: null,
     nxtSpindleDecelSec: null,
+    nxtSpindleType: null,
     nxtTouchProbeID: null,
     nxtTouchProbeInvert: true,
     nxtProbeTipRadius: null,
@@ -567,6 +572,7 @@ export function snapshotConfigFromOm(globalVal: unknown): NxtUserConfigDraft {
   draft.nxtSpindleID = readConfigNumber(readFirmwareGlobal(globalVal, 'nxtSpindleID'))
   draft.nxtSpindleAccelSec = readConfigNumber(readFirmwareGlobal(globalVal, 'nxtSpindleAccelSec'))
   draft.nxtSpindleDecelSec = readConfigNumber(readFirmwareGlobal(globalVal, 'nxtSpindleDecelSec'))
+  draft.nxtSpindleType = normalizeSpindleType(readFirmwareGlobal(globalVal, 'nxtSpindleType'))
   draft.nxtTouchProbeID = readConfigNumber(readFirmwareGlobal(globalVal, 'nxtTouchProbeID'))
   {
     const inv = readFirmwareGlobal(globalVal, 'nxtTouchProbeInvert')
@@ -886,6 +892,10 @@ export function buildNxtUserVarsGcode(config: NxtUserConfigDraft): string {
       : []),
     ...(config.nxtSpindleDecelSec != null && config.nxtSpindleDecelSec > 0
       ? [`set global.nxtSpindleDecelSec = ${formatPersistedNumber(config.nxtSpindleDecelSec)}`]
+      : []),
+    // VFD run inputs (M950 T, nxt-spindle-type-apply.g): declared on use, omitted when unset (OM budget).
+    ...(normalizeSpindleType(config.nxtSpindleType) != null
+      ? [gcodeEnsureSetGlobal('nxtSpindleType', String(normalizeSpindleType(config.nxtSpindleType)))]
       : []),
     '',
     '; Touch Probe Configuration',

@@ -130,6 +130,10 @@ M453
 M117 "nxt board-pack"
 M98 P"nxt-board-pack-loader.g"
 
+; VFD run inputs (Configuration → Spindle, nxtSpindleType): after the board pack, which defines
+; the spindle; a machine without pack loading defined it in config.g.
+M98 P"nxt-spindle-type-apply.g"
+
 ; Persisted tool library (M4000 + G10 L1) — optional; written by DWC Tool Library or by hand.
 ; When absent, tools are still defined from CAM / console M4000; DWC can save a library later.
 if { fileexists("0:/sys/nxt-user-tools.g") }
