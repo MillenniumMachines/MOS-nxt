@@ -83,6 +83,13 @@ class _StubCommand:
         self.Annotations = dict(annotations or {})
 
 
+class _StubPath:
+    """Path.Path: a list of commands."""
+
+    def __init__(self, commands=None):
+        self.Commands = list(commands or [])
+
+
 class _StubFilenameGenerator:
     """Mimics FreeCAD's FilenameGenerator: <template>[-<subpart>][-<n>].<ext>."""
 
@@ -116,7 +123,7 @@ def _stub_module(name, **attrs):
 
 _log = types.SimpleNamespace(debug=lambda *a: None, error=lambda *a: None, warning=lambda *a: None)
 _stub_module("FreeCAD", Qt=types.SimpleNamespace(translate=lambda _ctx, text: text))
-_stub_module("Path", Log=_log, Command=_StubCommand)
+_stub_module("Path", Log=_log, Command=_StubCommand, Path=_StubPath)
 _stub_module("Path.Post")
 _stub_module("Path.Post.Processor", PostProcessor=_StubPostProcessor)
 _stub_module("Path.Post.Utils", FilenameGenerator=_StubFilenameGenerator)
@@ -799,13 +806,13 @@ class TestRotaryTipPath(unittest.TestCase):
         self.assertAlmostEqual(post.rotary_tip_path((3, 0, 0), (3, 0, 0), 90, self.X), 0)
 
     def test_tip_moving_around_the_axis_uses_the_part_frame(self):
-        # In the Rotary Surface op's convention, turning A positive carries the material at
-        # the top towards +Y, so a tip moving +Y with it hardly moves over the part.
+        # The rotary turns the part by +A about +X, which carries the material at the top
+        # towards -Y, so a tip moving -Y with it hardly moves over the part.
         r = 10.0
         sweep = 10.0
         y = r * math.tan(math.radians(sweep))
-        with_part = post.rotary_tip_path((0, 0, r), (0, y, r), sweep, self.X)
-        against = post.rotary_tip_path((0, 0, r), (0, -y, r), sweep, self.X)
+        with_part = post.rotary_tip_path((0, 0, r), (0, -y, r), sweep, self.X)
+        against = post.rotary_tip_path((0, 0, r), (0, y, r), sweep, self.X)
         self.assertLess(with_part, 0.2)
         self.assertGreater(against, 3.4)
 
@@ -946,14 +953,16 @@ class TestInverseTimeOutput(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "position the post doesn't know"):
             _post_moves(pp, _g("G1", A=90.0))
 
-    def test_surface_speed_is_refused(self):
+    def _rotary_surface_op(self, mode="AxialOnly"):
         class ObjectRotarySurface:
             pass
 
-        def rotary_op(mode):
-            return types.SimpleNamespace(
-                Proxy=ObjectRotarySurface(), FeedMode=mode, Label="Wrap", ToolController=None
-            )
+        return types.SimpleNamespace(
+            Proxy=ObjectRotarySurface(), FeedMode=mode, Label="Wrap", ToolController=None
+        )
+
+    def test_surface_speed_is_refused(self):
+        rotary_op = self._rotary_surface_op
 
         self.assertIsNone(post.rotary_feed_mode_problem(rotary_op("AxialOnly")))
         self.assertIsNone(
@@ -978,6 +987,58 @@ class TestInverseTimeOutput(unittest.TestCase):
         warnings = [i["Note"] for i in pp.get_sanity_checks(job) if i["squawkType"] == "WARNING"]
         self.assertEqual(len(warnings), 1)
         self.assertIn("Surface Speed", warnings[0])
+
+    def test_reverse_rotary_angles(self):
+        commands = [
+            _StubCommand("(Wrap)"),
+            _StubCommand("G0", {"X": 1.0, "A": 0.0}),
+            _StubCommand("G1", {"X": 2.0, "Z": 3.0, "A": 45.0, "F": 5.0}, {"note": "kept"}),
+            _StubCommand("G1", {"Z": 9.0}),
+        ]
+        result = post.reverse_rotary_angles(commands)
+        self.assertIs(result[0], commands[0])
+        self.assertIs(result[3], commands[3])
+        self.assertEqual(result[1].Parameters, {"X": 1.0, "A": 0.0})
+        self.assertEqual(math.copysign(1, result[1].Parameters["A"]), 1)  # not -0.0
+        self.assertEqual(result[2].Parameters, {"X": 2.0, "Z": 3.0, "A": -45.0, "F": 5.0})
+        self.assertEqual(result[2].Annotations, {"note": "kept"})
+        self.assertEqual(commands[2].Parameters["A"], 45.0)  # the original is left alone
+
+    def test_rotary_surface_is_reversed_and_says_so(self):
+        def item(source):
+            return types.SimpleNamespace(
+                item_type="operation",
+                source=source,
+                path=_StubPath([
+                    _StubCommand("(Wrap)"),
+                    _StubCommand("G0", {"A": 10.0}),
+                    _StubCommand("G1", {"X": 1.0, "A": 20.0}),
+                ]),
+            )
+
+        pp = _rotary_post()
+        surface = item(self._rotary_surface_op())
+        dressed = item(types.SimpleNamespace(Base=self._rotary_surface_op()))
+        other = item(types.SimpleNamespace(ToolController=None, Label="Profile"))
+        untouched = other.path
+        pp._reverse_rotary_surface([("allitems", [surface, dressed, other])])
+
+        for it in (surface, dressed):
+            names = [c.Name for c in it.path.Commands]
+            self.assertEqual(names, ["(Wrap)", post.ROTARY_SURFACE_REVERSED_COMMENT, "G0", "G1"])
+            self.assertEqual([c.Parameters.get("A") for c in it.path.Commands[2:]], [-10.0, -20.0])
+        self.assertIs(other.path, untouched)
+        self.assertEqual(other.path.Commands[1].Parameters, {"A": 10.0})
+
+    def test_sanity_check_notes_the_reversal(self):
+        pp = _rotary_post()
+        pp._machine = None
+        job = types.SimpleNamespace(
+            Operations=types.SimpleNamespace(Group=[self._rotary_surface_op()])
+        )
+        notes = [i["Note"] for i in pp.get_sanity_checks(job) if i["squawkType"] == "NOTE"]
+        self.assertEqual(len(notes), 1)
+        self.assertIn("FreeCAD issue 34792", notes[0])
 
     def test_sanity_check_warns_about_wrapping(self):
         pp = _rotary_post(wrap="modulo")

@@ -158,6 +158,19 @@ ROTARY_PATH_STEP_DEG = 1.0
 # Angles slightly outside an axis limit are rounding, not a problem.
 ROTARY_LIMIT_TOLERANCE = 1e-6
 
+# FreeCAD's Rotary Surface operation turns the rotary the opposite way to indexed operations
+# (https://github.com/FreeCAD/FreeCAD/issues/34792). At angle A it cuts the material that the
+# work-plane solver, and the Fusion post, bring under the tool at -A, so a part that is not
+# symmetric front to back would come out mirrored. Until FreeCAD fixes that, the post reverses
+# the rotary angles of Rotary Surface operations so they turn like everything else.
+#
+# REMOVE WHEN FREECAD FIXES IT (MOS-nxt issue #112): with a fixed FreeCAD this reversal is what
+# mirrors the part. Set it to False then, and decide how to treat older FreeCAD builds.
+REVERSE_ROTARY_SURFACE = True
+ROTARY_SURFACE_REVERSED_COMMENT = (
+    "(Rotary Surface: rotary angles reversed to match indexed operations)"
+)
+
 # nxt custom codes must appear in supported_commands or
 # convert_command_to_gcode() raises CAMValueError.
 NXT_EXTRA_COMMANDS = [
@@ -195,10 +208,10 @@ def rotary_tip_path(start, end, sweep, axis):
 
     `start` and `end` are the tip's work coordinates (X, Y, Z), `sweep` is how far the axis
     turns in degrees, and `axis` is its unit vector. The rotary centreline must pass through
-    work zero. The machine moves every axis in step, so the tip is followed in the part's frame,
-    where the tip at work position p and angle a sits at p turned by a about the axis. That is
-    the convention of FreeCAD's Rotary Surface operation. The sign only matters when the tip
-    also moves around the axis, which that operation never does.
+    work zero. The machine moves every axis in step, so the tip is followed in the part's frame.
+    The rotary turns the part by +A about its axis, as FreeCAD's work-plane solver and the
+    Fusion post have it, so the tip at work position p and angle a sits at p turned by -a. The
+    sign only matters when the tip also moves around the axis.
     """
     steps = max(1, math.ceil(abs(sweep) / ROTARY_PATH_STEP_DEG))
     length = 0.0
@@ -206,7 +219,7 @@ def rotary_tip_path(start, end, sweep, axis):
     for i in range(1, steps + 1):
         t = i / steps
         point = tuple(s + (e - s) * t for s, e in zip(start, end))
-        here = rotate_about(point, axis, sweep * t)
+        here = rotate_about(point, axis, -sweep * t)
         length += math.dist(previous, here)
         previous = here
     return length
@@ -224,6 +237,27 @@ def inverse_time_word(feed_per_minute, length):
     return text
 
 
+def is_rotary_surface(op):
+    """True for FreeCAD's Rotary Surface operation."""
+    return type(getattr(op, "Proxy", None)).__name__ == "ObjectRotarySurface"
+
+
+def reverse_rotary_angles(commands):
+    """`commands` with every rotary angle negated; commands without one are passed through."""
+    result = []
+    for command in commands:
+        params = command.Parameters
+        if not any(word in params for word in ROTARY_WORDS):
+            result.append(command)
+            continue
+        reversed_params = {
+            word: (-value or 0.0) if word in ROTARY_WORDS else value  # no -0.0
+            for word, value in params.items()
+        }
+        result.append(Path.Command(command.Name, reversed_params, dict(command.Annotations)))
+    return result
+
+
 def rotary_feed_mode_problem(op):
     """Why `op` can't be posted with inverse-time feeds, or None.
 
@@ -231,7 +265,7 @@ def rotary_feed_mode_problem(op):
     that reads it that way on rotary moves. The post reads F as the tool-tip feed, so that F
     would run several times too fast at small radii.
     """
-    if type(getattr(op, "Proxy", None)).__name__ != "ObjectRotarySurface":
+    if not is_rotary_surface(op):
         return None
     if str(getattr(op, "FeedMode", "")) != "SurfaceSpeed":
         return None
@@ -983,6 +1017,33 @@ class NxtMachine(PostProcessor):
                 if message:
                     raise ValueError(message)
 
+    def _reverse_rotary_surface(self, postables):
+        """Reverse the rotary angles of Rotary Surface operations, see REVERSE_ROTARY_SURFACE.
+
+        Runs before anything reads the angles: the limit check, the duplicate suppression and
+        the inverse-time feeds all see the reversed values. A comment after the operation's
+        leading comments says so in the output.
+        """
+        if not REVERSE_ROTARY_SURFACE:
+            return
+        for _, sublist in postables:
+            for item in sublist:
+                if getattr(item, "item_type", None) != "operation":
+                    continue
+                if not is_rotary_surface(self._wrapped_op(getattr(item, "source", None))):
+                    continue
+                commands = list(item.path.Commands) if getattr(item, "path", None) else []
+                if not commands:
+                    continue
+                lead = 0
+                while lead < len(commands) and commands[lead].Name.startswith("("):
+                    lead += 1
+                item.path = Path.Path(
+                    commands[:lead]
+                    + [Path.Command(ROTARY_SURFACE_REVERSED_COMMENT)]
+                    + reverse_rotary_angles(commands[lead:])
+                )
+
     @staticmethod
     def _job_tool_numbers(job):
         """(number, label) for the tool controller of each active operation in the job.
@@ -1091,6 +1152,7 @@ class NxtMachine(PostProcessor):
         self._used_wcs = self._collect_used_wcs(postables)
         self._check_tool_numbers(postables)
         self._check_rotary_feed_modes(postables)
+        self._reverse_rotary_surface(postables)
 
         lines: List[str] = []
 
@@ -2018,10 +2080,24 @@ class NxtMachine(PostProcessor):
             issues.append(self._create_squawk("WARNING", message))
 
         operations = getattr(getattr(job, "Operations", None), "Group", None) or []
-        for op in operations:
+        active = [op for op in operations if getattr(op, "Active", True)]
+        for op in active:
             message = rotary_feed_mode_problem(op)
-            if message and getattr(op, "Active", True):
+            if message:
                 issues.append(self._create_squawk("WARNING", message))
+        if REVERSE_ROTARY_SURFACE and any(is_rotary_surface(op) for op in active):
+            issues.append(
+                self._create_squawk(
+                    "NOTE",
+                    translate(
+                        "CAM",
+                        "Rotary Surface: the post reverses the rotary angles so the "
+                        "operation turns the same way as indexed operations (FreeCAD "
+                        "issue 34792). If your FreeCAD build has that issue fixed, the "
+                        "part will come out mirrored: update the post first.",
+                    ),
+                )
+            )
 
         machine = self._machine
         if machine is None:

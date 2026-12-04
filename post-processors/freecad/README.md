@@ -73,11 +73,15 @@ does the same.
 
 **Limitations worth knowing before you cut:**
 
-- **Rotary Surface turns A the opposite way to indexed operations.** On the same machine
-  definition, an indexed operation brings the part's −Y face up at `A-90`, as the Fusion post
-  does, but Rotary Surface cuts the −Y side at `A90`. A part that is not symmetric front to
-  back comes out mirrored. This is a FreeCAD issue; until it is fixed, use Rotary Surface only
-  on parts that are.
+- **The post reverses A in Rotary Surface operations, and that has to change when FreeCAD
+  does.** FreeCAD's Rotary Surface turns A the opposite way to its indexed operations
+  ([FreeCAD #34792](https://github.com/FreeCAD/FreeCAD/issues/34792)): an indexed operation
+  brings the part's −Y face up at `A-90`, as the Fusion post does, but Rotary Surface cuts the
+  −Y side at `A90`, which would mirror any part that is not symmetric front to back. The post
+  negates A in Rotary Surface operations so they turn like everything else, and says so in a
+  comment in the G-code. Once FreeCAD fixes the operation, the reversal is what mirrors the
+  part: it must come out of the post (`REVERSE_ROTARY_SURFACE` in `nxt_machine_post.py`,
+  tracked in #112) before you use a FreeCAD build with the fix.
 - **Rotary Surface's Feed Mode must be Axial Only.** Surface Speed writes F in degrees per
   minute, so the post refuses it.
 - **A must stay within the axis limits.** The post refuses a move outside the A limits in the
