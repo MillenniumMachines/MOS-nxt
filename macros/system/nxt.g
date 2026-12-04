@@ -14,6 +14,7 @@
 ;   4b) nxt-probe-virtual.g    — persisted probe virtual + toolsetter datum (after user-vars,
 ;                                and again after the RGB re-apply of user-vars below)
 ;   5) board pack, tools, workplaces (nxt-user-wcs.g), boot checks, plugins, RGB, …
+;   5b) nxt-cal-apply.g        — Calibration Save's M92 / M425 (nxtCalSteps / nxtCalBacklash)
 ;   6) nxt-user-overrides.g    — last wins, then nxtLoaded
 ; Arm motor/VFD via Status / M80.9 only — never block boot with M291 (locks nxt.g on SD).
 
@@ -277,6 +278,11 @@ elif { exists(global.nxtRGBReady) && #ledStrips > global.nxtRGBStrip && ledStrip
     echo { "nxt: using LED strip E" ^ global.nxtRGBStrip ^ " from the machine config" }
 
 ; Daemon defaults live in nxt-vars.g (nxtDaemonEnabled / nxtDaemonInterval).
+
+; Steps/mm and backlash saved by the Calibration panel (nxtCalSteps / nxtCalBacklash in user-vars).
+; After config.g, the board/machine pack and plugin init, so they win over M92 / M425 set there.
+M117 "nxt calibration"
+M98 P"nxt-cal-apply.g"
 
 ; Optional user overrides last — wins over everything above; then nxtLoaded is set.
 ; Shipped template: 0:/sys/nxt-user-overrides.g.example (never loaded). Active file only:

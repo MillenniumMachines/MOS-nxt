@@ -88,6 +88,9 @@ jobs:
       - name: Check calibration math self-test
         run: node dist/check-calibration-math.mjs
 
+      - name: Check saved steps/backlash are applied at boot
+        run: node dist/check-calibration-persist.mjs
+
   line-endings:
     name: LF line endings (no CRLF)
     runs-on: ubuntu-latest

@@ -20,7 +20,7 @@ DWC always polls the whole `global` key; plugins cannot split that request.
 5. **`nxt-probe-wcs.g`** when `!exists(global.nxtWPDeg)` (not gated on overtravel) → then **`nxt-mos-globals-align.g`** for mos WCS/OT copies. Other `nxtWP*` allocate on first write: **`nxt-wp-ensure.g`** (Ctr/Dims/Rad), **`nxt-wp-ensure-cnr.g`**, **`nxt-wp-ensure-sfc.g`**. String catalogs are local-var (`nxt-m291-corners.g`), not `global`.
 6. **`nxt-user-vars.g`** — operator Save (`set` only; omit unset keys)
 7. **`nxt-probe-virtual.g`** — mill length datum sidecar (`set global.nxtProbeVirtualTsZ`); also persist finite virtual in `nxt-user-vars.g`
-8. Board pack, tools, boot checks, plugin-init **once**, single post-colour RGB `M950`, …
+8. Board pack, tools, boot checks, plugin-init **once**, single post-colour RGB `M950`, …, then **`nxt-cal-apply.g`** (Calibration Save's `M92` / `M425` from `nxtCalSteps` / `nxtCalBacklash`)
 9. **`nxt-user-overrides.g`** — last wins → then `nxtLoaded`
 
 Configuration / Calibration **Save** and Custom **Apply** share [`ui/src/utils/nxtUserConfigPersist.ts`](../ui/src/utils/nxtUserConfigPersist.ts) (`persistNxtUserConfig`): user-vars upload, idempotent bootstrap + `nxt-custom.requested` / `nxt-custom-a.requested` sync, cached `ensureCustomGlobals`, optional Custom pack deploy.
@@ -40,6 +40,7 @@ Configuration / Calibration **Save** and Custom **Apply** share [`ui/src/utils/n
 11. Custom A-axis keys only when `0:/sys/nxt-custom-a.requested` exists (Save syncs when any `nxtCustomA*` is set).
 12. **MosAtc:** still skipInitDispatch — `nxt.g` loads MosAtc only when `nxtFeatureAtc` is true (saves ~800B+ `atc*` globals when ATC is off). **MosFourthAxis:** catalog init dispatch gated on `nxtFeatureFourthAxis` (rotary scalars are small; mapping is skipped if A already exists).
 13. Board pack path telemetry: persist `nxtBoardPackEntry` at resolve time; keep expected path as a **comment** in `nxt-user-vars.g` (do not store `nxtBoardPackExpectedEntry` / `nxtBoardPackShortName` in OM). `nxtBoardSysDeployPlatform` is declare-on-use.
+14. Calibration panel steps/backlash on non-Custom platforms (`nxtCalSteps` / `nxtCalBacklash`, one `{X, Y, Z, A}` vector each) are declare-on-use: Save ensure-sets them only when an axis was calibrated. Do not declare them in `nxt-vars.g`.
 
 ## Checking size
 

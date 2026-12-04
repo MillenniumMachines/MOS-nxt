@@ -45,6 +45,104 @@ export const NXT_123_FACES: Record<Nxt123FaceId, { mm: number; labelKey: string 
 export type NxtCalAxisLetter = 'X' | 'Y' | 'Z' | 'A'
 
 /**
+ * Element order of the saved calibration vectors global.nxtCalSteps (M92) and
+ * global.nxtCalBacklash (M425) in nxt-user-vars.g; nxt-cal-apply.g re-applies them at boot.
+ */
+export const NXT_CAL_AXES: readonly NxtCalAxisLetter[] = ['X', 'Y', 'Z', 'A']
+
+export type NxtCalAxisVector = Array<number | null>
+
+function calCell(v: unknown): number | null {
+  return typeof v === 'number' && Number.isFinite(v) ? v : null
+}
+
+function calVectorOrNull(vec: NxtCalAxisVector): NxtCalAxisVector | null {
+  return vec.some((v) => v != null) ? vec : null
+}
+
+/**
+ * Saved calibration vector from the OM ({X, Y, Z, A}; Array, Map or index-keyed object).
+ * Unset axes stay null (not 0); null when the global is missing or no axis is set.
+ */
+export function readCalAxisVector(value: unknown): NxtCalAxisVector | null {
+  if (value == null) return null
+  const at = (i: number): unknown => {
+    if (Array.isArray(value)) return value[i]
+    if (value instanceof Map) return value.has(i) ? value.get(i) : value.get(String(i))
+    if (typeof value === 'object') return (value as Record<string, unknown>)[String(i)]
+    return undefined
+  }
+  return calVectorOrNull(NXT_CAL_AXES.map((_, i) => calCell(at(i))))
+}
+
+/** Saved vector with this session's applied (pending) values on top; the input is not changed. */
+export function mergeCalAxisVector(
+  saved: NxtCalAxisVector | null,
+  pending: Partial<Record<NxtCalAxisLetter, number>>
+): NxtCalAxisVector | null {
+  return calVectorOrNull(
+    NXT_CAL_AXES.map((letter, i) => calCell(pending[letter]) ?? calCell(saved?.[i]))
+  )
+}
+
+/** 6 decimals, so String() never gives exponent notation (a regression intercept can be 1e-17). */
+function roundCalValue(v: number): number {
+  return Number(v.toFixed(6)) || 0
+}
+
+/** RRF array literal for nxt-user-vars.g, e.g. {799.35, 802.29, null, null}; 6 decimals, never exponent notation. */
+export function formatCalAxisVector(vec: NxtCalAxisVector | null): string {
+  if (vec == null) return 'null'
+  const cell = (v: number | null) => (v == null ? 'null' : String(roundCalValue(v)))
+  return `{${NXT_CAL_AXES.map((_, i) => cell(calCell(vec[i]))).join(', ')}}`
+}
+
+export type NxtCustomCalKey = `nxtCustom${NxtCalAxisLetter}${'Steps' | 'Backlash'}`
+
+/** Custom platform's steps/mm (M92) and backlash (M425) keys; the generated pack overlays use them. */
+export const NXT_CUSTOM_CAL_KEYS: readonly NxtCustomCalKey[] = [
+  ...NXT_CAL_AXES.map((a): NxtCustomCalKey => `nxtCustom${a}Steps`),
+  ...NXT_CAL_AXES.map((a): NxtCustomCalKey => `nxtCustom${a}Backlash`)
+]
+
+/** This session's applied values as Custom keys, e.g. ['nxtCustomXSteps', 799.35]; finite only, 6 decimals. */
+export function customCalPendingKeys(
+  pendingSteps: Partial<Record<NxtCalAxisLetter, number>>,
+  pendingBacklash: Partial<Record<NxtCalAxisLetter, number>>
+): Array<[NxtCustomCalKey, number]> {
+  const out: Array<[NxtCustomCalKey, number]> = []
+  for (const [pending, kind] of [
+    [pendingSteps, 'Steps'],
+    [pendingBacklash, 'Backlash']
+  ] as const) {
+    for (const a of NXT_CAL_AXES) {
+      const v = calCell(pending[a])
+      if (v != null) out.push([`nxtCustom${a}${kind}`, roundCalValue(v)])
+    }
+  }
+  return out
+}
+
+/**
+ * Copy live (OM) values that changed from `before` to `after` into `form`, for fields still showing
+ * `before`. A field edited since keeps the edit. For a form that stays mounted while another panel
+ * changes the same globals (Configuration's Custom steps vs Calibration Save).
+ */
+export function syncUneditedFromLive(
+  form: Record<string, unknown>,
+  before: Record<string, number | null> | undefined,
+  after: Record<string, number | null>,
+  keys: readonly string[]
+): void {
+  if (before == null) return
+  for (const k of keys) {
+    const was = before[k] ?? null
+    const now = after[k] ?? null
+    if (now !== was && (form[k] ?? null) === was) form[k] = now
+  }
+}
+
+/**
  * Per-axis defaults for the locked orientation (3″∥X, 2″∥Y, 1″∥Z).
  * Phase 2 pairs include the axis primary length for dual-dimension work.
  */
@@ -737,5 +835,114 @@ export function runNxtCalibrationMathSelfTest(): void {
   }
   if (g9000Cls.proposedBacklash == null || Math.abs(g9000Cls.proposedBacklash - bProbe) > 1e-6) {
     throw new Error('G9000-style classify must propose |R| as M425')
+  }
+
+  // --- Saved steps/backlash vectors (nxtCalSteps / nxtCalBacklash, {X, Y, Z, A}) ---
+  const sameCalVec = (a: Array<number | null> | null, b: Array<number | null> | null) =>
+    JSON.stringify(a) === JSON.stringify(b)
+  if (readCalAxisVector(undefined) !== null || readCalAxisVector(null) !== null) {
+    throw new Error('readCalAxisVector: missing global must read as null')
+  }
+  if (!sameCalVec(readCalAxisVector([799.35, 802.29, null, null]), [799.35, 802.29, null, null])) {
+    throw new Error('readCalAxisVector must keep null elements null (not 0)')
+  }
+  if (readCalAxisVector([null, null, null, null]) !== null) {
+    throw new Error('readCalAxisVector: all-null vector must read as null')
+  }
+  if (!sameCalVec(readCalAxisVector([0.07]), [0.07, null, null, null])) {
+    throw new Error('readCalAxisVector must pad short vectors to X, Y, Z, A')
+  }
+  if (!sameCalVec(readCalAxisVector([1, 2, 3, 4, 5]), [1, 2, 3, 4])) {
+    throw new Error('readCalAxisVector must keep only X, Y, Z, A')
+  }
+  if (!sameCalVec(readCalAxisVector({ 0: 800, 2: 400 }), [800, null, 400, null])) {
+    throw new Error('readCalAxisVector must read index-keyed OM objects')
+  }
+  if (!sameCalVec(readCalAxisVector(new Map([[1, 0.05]])), [null, 0.05, null, null])) {
+    throw new Error('readCalAxisVector must read Map OM values')
+  }
+  if (!sameCalVec(readCalAxisVector([Number.NaN, 'x', 0, null]), [null, null, 0, null])) {
+    throw new Error('readCalAxisVector must drop non-finite elements and keep 0')
+  }
+
+  if (mergeCalAxisVector(null, {}) !== null) {
+    throw new Error('mergeCalAxisVector: nothing saved and nothing pending must stay null')
+  }
+  if (!sameCalVec(mergeCalAxisVector(null, { X: 799.35 }), [799.35, null, null, null])) {
+    throw new Error('mergeCalAxisVector must place X at index 0')
+  }
+  const savedCal: Array<number | null> = [799.35, null, null, null]
+  const mergedCal = mergeCalAxisVector(savedCal, { Y: 802.29, A: 17.5 })
+  if (!sameCalVec(mergedCal, [799.35, 802.29, null, 17.5])) {
+    throw new Error('mergeCalAxisVector must keep saved axes and add pending ones')
+  }
+  if (!sameCalVec(savedCal, [799.35, null, null, null])) {
+    throw new Error('mergeCalAxisVector must not modify the saved vector')
+  }
+  if (!sameCalVec(mergeCalAxisVector(savedCal, { X: 800.1 }), [800.1, null, null, null])) {
+    throw new Error('mergeCalAxisVector: pending value must replace the saved one')
+  }
+  if (!sameCalVec(mergeCalAxisVector(savedCal, { Z: Number.NaN }), savedCal)) {
+    throw new Error('mergeCalAxisVector must ignore non-finite pending values')
+  }
+
+  if (formatCalAxisVector(null) !== 'null') {
+    throw new Error('formatCalAxisVector(null) must be null')
+  }
+  if (formatCalAxisVector([799.35, 802.29, null, null]) !== '{799.35, 802.29, null, null}') {
+    throw new Error('formatCalAxisVector must write an RRF array with null for unset axes')
+  }
+  if (formatCalAxisVector([0, null, null, null]) !== '{0, null, null, null}') {
+    throw new Error('formatCalAxisVector must keep a calibrated 0')
+  }
+  // A regression intercept can come out as 1e-17; RRF must not be handed exponent notation.
+  if (formatCalAxisVector([1.3e-17, 799.3512345678, null, 0.0400000001]) !== '{0, 799.351235, null, 0.04}') {
+    throw new Error('formatCalAxisVector must round to 6 decimals (no exponent notation)')
+  }
+
+  // --- Custom platform: nxtCustom*Steps / *Backlash ---
+  if (
+    JSON.stringify(NXT_CUSTOM_CAL_KEYS) !==
+    JSON.stringify([
+      'nxtCustomXSteps', 'nxtCustomYSteps', 'nxtCustomZSteps', 'nxtCustomASteps',
+      'nxtCustomXBacklash', 'nxtCustomYBacklash', 'nxtCustomZBacklash', 'nxtCustomABacklash'
+    ])
+  ) {
+    throw new Error('NXT_CUSTOM_CAL_KEYS must list the 8 Custom steps/backlash keys')
+  }
+  if (customCalPendingKeys({}, {}).length !== 0) {
+    throw new Error('customCalPendingKeys: nothing applied must give no keys')
+  }
+  const customPairs = customCalPendingKeys(
+    { X: 799.35, A: 17.5, Z: Number.NaN },
+    { Y: 0.07, X: 1.3e-17 }
+  )
+  if (
+    JSON.stringify(customPairs) !==
+    JSON.stringify([
+      ['nxtCustomXSteps', 799.35],
+      ['nxtCustomASteps', 17.5],
+      ['nxtCustomXBacklash', 0],
+      ['nxtCustomYBacklash', 0.07]
+    ])
+  ) {
+    throw new Error('customCalPendingKeys must map applied axes to nxtCustom keys (finite, 6 decimals)')
+  }
+
+  // Configuration form follows a value changed elsewhere (Calibration Save), unless edited since.
+  const before = { nxtCustomXSteps: 800, nxtCustomYSteps: 800, nxtCustomXBacklash: null }
+  const after = { nxtCustomXSteps: 799.35, nxtCustomYSteps: 801, nxtCustomXBacklash: 0.07 }
+  const form: Record<string, unknown> = { nxtCustomXSteps: 800, nxtCustomYSteps: 802, nxtCustomXBacklash: null }
+  syncUneditedFromLive(form, before, after, ['nxtCustomXSteps', 'nxtCustomYSteps', 'nxtCustomXBacklash'])
+  if (form.nxtCustomXSteps !== 799.35 || form.nxtCustomXBacklash !== 0.07) {
+    throw new Error('syncUneditedFromLive must take a changed live value into an unedited field')
+  }
+  if (form.nxtCustomYSteps !== 802) {
+    throw new Error('syncUneditedFromLive must keep a field edited since the last live value')
+  }
+  const steady: Record<string, unknown> = { nxtCustomXSteps: 802 }
+  syncUneditedFromLive(steady, { nxtCustomXSteps: 800 }, { nxtCustomXSteps: 800 }, ['nxtCustomXSteps'])
+  if (steady.nxtCustomXSteps !== 802) {
+    throw new Error('syncUneditedFromLive must leave fields alone when the live value did not change')
   }
 }
