@@ -791,6 +791,15 @@
                 />
               </v-col>
             </v-row>
+            <v-alert
+              v-if="touchProbePolarityNote"
+              type="warning"
+              density="compact"
+              variant="tonal"
+              class="mt-2"
+            >
+              {{ touchProbePolarityNote }}
+            </v-alert>
             <v-row class="mt-1">
               <v-col cols="12">
                 <v-alert
@@ -972,6 +981,15 @@
                 />
               </v-col>
             </v-row>
+            <v-alert
+              v-if="toolSetterPolarityNote"
+              type="warning"
+              density="compact"
+              variant="tonal"
+              class="mt-2"
+            >
+              {{ toolSetterPolarityNote }}
+            </v-alert>
             <v-row class="mt-1">
               <v-col cols="12">
                 <v-alert
@@ -1752,8 +1770,11 @@ import { nxtPlatformFromManifest } from '../../utils/nxtConfigManifestData'
 import {
   NXT_USER_VARS_DWC_PATH,
   NXT_USER_PINMAP_DWC_PATH,
+  listDwcDirectory,
   uploadDwcFile
 } from '../../utils/nxtFileUpload'
+import { probePolarityBootSource } from '../../utils/nxtProbePolarity'
+import type { NxtProbePolarityBootSource } from '../../utils/nxtProbePolarity'
 import { scanNxtConfigOnSd, formatSdScanWarnings } from '../../utils/nxtConfigSdScan'
 import { reconcileBoardState } from '../../utils/nxtBoardStateReconcile'
 import {
@@ -1859,6 +1880,8 @@ export default defineNxtComponent({
       boardBootstrapWarnings: [] as string[],
       boardPackWarnings: [] as string[],
       sdConfigWarnings: [] as string[],
+      /** Names in 0:/sys (for the touchprobe.g / toolsetter.g overrides); null = not listed. */
+      sysFileNames: null as string[] | null,
 
       preparingDaemon: false,
       resumingDaemon: false,
@@ -2093,6 +2116,20 @@ export default defineNxtComponent({
       return isProbeTriggered(this.selectedTouchProbeOm)
     },
 
+    /** Why the touch probe's Invert pin won't survive a restart, if it won't (#69). */
+    touchProbePolarityNote(): string {
+      if (!this.isConnected || this.configDraft.nxtTouchProbeID === null) {
+        return ''
+      }
+      return this.probePolarityNoteText(
+        probePolarityBootSource({
+          role: 'touch',
+          packEntry: readFirmwareGlobal(this.$store.state.machine.model.global, 'nxtBoardPackEntry'),
+          sysFileNames: this.sysFileNames
+        })
+      )
+    },
+
     touchProbeLiveColor(): string {
       if (!this.isConnected) {
         return 'grey'
@@ -2149,6 +2186,20 @@ export default defineNxtComponent({
 
     toolSetterLiveTriggered(): boolean {
       return isProbeTriggered(this.selectedToolSetterOm)
+    },
+
+    /** Why the toolsetter's Invert pin won't survive a restart, if it won't (#69). */
+    toolSetterPolarityNote(): string {
+      if (!this.isConnected || this.configDraft.nxtToolSetterID === null) {
+        return ''
+      }
+      return this.probePolarityNoteText(
+        probePolarityBootSource({
+          role: 'toolsetter',
+          packEntry: readFirmwareGlobal(this.$store.state.machine.model.global, 'nxtBoardPackEntry'),
+          sysFileNames: this.sysFileNames
+        })
+      )
     },
 
     toolSetterLiveColor(): string {
@@ -3260,6 +3311,7 @@ export default defineNxtComponent({
         this.boardBootstrapWarnings = []
         this.boardPackWarnings = []
         this.sdConfigWarnings = []
+        this.sysFileNames = null
         return
       }
       this.boardStateChecking = true
@@ -3274,6 +3326,7 @@ export default defineNxtComponent({
           this.resolvedMotorVoltageForPack
         )
         this.sdConfigWarnings = formatSdScanWarnings(scan)
+        this.sysFileNames = await listDwcDirectory('0:/sys')
       } catch (e) {
         console.error('nxt: runBoardStateChecks', e)
       } finally {
@@ -3661,6 +3714,18 @@ export default defineNxtComponent({
         console.error('nxt: Spindle stop failed', error)
         this.showStatus('Failed to stop spindle', 'error')
       }
+    },
+
+    probePolarityNoteText(source: NxtProbePolarityBootSource): string {
+      const t = (key: string, params?: Record<string, string>) =>
+        String((this as any).$t(`plugins.nxt.panels.configuration.${key}`, params ?? {}))
+      if (source.kind === 'file') {
+        return t('probePolarityFromFile', { file: source.path })
+      }
+      if (source.kind === 'machineConfig') {
+        return t('probePolarityFromMachineConfig')
+      }
+      return ''
     },
 
     async onProbeInvertChange(
