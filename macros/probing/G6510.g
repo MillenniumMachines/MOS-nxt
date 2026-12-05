@@ -195,12 +195,18 @@ if { var.probeAxis != 2 }
 
 echo "G6510: Index " ^ var.pSlot ^ " " ^ move.axes[var.probeAxis].letter ^ "=" ^ var.surfVal
 
-; X/Y: return to jog start like MOS G6513 — protected XY at probe Z, then up.
+; X/Y: return to jog start (protected moves). One contact retraces its probe line at
+; probe Z, then raises. A face line (S) ends at its far point, so with L raise first:
+; straight back at depth would cross ground it never probed (#47).
 ; Top/A: raise to startZ before apply. Never M6520 here — its XY park hits a single face.
 if { var.probeAxis == 0 || var.probeAxis == 1 }
-    G6550 X{var.startX} Y{var.startY}
-    if { var.hasL }
+    if { var.hasL && var.faceLen != null }
         G6550 Z{var.startZ}
+        G6550 X{var.startX} Y{var.startY}
+    else
+        G6550 X{var.startX} Y{var.startY}
+        if { var.hasL }
+            G6550 Z{var.startZ}
     echo "G6510: Returned to start X=" ^ var.startX ^ " Y=" ^ var.startY ^ " Z=" ^ var.startZ
 elif { var.probeAxis == 2 || var.probeAxis == 3 }
     var nxtParkFeed = { sensors.probes[global.nxtTouchProbeID].travelSpeed }
