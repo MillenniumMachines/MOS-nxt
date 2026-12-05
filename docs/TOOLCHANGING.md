@@ -29,7 +29,18 @@ nxt ships example tooling hooks under:
 
 …which you wire in **config.g** / tool definitions as appropriate for your machine. Those files are the right place to integrate with **your** physical changer logic.
 
-**Operator Cancel:** Install (`tpre`) and Remove (`tfree`) use **`M291 S4`** with **`K{"OK","Cancel"}`** — **not** `S3`. On RRF, **`S3` Cancel aborts the file**, which can leave **Changing Tool** stuck and can take down DCS on **USB SBC**. Cancel sets **`global.nxtToolChangeCancelled`** and **`M99`** (do **not** `abort` inside the T stack). Config / tip-check failures in `tpre`, `tpost`, and `nxt-probe-sensor-wait` are also **soft-fail** so RRF can finish the `T` stack. RRF still selects the requested tool and runs `tpost.g`; `tpost.g` skips measurement when cancelled. For an active job, `tpost.g` requests **`M25`** and `pause.g` issues **`M0`** after the T stack returns, stopping the job through RRF's normal stop path. Outside a job, the flag is cleared and the tool-change macro returns normally so console and jog commands remain available. RRF keeps the tool it already selected; to deselect with no further prompts, send **`T-1 P0`** from the console. If status is still Changing Tool with `nxtToolChangeState` null, use **`M999`** (no RRF API to clear a wedged T-change).
+**Operator Cancel:** Install (`tpre`) and Remove (`tfree`) use **`M291 S4`** with **`K{"OK","Cancel"}`** — **not** `S3`. On RRF, **`S3` Cancel aborts the file**, which can leave **Changing Tool** stuck and can take down DCS on **USB SBC**. Cancel sets **`global.nxtToolChangeCancelled`** and **`M99`** (do **not** `abort` inside the T stack). Config / tip-check failures in `tpre`, `tpost`, and `nxt-probe-sensor-wait` are also **soft-fail** so RRF can finish the `T` stack. RRF always finishes the `T` command, so the macros choose the tool it ends on (RRF 3.7.0 takes the change's target from the last `T`, and re-selecting the current tool starts no second change):
+
+- **Remove cancelled** (`tfree`): the old tool is still in the spindle. `tfree` sends **`T{state.currentTool} P0`**, so the old tool stays selected with its offset. `tpre` skips the install and `tpost` skips measurement.
+- **Install cancelled** (`tpre`): the old tool is already out. `nxt-tc-install-cancelled.g` sends **`T-1 P0`**, in a job too, so no tool is selected and the next `T` for that number is a full change with a measure. `tpost` doesn't run.
+
+Then `nxt-tc-cancelled.g` (from `tpost`, or from `nxt-tc-install-cancelled.g`) decides by `state.status`:
+
+- **Job running** (`processing`): it ends the job with **`M0`**, RRF's normal end of job, so `stop.g` runs and the `T` stack finishes. Not `M25`: RRF would pause at once, inside the `T` stack, and stay "paused" with no job (#43).
+- **Resuming** (`resume.g`'s `T R1`): RRF refuses `M25` and `M0` while resuming, and after `resume.g` it moves back to the pause point and carries on. So the flag stays set, and `resume.g` asks to **change the tool again** or make an **emergency stop** (#44). It never resumes after a cancelled change.
+- **Anything else** (console, or a change while the job is paused): the flag is cleared and the tool-change macro returns normally, so console and jog commands remain available.
+
+Probe cycles that select the probe themselves (`G6511`, `M6523`, `G6600`) stop when the probe change was cancelled. If status is still Changing Tool with `nxtToolChangeState` null, use **`M999`** (no RRF API to clear a wedged T-change).
 
 ---
 
