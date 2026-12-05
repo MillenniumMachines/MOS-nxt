@@ -55,7 +55,7 @@ Every probe install (`T{nxtProbeToolID}`) **`G6511 R1`** on the **saved referenc
 1.  A tool change from the probe to a cutting tool is commanded (`T{mill}`).
 2.  **Probe `tpost`:** Incoming **`G10 L1 Z0`**, then **`G6511 R1 S0`** at **`nxtTouchProbeRefPos`** every load (does not skip if mill virtual already exists; does not use the setter pad `Z_act−8`). Fast find seeks past mill-touch Z (`nxtToolSetterProbeTravelMm`) so probe vs mill stickout still triggers. Cache virtual. Probe L1 stays 0.
 3.  **Swap:** `tfree` then `tpre` run a **full `G27`** before Remove/Install `M291` **S4** OK/Cancel (soft Cancel → `nxtToolChangeCancelled`; **never** `abort` in the T-stack). Soft Cancel sets `nxtToolChangeCancelled` when the macro continues. First `T` skips tfree — tpre still full-parks.
-4.  **Measure cutter:** Mill `tpost` **`G10 L1 Z0`** on the incoming mill, then **`G27 Z1`**, probes the **toolsetter**. Trailing full **`G27`** parks after `G10`. Same-T does not run tpost.
+4.  **Measure cutter:** Mill `tpost` **`G10 L1 Z0`** on the incoming mill, then **`G27 Z1`**, probes the **toolsetter** (`nxt-ts-measure.g`: Z max, then over the pad, then down). Trailing full **`G27`** parks after `G10`. Same-T does not run tpost.
     - **Tools wider than the pad:** if the tool radius (`M4000 R`) is larger than **`nxtToolSetterRadius`** (the pad radius in mm; set it in `nxt-user-overrides.g`, e.g. `set global.nxtToolSetterRadius = 5` for a 10 mm pad), `nxt-ts-large-tool.g` also touches the pad with points around the tool's radius, as MillenniumOS G37 did. Face mills and indexable cutters are lowest at the rim, so measuring only the centre makes them cut too deep. If the rim is lower, the slow confirm is repeated there and that height is used. Points outside the machine limits are skipped. With `nxtToolSetterRadius` unset, only the centre is measured.
 5.  **Calculate Offset:** `New_Offset = -(Z_act_cutter − nxtProbeVirtualTsZ)` where virtual is pad `meanZ − nxtDeltaMachine` after the last T49. Probe L1 stays 0. Do not add the previous mill’s L1.
 6.  **Apply & Cache:** `G10 L1 P{mill} Z{New_Offset}` and cache `Z_act_cutter` for this mill for the session.
@@ -74,6 +74,8 @@ With pad virtual (live or persisted after a T49 G6511), every mill is measured *
 4.  **Measure "New" Tool:** Cutter B on the **toolsetter**.
 5.  **Calculate Offset:** `New_Offset = -(Z_act_B − virtual)`.
 6.  **Apply & Cache:** `G10 L1` on B and cache `Z_act_B` for session diagnostics.
+
+**Re-measuring the loaded tool:** **`G37`** runs the same measurement and offset (steps 4–5) for the tool already in the spindle, without a tool change, for example after it has slipped in the collet. It keeps the old offset until the new one is known, refuses the touch probe and a paused job, and saves the tool library.
 
 If there is **no** mill virtual and **no** setter Z, mill-to-mill cannot run vs the datum pin. tpost **aborts** and asks for **M5016**. Optional session cache `New_Offset = Old_Offset − (Z_new − Z_old)` only when virtual is still null but cache Z exists.
 
