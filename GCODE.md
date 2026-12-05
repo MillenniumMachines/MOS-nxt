@@ -471,7 +471,7 @@ Registers a tool in RRF (`M563`) and stores CAM metadata in `global.mosTT` (radi
 When `global.nxtAutoPersistTools` is true, rewrites `0:/sys/nxt-user-tools.g` via `nxt-user-tools-sync.g` (also after a successful measured `G10 L1` in `tpost`).
 
 **Redefining the loaded tool:** if `P` is the tool in the spindle and the definition differs, `M4000` asks before changing it. CAM numbers tools per job, so the number may now mean a different cutter, and RRF runs no tool-change macros when the loaded tool is selected again.
-- **Change cutter** runs `T-1` (tfree parks and asks for the tool to be removed). The job's next `T` for that number is then a full tool change, with an install prompt and a measure.
+- **Change cutter** runs `T-1 P1` (tfree parks and asks for the tool to be removed). The job's next `T` for that number is then a full tool change, with an install prompt and a measure. If the removal is cancelled, the cutter stays selected and `M4000` stops.
 - **Same cutter** renames it and keeps its measured length.
 - **Cancel** aborts.
 

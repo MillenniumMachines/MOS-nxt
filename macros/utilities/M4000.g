@@ -127,7 +127,9 @@ if { var.nxtActiveRedef }
     if { input == 0 }
         ; Unload it: tfree parks and asks for it to be removed. The next T for this
         ; number is then a full tool change, with an install prompt and a measure.
-        T-1
+        ; P1 runs tfree only, as T-1 did; if the removal is cancelled, tfree keeps
+        ; the cutter selected and tpost doesn't run, so this macro stops on its own.
+        T-1 P1
         ; A cancelled removal leaves nxtToolChangeCancelled set, which would make
         ; that later tool change skip its install and measure. Stop here instead.
         if { (exists(global.nxtToolChangeCancelled) && global.nxtToolChangeCancelled) || state.currentTool == param.P }
