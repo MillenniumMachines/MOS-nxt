@@ -93,20 +93,25 @@ Probes a circular boss from the outside with **three triangulated** OD touches a
 
 ### G6502: Rectangle Pocket Probe
 
-Probes all 4 edges of a rectangular pocket in X and Y to find the center.
+Probes all 4 walls of a rectangular pocket from inside to find the center and skew. **`N` points per wall** (default **2**: near/far with edge inset **`E`**; higher **`N`** spaces evenly between those ends, max **5**). Each approach starts **`C`** inside the expected wall, or on the centre line if the pocket is narrower than 2×`C`. Dives once at the jog point and stays at dive Z for all four walls. CCW perimeter starting at the −Y wall near −X, like **G6503**.
 
-**Usage:** `G6502 P<index> W<width> H<height> L<depth> [F<speed>] [R<retries>] [O<overtravel>]`
+**Usage:** `G6502 P<index>|U<wcs> W<width> H<height> L<depth> [F] [R] [C] [O] [E] [N] [T] [Q]`
 
 **Parameters:**
-- `P`: Result table index (0-9) - **REQUIRED**
-- `W`: Pocket width in X direction (mm) - **REQUIRED**
-- `H`: Pocket height in Y direction (mm) - **REQUIRED**
-- `L`: Depth to move down into pocket before probing (mm) - **REQUIRED**
+- `P`: Result table index (0-9) — required if `U` omitted
+- `U`: Target workplace 1–9; stores at `P=U-1` and chains `M6520`
+- `W`: Pocket width in X (mm) — **REQUIRED**
+- `H`: Pocket height in Y (mm) — **REQUIRED**
+- `L`: Depth to move down into the pocket before probing (mm) — **REQUIRED**
 - `F`: Optional speed override (mm/min)
-- `R`: Number of retries for averaging per probe point
-- `O`: Overtravel distance (default: 2mm)
+- `R`: Inner sample count per probe point
+- `C`: Clearance inside each wall where the approach starts (default: **5** mm)
+- `O`: Overtravel past the expected wall (default: 2 mm)
+- `E`: Corner clearance / edge inset for the outer points (default: **10** mm); must be less than half W and half H
+- `N`: Points per wall (default: **2**, range **2–5**); evenly spaced between inset ends (`N=3` is near/mid/far)
+- `T`, `Q`: Skew limit and job-start **M5011** policy (via **M6520 Q**)
 
-**Results:** Stores X and Y center coordinates in the probe results table.
+**Results:** Skew from one line fit through every wall's points, as **G6503**; wall means → `nxtProbeHitXY` H0–H3 → center. Center and skew go to `nxtProbeResults`; size is echoed. Raises to start Z, then parks at solved center.
 
 ---
 
