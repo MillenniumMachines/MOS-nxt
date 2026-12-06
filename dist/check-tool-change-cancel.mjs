@@ -168,7 +168,7 @@ let tpreOrderOk = false;
 // --- A small interpreter for the cancel macros ---
 // Runs code lines as RRF would, but only the commands the caller models: anything
 // else throws, so a macro edit that the model doesn't know about fails the check.
-// Returns "ret" (M99), "halt" (M112) or undefined (ran to the end).
+// Returns "ret" (M99), "halt" (M999, emergency stop and restart) or undefined (ran to the end).
 function run(lines, ops, guard = { steps: 0 }) {
 	const base = lines.length ? lines[0].indent : 0;
 	let i = 0;
@@ -505,7 +505,7 @@ function resume({ from, restore, staleFlag = false, cancels = [], choices = [] }
 				input = choices.shift();
 				return undefined;
 			}
-			if (code === "M112") {
+			if (code === "M999") {
 				st.estop = true;
 				return "halt";
 			}
