@@ -23,7 +23,9 @@
  *     no tool; tpost doesn't run, so nxt-tc-install-cancelled.g clears the flag.
  *     In a job: unchanged (tpost requests M25; what follows is #43).
  *   - M4000 "Change cutter" unloads with T-1 P1, so a cancelled removal keeps the
- *     cutter selected and M4000 still stops on its own (tpost doesn't run).
+ *     cutter selected and M4000 still stops on its own (tpost doesn't run). Before it
+ *     stops it clears the cancel flag and tfree's nxtToolChangeState 2, since with P1
+ *     neither tpre nor tpost runs to clear them.
  *   - nxt-probe-tool-ready.g stops when T{probe} didn't select the probe.
  *
  * The check pins those macro lines and runs the T commands it finds through a
@@ -199,6 +201,7 @@ let helperJobFirst = false;
 
 // --- M4000.g: Change cutter unloads with tfree only ---
 let m4000T = null;
+let m4000Stop = null; // what the "was not removed" branch clears before it stops
 {
 	const rel = "macros/utilities/M4000.g";
 	const text = read(rel);
@@ -213,6 +216,17 @@ let m4000T = null;
 			const next = lines[i + 1]?.code ?? "";
 			if (!/global\.nxtToolChangeCancelled[\s\S]*state\.currentTool == param\.P/.test(next)) {
 				failures.push(`${rel}:${unload[0].n} the unload must be followed by the "was not removed" check`);
+			} else {
+				const body = [];
+				for (let j = i + 2; j < lines.length && lines[j].indent > lines[i + 1].indent; j++) body.push(lines[j].code);
+				m4000Stop = {
+					flag: body.includes("set global.nxtToolChangeCancelled = false"),
+					state: body.includes("set global.nxtToolChangeState = null"),
+					aborts: /^abort\b/.test(body[body.length - 1] ?? ""),
+				};
+				if (!m4000Stop.state) {
+					failures.push(`${rel}:${lines[i + 1].n} the "was not removed" branch must set nxtToolChangeState = null (with P1 no tpre/tpost clears tfree's 2)`);
+				}
 			}
 		}
 	}
@@ -298,22 +312,33 @@ function model({ from, to, p = 7, cancelAt = null, inJob = false }) {
 	return st;
 }
 
-if (tfreeT && helperT && m4000T && tpreOrderOk) {
+/** M4000 after its T-1 P1: the "was not removed" branch (P = the redefined tool). */
+function m4000After(st, P) {
+	if (st.flag || st.current === P) {
+		if (m4000Stop.flag) st.flag = false;
+		if (m4000Stop.state) st.state = null;
+		st.stopped = m4000Stop.aborts;
+	}
+	return st;
+}
+
+if (tfreeT && helperT && m4000T && m4000Stop && tpreOrderOk) {
 	const cases = [
 		{ why: "console T49 over T5, Remove cancelled", run: { from: 5, to: 49, cancelAt: "remove" }, want: { current: 5, tpostRan: true, flag: false, m25: false, measured: false } },
 		{ why: "job T49 over T5, Remove cancelled", run: { from: 5, to: 49, cancelAt: "remove", inJob: true }, want: { current: 5, tpostRan: true, flag: true, m25: true } },
 		{ why: "console T5 over T3, Install cancelled", run: { from: 3, to: 5, cancelAt: "install" }, want: { current: -1, tpostRan: false, flag: false, state: null } },
 		{ why: "console T5 from no tool, Install cancelled", run: { from: -1, to: 5, cancelAt: "install" }, want: { current: -1, tpostRan: false, flag: false, state: null } },
 		{ why: "job T5 over T3, Install cancelled (unchanged; #43)", run: { from: 3, to: 5, cancelAt: "install", inJob: true }, want: { current: 5, tpostRan: true, m25: true } },
-		{ why: "M4000 Change cutter, removal cancelled", run: { from: 5, to: -1, p: m4000T.p, cancelAt: "remove" }, want: { current: 5, tpostRan: false, flag: true, m25: false } },
-		{ why: "M4000 Change cutter in a job, removal cancelled (M4000 stops it)", run: { from: 5, to: -1, p: m4000T.p, cancelAt: "remove", inJob: true }, want: { current: 5, tpostRan: false, m25: false } },
-		{ why: "M4000 Change cutter, removal confirmed", run: { from: 5, to: -1, p: m4000T.p }, want: { current: -1, tpostRan: false, flag: false } },
+		{ why: "M4000 Change cutter, removal cancelled", run: { from: 5, to: -1, p: m4000T.p, cancelAt: "remove" }, after: "m4000", want: { current: 5, tpostRan: false, flag: false, state: null, stopped: true, m25: false } },
+		{ why: "M4000 Change cutter in a job, removal cancelled (M4000 stops it)", run: { from: 5, to: -1, p: m4000T.p, cancelAt: "remove", inJob: true }, after: "m4000", want: { current: 5, tpostRan: false, state: null, stopped: true, m25: false } },
+		{ why: "M4000 Change cutter, removal confirmed", run: { from: 5, to: -1, p: m4000T.p }, after: "m4000", want: { current: -1, tpostRan: false, flag: false, stopped: undefined } },
 		{ why: "normal T49 over T5", run: { from: 5, to: 49 }, want: { current: 49, measured: true, flag: false } },
 	];
 	for (const c of cases) {
 		let st;
 		try {
 			st = model(c.run);
+			if (c.after === "m4000") st = m4000After(st, 5);
 		} catch (e) {
 			failures.push(`model: ${c.why}: ${e.message}`);
 			continue;
