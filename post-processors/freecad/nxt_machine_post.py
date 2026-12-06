@@ -849,7 +849,14 @@ class NxtMachine(PostProcessor):
 
     @staticmethod
     def _tool_flute_length_mm(tool):
-        """Flute length (CuttingEdgeHeight) in mm for M4000 L, or None when absent or 0."""
+        """Flute length (CuttingEdgeHeight) in mm for M4000 L, or None when absent or 0.
+
+        A drill has none. FreeCAD 27.1 gives the Drill shape a CuttingEdgeHeight
+        all the same, derived from the tip cone (1.237 mm on a 4.2 mm drill),
+        and that is not a flute length.
+        """
+        if str(getattr(tool, "ShapeType", "")).lower() == "drill":
+            return None
         value = getattr(tool, "CuttingEdgeHeight", None)
         if value is None:
             return None

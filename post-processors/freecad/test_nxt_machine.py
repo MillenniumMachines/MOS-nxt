@@ -690,6 +690,38 @@ def _op(number, label, active=True):
     return types.SimpleNamespace(Active=active, ToolController=tc)
 
 
+class TestFluteLength(unittest.TestCase):
+    """M4000 L: the tool bit's CuttingEdgeHeight, except on a drill."""
+
+    @staticmethod
+    def _length(shape_type=None, cutting_edge_height=None):
+        tool = types.SimpleNamespace()
+        if shape_type is not None:
+            tool.ShapeType = shape_type
+        if cutting_edge_height is not None:
+            tool.CuttingEdgeHeight = _Quantity(cutting_edge_height)
+        return post.NxtMachine._tool_flute_length_mm(tool)
+
+    def test_endmill_gives_its_cutting_edge_height(self):
+        self.assertEqual(self._length("Endmill", 22.0), 22.0)
+
+    def test_drill_tip_length_is_not_a_flute_length(self):
+        # FreeCAD 27.1 derives a drill's CuttingEdgeHeight from its tip cone:
+        # 1.237 mm on a 4.2 mm drill.
+        self.assertIsNone(self._length("Drill", 1.2369945344831572))
+
+    def test_drill_without_the_property(self):
+        # FreeCAD 26.3: the Drill shape has no CuttingEdgeHeight.
+        self.assertIsNone(self._length("Drill"))
+
+    def test_zero_or_missing_is_left_out(self):
+        self.assertIsNone(self._length("Tap", 0.0))
+        self.assertIsNone(self._length("Probe"))
+
+    def test_tool_bit_without_a_shape_type(self):
+        self.assertEqual(self._length(None, 15.0), 15.0)
+
+
 class TestToolNumbers(unittest.TestCase):
     def test_problem(self):
         for number in (0, 1, 48):
