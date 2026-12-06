@@ -43,6 +43,15 @@ jobs:
           chmod +x dist/check-macro-line-length.sh
           ./dist/check-macro-line-length.sh
 
+  g6510-return:
+    name: G6510 return to the jog start
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check G6510 raises before crossing unprobed ground
+        run: node dist/check-g6510-return.mjs
+
   om-global-budget:
     name: OM global size budget (~8KB)
     runs-on: ubuntu-latest
