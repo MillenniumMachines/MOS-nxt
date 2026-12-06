@@ -132,8 +132,11 @@ if { var.nxtActiveRedef }
         T-1 P1
         ; A cancelled removal leaves nxtToolChangeCancelled set, which would make
         ; that later tool change skip its install and measure. Stop here instead.
+        ; tfree's cancel also leaves nxtToolChangeState at 2, and with P1 neither
+        ; tpre nor tpost runs to clear it (DWC would treat it as mid-change).
         if { (exists(global.nxtToolChangeCancelled) && global.nxtToolChangeCancelled) || state.currentTool == param.P }
             set global.nxtToolChangeCancelled = false
+            set global.nxtToolChangeState = null
             abort { "M4000: T" ^ param.P ^ " was not removed — stopped" }
     else
         ; Same cutter: rename it, keeping its measured length and its selection.
