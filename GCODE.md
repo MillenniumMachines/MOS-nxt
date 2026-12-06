@@ -42,11 +42,13 @@ RRF homing uses `0:/sys/homeall.g`, `homex.g`, `homey.g`, `homez.g`, and optiona
 
 ### G37: Tool Length Probe
 
-Measures the active tool on the configured toolsetter (single **G6512** Z probe at `nxtToolSetterPos`).
+Measures the current tool on the toolsetter and sets its tool length offset (`G10 L1`), the same way a tool change does. Use it to re-measure the loaded tool without changing it, for example after it has slipped in the collet.
+
+Stops the spindle and goes to Z max, moves over the setter, then probes down: a fast seek, then a slow confirm (tools wider than the pad are also touched around their rim). The offset is against the mill length datum from **M5016**: a tool longer than the datum gets a negative offset. The tool keeps its old offset until the new one is known. The tool library is saved afterwards (unless `nxtAutoPersistTools` is false).
 
 **Usage:** `G37`
 
-**Requirements:** `nxtToolSetterPos`, `nxtToolSetterID`, tool loaded over setter.
+**Requirements:** toolsetter enabled and set up with **M5016**, all axes homed, a tool selected. Not for the touch probe (its datum comes from **G6511** when it's loaded), and not while a job is paused.
 
 ---
 
