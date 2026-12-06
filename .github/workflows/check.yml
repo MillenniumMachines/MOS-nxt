@@ -99,6 +99,15 @@ jobs:
           chmod +x dist/check-line-endings.sh
           ./dist/check-line-endings.sh
 
+  tool-change-cancel:
+    name: Cancelled tool changes
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check a cancelled tool change ends on the right tool
+        run: node dist/check-tool-change-cancel.mjs
+
   dwc-build-pin:
     name: DWC build pin alignment
     runs-on: ubuntu-latest
