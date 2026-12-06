@@ -23,6 +23,8 @@ echo "Checking rotation / skew math..."
 node "${ROOT}/dist/check-rotation-skew-math.mjs" || exit 1
 echo "Checking calibration math..."
 node "${ROOT}/dist/check-calibration-math.mjs" || exit 1
+echo "Checking tfree tool-change state on T-1..."
+node "${ROOT}/dist/check-tfree-unload-state.mjs" || exit 1
 echo "Checking OM global size budget hygiene..."
 node "${ROOT}/dist/check-om-global-budget.mjs" || exit 1
 chmod +x "${ROOT}/dist/check-node-for-dwc-build.sh"

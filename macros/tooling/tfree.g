@@ -65,7 +65,17 @@ if { input != 0 }
     echo "tfree.g: tool change cancelled — skipping new tool"
     M99
 
-; Set tool change state to indicate tfree.g completed
-set global.nxtToolChangeState = 2
+; Set tool change state to indicate tfree.g completed. With no new tool (T-1), RRF
+; runs neither tpre nor tpost, so nothing would clear it: a leftover 2 makes DWC
+; treat the machine as mid-change (Enable Probe and M5016 stay blocked).
+var nxtNextTool = -2
+if { exists(move.motionSystems) && #move.motionSystems > 0 }
+    set var.nxtNextTool = { move.motionSystems[0].nextTool }
+elif { exists(state.nextTool) }
+    set var.nxtNextTool = { state.nextTool }
+if { var.nxtNextTool == -1 }
+    set global.nxtToolChangeState = null
+else
+    set global.nxtToolChangeState = 2
 
 echo "tfree.g: Tool " ^ state.currentTool ^ " removal process completed"
