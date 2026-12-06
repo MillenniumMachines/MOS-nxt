@@ -100,6 +100,15 @@ jobs:
       - name: Check calibration math self-test
         run: node dist/check-calibration-math.mjs
 
+  tfree-unload-state:
+    name: tfree tool-change state on T-1
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check tfree.g clears the state when no tool follows
+        run: node dist/check-tfree-unload-state.mjs
+
   line-endings:
     name: LF line endings (no CRLF)
     runs-on: ubuntu-latest
