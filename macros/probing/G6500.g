@@ -11,10 +11,13 @@
 if { !inputs[state.thisInput].active }
     M99
 
-if { !exists(global.nxtSkipJobPark) }
-    global nxtSkipJobPark = true
-else
-    set global.nxtSkipJobPark = true
+; Ask stop.g to skip its end park, only inside a job: outside one stop.g doesn't
+; park anyway, and a flag left set would skip the next job's park (#117).
+if { exists(job.file.fileName) && job.file.fileName != null && job.file.fileName != "" }
+    if { !exists(global.nxtSkipJobPark) }
+        global nxtSkipJobPark = true
+    else
+        set global.nxtSkipJobPark = true
 
 if { !global.nxtFeatureTouchProbe }
     abort { "G6500: Touch probe feature not enabled" }
