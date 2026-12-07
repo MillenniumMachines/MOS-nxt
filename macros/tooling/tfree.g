@@ -10,6 +10,9 @@
 ; nxtToolChangeState sequence (1 -> 2) so tpre/tpost stay valid.
 ;
 ; Never abort — abort leaves RRF stuck in Changing Tool. Soft-fail only.
+; On cancel the old tool is still in the spindle, so T{state.currentTool} P0 makes
+; RRF end this tool change on it (#77). RRF 3.7.0 sets the change's target before
+; anything else, and re-selecting the current tool starts no second change.
 ;
 ; NO PARAMETERS - called automatically by RRF
 
@@ -29,7 +32,8 @@ while { iterations < #move.axes }
 if { !var.nxtTfHomed }
     set global.nxtToolChangeCancelled = true
     set global.nxtToolChangeState = 2
-    echo "tfree.g: axes not homed — soft cancel (no abort)"
+    echo "tfree.g: axes not homed — soft cancel (no abort), keeping T" ^ state.currentTool
+    T{state.currentTool} P0
     M99
 
 ; Drain leftover G38 before omit-XY park
@@ -58,14 +62,26 @@ else
     var msgRem = { "Please remove " ^ var.toolLabel ^ " and confirm when complete." }
     M291 P{var.msgRem} R"Remove Tool" S4 K{"OK","Cancel"} F0
 
-; Cancel (input != 0): soft skip — do not abort. tpre skips install; tpost skips measure.
+; Cancel (input != 0): soft skip — do not abort. Keep the old tool; tpre skips install;
+; tpost skips measure.
 if { input != 0 }
     set global.nxtToolChangeCancelled = true
     set global.nxtToolChangeState = 2
-    echo "tfree.g: tool change cancelled — skipping new tool"
+    echo "tfree.g: tool change cancelled — keeping T" ^ state.currentTool
+    T{state.currentTool} P0
     M99
 
-; Set tool change state to indicate tfree.g completed
-set global.nxtToolChangeState = 2
+; Set tool change state to indicate tfree.g completed. With no new tool (T-1), RRF
+; runs neither tpre nor tpost, so nothing would clear it: a leftover 2 makes DWC
+; treat the machine as mid-change (Enable Probe and M5016 stay blocked).
+var nxtNextTool = -2
+if { exists(move.motionSystems) && #move.motionSystems > 0 }
+    set var.nxtNextTool = { move.motionSystems[0].nextTool }
+elif { exists(state.nextTool) }
+    set var.nxtNextTool = { state.nextTool }
+if { var.nxtNextTool == -1 }
+    set global.nxtToolChangeState = null
+else
+    set global.nxtToolChangeState = 2
 
 echo "tfree.g: Tool " ^ state.currentTool ^ " removal process completed"

@@ -11,23 +11,15 @@
 ;
 ; NO PARAMETERS - called automatically by RRF
 ;
-; Operator Cancel in tpre/tfree: skip measure. Do not abort (abort in
-; tool-change macros leaves Tn / Changing Tool stuck). When a job is active,
-; request M25; pause.g cancels it after the T stack has returned. Outside a job,
-; clear the cancel flag and return normally. Do not issue T — nested T re-runs tpre.
+; Operator Cancel in tpre/tfree: skip measure. nxt-tc-cancelled.g then stops a
+; running job (M0, not M25: #43), leaves a resume to resume.g (#44), or clears the
+; cancel flag. Do not abort (abort in tool-change macros leaves Tn / Changing Tool
+; stuck). Do not issue T — nested T re-runs tpre.
 
 if { exists(global.nxtToolChangeCancelled) && global.nxtToolChangeCancelled }
-    var nxtCancelJob = false
-    if { exists(job.file.fileName) && job.file.fileName != null }
-        if { job.file.fileName != "" }
-            set var.nxtCancelJob = true
     set global.nxtToolChangeState = null
-    if { var.nxtCancelJob }
-        echo "tpost.g: tool change cancelled — stopping job after T stack"
-        M25
-    else
-        set global.nxtToolChangeCancelled = false
-        echo "tpost.g: tool change cancelled — skip measure"
+    echo "tpost.g: tool change cancelled — skip measure"
+    M98 P"nxt-tc-cancelled.g"
     M99
 
 ; Validate that tpre.g completed properly (soft skip — never abort)
@@ -137,59 +129,14 @@ elif { global.nxtFeatureToolSetter && global.nxtToolSetterPos != null }
         echo "tpost.g: measure skipped — tool change complete (no abort)"
         M99
 
-    var tsX = global.nxtToolSetterPos[0]
-    var tsY = global.nxtToolSetterPos[1]
-    var tsZ = global.nxtToolSetterPos[2]
-    var tsTravel = { exists(global.nxtToolSetterProbeTravelMm) && global.nxtToolSetterProbeTravelMm > 0 ? global.nxtToolSetterProbeTravelMm : 80.0 }
-    var tsProbeTargetZ = { var.tsZ - var.tsTravel }
-    if { var.tsProbeTargetZ < move.axes[2].min }
-        set var.tsProbeTargetZ = { move.axes[2].min }
-    var tsProbeTravelAvail = { var.tsZ - var.tsProbeTargetZ }
-    if { var.tsProbeTravelAvail < 5.0 }
+    ; Z max, over the pad, fast seek, slow confirm, rim of a wide tool, back up to machine Z0
+    M98 P"nxt-ts-measure.g"
+    if { global.nxtLastProbeResult == null }
         echo "tpost.g: not enough Z travel below platen — skip measure"
         G27
         set global.nxtToolChangeState = null
         M99
-    var tsSamplesRaw = { exists(global.nxtToolSetterInnerSampleCount) && global.nxtToolSetterInnerSampleCount > 0 ? global.nxtToolSetterInnerSampleCount : global.nxtProbeInnerSampleCount }
-    var tsSamples = { var.tsSamplesRaw < 2 ? 2 : var.tsSamplesRaw }
-    ; Platen default 0.02 mm — do not inherit touch-probe 0.0075 unless override is set
-    var tsTol = 0.02
-    if { exists(global.nxtToolSetterMaxSampleSpreadMm) }
-        if { global.nxtToolSetterMaxSampleSpreadMm >= 0 }
-            set var.tsTol = { global.nxtToolSetterMaxSampleSpreadMm }
-    var tsHasOuterRetries = { exists(global.nxtToolSetterSampleOuterRetries) && global.nxtToolSetterSampleOuterRetries >= 0 }
-    var tsOuterRetries = { var.tsHasOuterRetries ? floor(global.nxtToolSetterSampleOuterRetries) : global.nxtProbeSampleOuterRetries }
-    var tsRoughSpeed = { sensors.probes[global.nxtToolSetterID].speeds[0] }
-    var tsFineSpeed = { sensors.probes[global.nxtToolSetterID].speeds[1] }
-    if { var.tsFineSpeed == var.tsRoughSpeed }
-        set var.tsFineSpeed = { var.tsRoughSpeed / 5 }
-
-    ; XY only after Z max (omit-Z after G38 is unsafe)
-    G53 G0 Z{move.axes[2].max}
-    G53 G0 X{var.tsX} Y{var.tsY}
-    echo "tpost.g: Toolsetter fast seek"
-    G6512 Z{var.tsProbeTargetZ} I{global.nxtToolSetterID} F{var.tsRoughSpeed} R1 L0 O0
-    echo "tpost.g: Toolsetter slow confirm"
-    G6512 Z{var.tsProbeTargetZ} I{global.nxtToolSetterID} F{var.tsFineSpeed} R{var.tsSamples} L{var.tsTol} O{var.tsOuterRetries}
     var newToolMeasurement = { global.nxtLastProbeResult }
-    ; A tool wider than the pad may be lowest at its rim: probe around it, and if the rim is
-    ; lower, repeat the slow confirm there (nxt-ts-large-tool.g leaves the tool above that point)
-    M98 P"nxt-ts-large-tool.g" X{var.tsX} Y{var.tsY} Z{var.newToolMeasurement} F{var.tsFineSpeed}
-    if { global.nxtTsRimXY != null }
-        echo "tpost.g: Toolsetter slow confirm at the rim"
-        G6512 Z{var.tsProbeTargetZ} I{global.nxtToolSetterID} F{var.tsFineSpeed} R{var.tsSamples} L{var.tsTol} O{var.tsOuterRetries}
-        set var.newToolMeasurement = { global.nxtLastProbeResult }
-    M98 P"nxt-g38-cancel.g"
-    ; Raise to machine Z0 off the platen before G10 / dialogs
-    G90
-    var tsHasA = { #move.axes > 3 }
-    if { var.tsHasA }
-        var tsA = { move.axes[3].machinePosition }
-        G53 G0 X{var.tsX} Y{var.tsY} Z0 A{var.tsA}
-    else
-        G53 G0 X{var.tsX} Y{var.tsY} Z0
-    M400
-    echo "tpost.g: raised to machine Z0 off toolsetter"
 
     var oldToolMeasurement = null
     var oldToolOffset = 0

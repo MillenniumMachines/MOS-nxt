@@ -43,6 +43,15 @@ jobs:
           chmod +x dist/check-macro-line-length.sh
           ./dist/check-macro-line-length.sh
 
+  g6510-return:
+    name: G6510 return to the jog start
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check G6510 raises before crossing unprobed ground
+        run: node dist/check-g6510-return.mjs
+
   om-global-budget:
     name: OM global size budget (~8KB)
     runs-on: ubuntu-latest
@@ -69,6 +78,9 @@ jobs:
 
       - name: Check G6512 touch sampling
         run: node dist/check-g6512-sampling.mjs
+
+      - name: Check toolsetter measuring (tpost, G37)
+        run: node dist/check-toolsetter-measure.mjs
 
   probe-result-slot-axes:
     name: Probe result slot axes
@@ -97,6 +109,24 @@ jobs:
       - name: Check skew maths and the G6502 / G6503 fit lines
         run: node dist/check-rotation-skew-math.mjs
 
+  tfree-unload-state:
+    name: tfree tool-change state on T-1
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check tfree.g clears the state when no tool follows
+        run: node dist/check-tfree-unload-state.mjs
+
+  skip-job-park:
+    name: Probe cycles skip the job park only inside a job
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check nxtSkipJobPark is set only inside a job
+        run: node dist/check-skip-job-park.mjs
+
   line-endings:
     name: LF line endings (no CRLF)
     runs-on: ubuntu-latest
@@ -107,6 +137,15 @@ jobs:
         run: |
           chmod +x dist/check-line-endings.sh
           ./dist/check-line-endings.sh
+
+  tool-change-cancel:
+    name: Cancelled tool changes
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check a cancelled tool change ends on the right tool
+        run: node dist/check-tool-change-cancel.mjs
 
   dwc-build-pin:
     name: DWC build pin alignment

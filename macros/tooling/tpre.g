@@ -7,8 +7,10 @@
 ; ATC integration: Default path uses M291 for manual load. Automatic changer:
 ; replace prompts with pick-from-pocket motion or M98 to extension macros
 ; (docs/TOOLCHANGING.md). Preserve nxtToolChangeState (2 -> 3).
-; Operator Cancel / soft-fail: set nxtToolChangeCancelled and M99 so tpost
-; skips measure. Never abort (leaves RRF stuck Changing Tool). Never issue T.
+; Operator Cancel / soft-fail of the install: set nxtToolChangeCancelled, run
+; nxt-tc-install-cancelled.g, then M99. The old tool is already out, so that ends
+; the change with no tool selected (#77), and stops a running job (#43).
+; Never abort (leaves RRF stuck Changing Tool). No T here except through that macro.
 ;
 ; NO PARAMETERS - called automatically by RRF
 
@@ -25,6 +27,16 @@ if { global.nxtToolChangeState != 2 }
     if { exists(global.nxtToolChangeCancelled) }
         set global.nxtToolChangeCancelled = false
 
+; tfree Cancel: the old tool stays (tfree retargeted the change to it). Skip park
+; and install; tpost skips measure.
+var nxtTcCancel = false
+if { exists(global.nxtToolChangeCancelled) && global.nxtToolChangeCancelled }
+    set var.nxtTcCancel = true
+if { var.nxtTcCancel }
+    set global.nxtToolChangeState = 3
+    echo "tpre.g: removal cancelled — skipping install"
+    M99
+
 ; Validate all axes are homed (soft cancel — do not abort)
 var nxtTpHomed = true
 while { iterations < #move.axes }
@@ -32,21 +44,12 @@ while { iterations < #move.axes }
         set var.nxtTpHomed = false
 if { !var.nxtTpHomed }
     set global.nxtToolChangeCancelled = true
-    set global.nxtToolChangeState = 3
     echo "tpre.g: axes not homed — soft cancel (no abort)"
+    M98 P"nxt-tc-install-cancelled.g"
     M99
 
 ; Drain leftover G38 before omit-XY park
 M98 P"nxt-g38-cancel.g"
-
-; tfree Cancel: skip park and install; tpost skips measure.
-var nxtTcCancel = false
-if { exists(global.nxtToolChangeCancelled) && global.nxtToolChangeCancelled }
-    set var.nxtTcCancel = true
-if { var.nxtTcCancel }
-    set global.nxtToolChangeState = 3
-    echo "tpre.g: tool change cancelled — skipping install"
-    M99
 
 ; Full park before operator Install (Z max, M5.9, table XY)
 G27
@@ -71,29 +74,29 @@ if { var.newTool == global.nxtProbeToolID }
     if { global.nxtFeatureTouchProbe }
         if { global.nxtTouchProbeID == null }
             set global.nxtToolChangeCancelled = true
-            set global.nxtToolChangeState = 3
             echo "tpre.g: nxtTouchProbeID unset — soft cancel"
+            M98 P"nxt-tc-install-cancelled.g"
             M99
         var msgTp = "Install Touch Probe (T" ^ var.newTool ^ ") and ensure it is connected."
         set var.msgTp = { var.msgTp ^ " Press OK, then manually trigger the tip until detected." }
         M291 P{var.msgTp} R"Install Touch Probe" S4 K{"OK","Cancel"} F0
         if { input != 0 }
             set global.nxtToolChangeCancelled = true
-            set global.nxtToolChangeState = 3
             echo "tpre.g: tool change cancelled"
+            M98 P"nxt-tc-install-cancelled.g"
             M99
         M98 P"nxt-probe-sensor-wait.g"
         ; sensor-wait soft-fails by setting nxtToolChangeCancelled (never abort)
         if { global.nxtToolChangeCancelled }
-            set global.nxtToolChangeState = 3
             echo "tpre.g: tip confirm cancelled or failed"
+            M98 P"nxt-tc-install-cancelled.g"
             M99
     else
         M291 P{"Please install " ^ var.probeType ^ " (T" ^ var.newTool ^ ") and confirm when ready."} R{"Install " ^ var.probeType} S4 K{"OK","Cancel"} F0
         if { input != 0 }
             set global.nxtToolChangeCancelled = true
-            set global.nxtToolChangeState = 3
             echo "tpre.g: tool change cancelled"
+            M98 P"nxt-tc-install-cancelled.g"
             M99
 else
     ; ATC: replace with pick from pocket / spindle load sequence
@@ -106,8 +109,8 @@ else
     M291 P{var.msgInst} R"Install Tool" S4 K{"OK","Cancel"} F0
     if { input != 0 }
         set global.nxtToolChangeCancelled = true
-        set global.nxtToolChangeState = 3
         echo "tpre.g: tool change cancelled"
+        M98 P"nxt-tc-install-cancelled.g"
         M99
 
 set global.nxtToolChangeState = 3

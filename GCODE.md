@@ -25,7 +25,7 @@ This document provides reference documentation for custom G-codes and M-codes im
 
 ### G27: Parking
 
-Moves the machine to a safe, known parking position. Echoes the table XY target. If **G68** is active it issues **`G69`** first (its moves are **`G53`**; see [`docs/RRF_META_PITFALLS.md`](docs/RRF_META_PITFALLS.md) §10). It keeps **`nxtJobG68Deg`**, so **tpost**, **resume.g** and the next **M5011** put **G68** back. **`stop.g`** calls **`G27`** at CAM job end but **skips** it after numbered probe cycles (`nxtSkipJobPark` / no `job.file.fileName`) so leftover **G38** cannot be combined with a park toward machine 0,0.
+Moves the machine to a safe, known parking position. Echoes the table XY target. If **G68** is active it issues **`G69`** first (its moves are **`G53`**; see [`docs/RRF_META_PITFALLS.md`](docs/RRF_META_PITFALLS.md) §10). It keeps **`nxtJobG68Deg`**, so **tpost**, **resume.g** and the next **M5011** put **G68** back. **`stop.g`** calls **`G27`** at CAM job end but **skips** it after numbered probe cycles run inside a job (`nxtSkipJobPark`, which the cycles set only when there is a `job.file.fileName`), and when there is no job file, so leftover **G38** cannot be combined with a park toward machine 0,0.
 
 **`tpost`:** On a real tool change (`previousTool != current`, including first select from T-1), **`G10 L1 P{current} Z0`** before the start **`G27 Z1`**. Probe install then **`G6511 R1 S0`** (saved **`nxtTouchProbeRefPos`**, not the setter pad). After mill setter measure, **`G10 L1 Z{-(Z_act − nxtProbeVirtualTsZ)}`**, then **`nxt-user-tools-sync.g`** when **`nxtAutoPersistTools`** is true so measured offsets survive reboot. Then a **full `G27`**. Same-T does not run tpost.
 
@@ -42,11 +42,13 @@ RRF homing uses `0:/sys/homeall.g`, `homex.g`, `homey.g`, `homez.g`, and optiona
 
 ### G37: Tool Length Probe
 
-Measures the active tool on the configured toolsetter (single **G6512** Z probe at `nxtToolSetterPos`).
+Measures the current tool on the toolsetter and sets its tool length offset (`G10 L1`), the same way a tool change does. Use it to re-measure the loaded tool without changing it, for example after it has slipped in the collet.
+
+Stops the spindle and goes to Z max, moves over the setter, then probes down: a fast seek, then a slow confirm (tools wider than the pad are also touched around their rim). The offset is against the mill length datum from **M5016**: a tool longer than the datum gets a negative offset. The tool keeps its old offset until the new one is known. The tool library is saved afterwards (unless `nxtAutoPersistTools` is false).
 
 **Usage:** `G37`
 
-**Requirements:** `nxtToolSetterPos`, `nxtToolSetterID`, tool loaded over setter.
+**Requirements:** toolsetter enabled and set up with **M5016**, all axes homed, a tool selected. Not for the touch probe (its datum comes from **G6511** when it's loaded), and not while a job is paused.
 
 ---
 
@@ -247,7 +249,7 @@ Same adaptive multi-point / line-fit behavior as **G6508**, with pocket-air dirs
 
 ### G6510: Single Surface Probe
 
-Probes one workpiece face relative to an operator at the **front** of the mill (**−Y** toward the operator, **+X** to the right). **Top** is a **single** G6512 contact (**multi-point Z averaging is deferred**). **Left/Right/Front/Back** with **`S`** (face length along the face) use the same adaptive 1/3-pt helper centered on the jog station; omit **`S`** for a single contact. Travel **`O`** is from the jogged pose toward that face after **`M5000`**. Optional **`L`** dives XY from jog Z (ignored for Top). Finish: **return to jog start** (edges: protected move back to jog **start XY** at probe depth, then raise to **startZ** when **`L`** was used, so the straight move back can cross ground the cycle didn't probe; lifting first is #47; Top/A: raise to **startZ**). With **`U`**, applies via **`M98 P"nxt-wcs-apply.g"`** on the resolved axis (**X1** / **Y1** / **Z1**, or **A1** when `probeAxis` is 3) — **no post-apply travel** (avoids parking into the probed face).
+Probes one workpiece face relative to an operator at the **front** of the mill (**−Y** toward the operator, **+X** to the right). **Top** is a **single** G6512 contact (**multi-point Z averaging is deferred**). **Left/Right/Front/Back** with **`S`** (face length along the face) use the same adaptive 1/3-pt helper centered on the jog station; omit **`S`** for a single contact. Travel **`O`** is from the jogged pose toward that face after **`M5000`**. Optional **`L`** dives XY from jog Z (ignored for Top). Finish: **return to jog start** with protected moves (edges: a single contact goes straight back along its probe line, then raises to **startZ** when **`L`** was used; a face line (**`S`**) with **`L`** raises to **startZ** first, then goes back to the start XY, so it doesn't cross ground the cycle didn't probe at depth; Top/A: raise to **startZ**). With **`U`**, applies via **`M98 P"nxt-wcs-apply.g"`** on the resolved axis (**X1** / **Y1** / **Z1**, or **A1** when `probeAxis` is 3) — **no post-apply travel** (avoids parking into the probed face).
 
 **Usage:** `G6510 P|U N[0-4] [O] [S] [E] [L] [F] [R] [Q]`
 
@@ -476,7 +478,7 @@ Registers a tool in RRF (`M563`) and stores CAM metadata in `global.mosTT` (radi
 When `global.nxtAutoPersistTools` is true, rewrites `0:/sys/nxt-user-tools.g` via `nxt-user-tools-sync.g` (also after a successful measured `G10 L1` in `tpost`).
 
 **Redefining the loaded tool:** if `P` is the tool in the spindle and the definition differs, `M4000` asks before changing it. CAM numbers tools per job, so the number may now mean a different cutter, and RRF runs no tool-change macros when the loaded tool is selected again.
-- **Change cutter** runs `T-1` (tfree parks and asks for the tool to be removed). The job's next `T` for that number is then a full tool change, with an install prompt and a measure.
+- **Change cutter** runs `T-1 P1` (tfree parks and asks for the tool to be removed). The job's next `T` for that number is then a full tool change, with an install prompt and a measure. If the removal is cancelled, the cutter stays selected and `M4000` stops.
 - **Same cutter** renames it and keeps its measured length.
 - **Cancel** aborts.
 

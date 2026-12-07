@@ -19,7 +19,7 @@ The FreeCAD `PostProcessor` base class handles these features through the machin
 ## Post overrides
 
 - `_expand_prefix` builds the job-specific M4005 version check, M4000 tool table, G6511 reference probe, G6600 WCS probing, and M7000 VSSC. It also appends the legacy closing sequence: `M9`, `G27`, `M7001`, `M9`, `M5.9`.
-  - Each M4000 line carries `P` (tool number), `R` (diameter / 2), `S` (the tool controller label, cut to 32 characters), and `F` (flute count) and `L` (`CuttingEdgeHeight`, in mm) when the tool bit has them. A word is left out when the shape lacks it or it is 0, as with a drill's flute length, so M4000 keeps whatever the firmware already holds. nxt only shows `F` and `L` in the DWC status panel. The Fusion post doesn't emit them.
+  - Each M4000 line carries `P` (tool number), `R` (diameter / 2), `S` (the tool controller label, cut to 32 characters), and `F` (flute count) and `L` (`CuttingEdgeHeight`, in mm) when the tool bit has them. A word is left out when the shape lacks it or it is 0, so M4000 keeps whatever the firmware already holds. `L` is always left out for a drill: FreeCAD 27.1 derives a drill's `CuttingEdgeHeight` from its tip cone, which is not a flute length. nxt only shows `F` and `L` in the DWC status panel. The Fusion post doesn't emit them.
 - `_convert_tool_change` emits a bare `T` word because firmware services tool changes; `M6` is suppressed.
 - `_convert_spindle_command` adds the `.9` wait suffix so RRF blocks until the spindle reaches speed.
 - `_convert_dwell` emits `G4 P` as `G4 S`. FreeCAD's `P` is in seconds, but RRF reads `G4 P` as milliseconds. This matters for translated `G82` cycles and for a non-zero `toolhead_wait` or `coolant_delay`.
@@ -65,7 +65,7 @@ FreeCAD hardcodes coolant commands as `M7`/`M07`, `M8`/`M08`, and `M9`/`M09`. A 
 - `_make_postable(label, [])` does not create a deduplication barrier. A postable without a path does; an empty `Path` does not. A `str` postable, such as those `_expand_prefix()` makes from `PREAMBLE`, is a barrier.
 - `supported_commands` is substring-matched, so `M3` also matches `M30`.
 - The `.fcm` validator checks axis limit ordering, kinematic chains, post resolution, property keys, and ignored keys.
-- `processing.f_for_rapid_moves` is not read from `.fcm` by this FreeCAD version. `_convert_rapid_move()` enforces the desired behavior directly.
+- The definitions don't set `f_for_rapid_moves`. FreeCAD doesn't read it from `processing`, and since 26.3rc3 it is a post property that is off by default. `_convert_rapid_move()` drops `F` from every `G0` either way.
 - `processing.filter_inefficient_moves` is currently unused upstream. Keep it `false`; `_optimize_g0()` is not called by `export2()` and `collapse_g0()` has no active caller.
 - Command annotations include `ANNOT_MODAL_BARRIER`, `ANNOT_ALLOW_UNSUPPORTED`, and `ANNOT_NO_COLLAPSE_G0`.
 
@@ -77,7 +77,6 @@ These are not FreeCAD defaults; each was arrived at by comparing output against 
 |---|---|---|
 | `processing.filter_inefficient_moves` | `false` | `collapse_g0()` removed ~1500 rapids on a test job, including the XY approach before every operation. Currently unwired upstream |
 | `processing.translate_drill_cycles` | `false` | nxt implements G73/G81/G83 natively |
-| `processing.f_for_rapid_moves` | `false` | legacy emits no `F` on `G0`; the `.fcm` key is dropped by the loader, `_convert_rapid_move()` enforces it |
 | `output.duplicates.commands` | `true` | means "emit the command word every line"; `false` suppressed the `M4000` prefix on repeated lines, producing bare parameter lines RRF would reject |
 | `output.duplicates.parameters` | `false` | suppress unchanged axis words, as legacy does |
 | `output.comments.symbol` | `"("` | `;` produces a file mixing both styles |

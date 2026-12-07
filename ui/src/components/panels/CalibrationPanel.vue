@@ -378,7 +378,15 @@
 
             <!-- Probe mode: XY dual span + dive -->
             <template v-if="calMode === 'probe'">
-              <p class="text-caption text-grey mb-2">{{ $t('plugins.nxt.panels.calibration.phase4ProbeHint') }}</p>
+              <v-alert
+                type="warning"
+                variant="tonal"
+                density="compact"
+                icon="mdi-cube-outline"
+                class="mb-3 font-weight-bold"
+              >
+                {{ $t('plugins.nxt.panels.calibration.phase4ProbeHint') }}
+              </v-alert>
               <v-row density="compact">
                 <v-col cols="12" md="4">
                   <v-select
