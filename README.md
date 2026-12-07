@@ -8,7 +8,7 @@ Cheap and easy manual and automatic work-piece probing, toolchanges, toolsetting
 
 This is an "operations system" rather than an "operating system" in the traditional sense.
 
-We build _on top of_ RepRapFirmware, providing operators of the Millennium Machines Milo V1.5 with a new-machinist-friendly workflow for work-piece and tool probing, and safe, effective tool changes.
+We build _on top of_ RepRapFirmware, providing operators of the Millennium Machines Milo and Miley with a new-machinist-friendly workflow for work-piece and tool probing, and safe, effective tool changes.
 
 ## Features
 
@@ -20,9 +20,9 @@ We build _on top of_ RepRapFirmware, providing operators of the Millennium Machi
 
 ## Usage
 
-Please follow the installation instructions on our [documentation](https://millenniummachines.github.io/docs/millennium-os/) site.
+Install nxt as described under [Installation](#installation) below.
 
-If you have not already installed a supported RRF configuration, then you should follow the instructions for the [Milo](https://millenniummachines.github.io/docs/milo/).
+If you have not already installed a supported RRF configuration, then you should follow the instructions for the [Milo V1.5](https://millenniummachines.github.io/docs/milo_1.5/) or the [Milo V2.0](https://millenniummachines.github.io/docs/milo_2.0/) ([Installing RRF](https://millenniummachines.github.io/docs/milo_2.0/install_rrf/)).
 
 If you are not using a Millennium Machine, you will need to create a compatible configuration yourself.
 
@@ -42,7 +42,7 @@ If you find any bugs or issues, please create an issue on this repository. Best-
 
 ## Information for Advanced users and Developers
 
-The information contained here is for advanced users who want to understand further how nxt works, and what it is capable of. For normal usage, all the information you need is in the [documentation](https://millenniummachines.github.io/docs/millennium-os/manual/installation/).
+The information contained here is for advanced users who want to understand further how nxt works, and what it is capable of. There is no nxt user manual on the Millennium Machines docs site yet; until there is, this README and the [docs](docs/) folder are the reference.
 
 ### Notes
 
@@ -99,15 +99,21 @@ Your touch probe may not need filtering, and you can test this by moving it to a
 
 ### Warnings and Known Issues
 
-Due to some issues with RRF as it currently stands, there are a small number of situations where you can shoot yourself in the foot when running nxt macros outside of a print file. These are:
+Due to some issues with RRF as it currently stands, there are a small number of situations where you can shoot yourself in the foot when running nxt macros. These are:
 
-- Clicking Cancel on a messagebox to abort a probing routine may trigger undesired behaviour when running a probe **outside** of a print file. This is because clicking cancel on a message box, if outside of a print, simply returns from the macro that created the box. There is no way to easily detect this from any calling macros so we could end up running moves that were unexpected. This is something that ideally will need to be fixed by the RRF devs and is documented [here](https://forum.duet3d.com/topic/34945/meta-gcode-result-variable-inconsistent-with-docs?_=1707734672834). When clicking cancel from _within_ a print, the whole print is aborted from that point so this behaviour should not be an issue when executing actual CAM code produced by our post-processor.
-
-- Toolchanges cannot currently be cancelled, so if a touch probe is not detected during the touch probe installation routine, then the active tool number will still be set to the probing tool. This will not affect print files because an aborted toolchange aborts the print (but still sets the active tool number). We use the tool number as a guard to not execute probing routines unless the touch probe is installed, so this leaves some window of vulnerability where it could _appear_ like a touch probe is connected when it actually wasn't detected. Again, this is likely something that should be fixed in RRF but if we absolutely _have_ to work around it by tracking touchprobe connectivity ourselves then we can implement this.
-
-- If the touch probe is activated during a protected move, then due to how this is implemented in RRF it is _possible_ that the speeds of the probe were not reset correctly. Subsequent probes will run at the same speed which might be very slow, or very fast (if the interrupted move was a travel move). You should be aware of this when restarting from a collision during a protected move. We are currently looking for options as to how to improve this behaviour, but it may involve underlying changes to RRF to allow this.
+- Clicking Cancel on a messagebox to abort a probing routine may trigger undesired behaviour. This is because clicking cancel on a message box simply returns from the macro that created the box. There is no way to easily detect this from any calling macros so we could end up running moves that were unexpected. This is something that ideally will need to be fixed by the RRF devs and is documented [here](https://forum.duet3d.com/topic/34945/meta-gcode-result-variable-inconsistent-with-docs?_=1707734672834). Only a message box shown by the print file itself cancels the whole print. One shown by a macro that the print called, such as a probing cycle, behaves the same as outside a print.
 
 - Memory limits on the `stm32f4` chip are very restrictive - nxt uses quite a lot of global variables for communication between macros and configuration, and is pushing the limits of this chip. You may receive `OutOfMemory` crashes (check `M122` after an unexpected reboot to confirm) if you use global variables in other places in your configuration. The only way around this issue at the moment is to reduce the number and size of global variables in other locations - nxt is already about as efficient as it can be.
+
+#### Open issues tracked for 0.7.x
+
+These are known and tracked for a later 0.7.x release:
+
+- **Emergency stop from a macro** ([#116](https://github.com/MillenniumMachines/MOS-nxt/issues/116)): after an `M112` sent from a macro, for example a UEB E-stop wired through `trigger2.g`, the board stays halted while nxt's daemon keeps looping, and DWC can't reconnect. Power-cycle the board to recover. DWC's own emergency stop button isn't affected.
+- **Pendant on the PanelDue port** ([#93](https://github.com/MillenniumMachines/MOS-nxt/issues/93)): reported on a Scylla with a pendant on `P3`: DWC stops updating the machine's status and position, while commands still work. Not reproduced yet.
+- **Calibration** ([#22](https://github.com/MillenniumMachines/MOS-nxt/issues/22), [#23](https://github.com/MillenniumMachines/MOS-nxt/issues/23)): steps/mm and backlash calibration are still being worked on.
+- **Machine Power dialog** ([#35](https://github.com/MillenniumMachines/MOS-nxt/issues/35)): the Activate dialog only appears on the nxt page, not on the Dashboard.
+- **Filter fan or mist extraction** ([#30](https://github.com/MillenniumMachines/MOS-nxt/issues/30)): there's no built-in output for one that a job switches on and off.
 
 #### Troubleshooting
 
