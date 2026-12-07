@@ -109,6 +109,15 @@ jobs:
       - name: Check tfree.g clears the state when no tool follows
         run: node dist/check-tfree-unload-state.mjs
 
+  skip-job-park:
+    name: Probe cycles skip the job park only inside a job
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check nxtSkipJobPark is set only inside a job
+        run: node dist/check-skip-job-park.mjs
+
   line-endings:
     name: LF line endings (no CRLF)
     runs-on: ubuntu-latest
