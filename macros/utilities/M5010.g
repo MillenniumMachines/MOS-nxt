@@ -75,3 +75,6 @@ if { mod(floor(var.reset/pow(2,5)),2) == 1 }
     if { global.nxtTutorialMode }
         echo { "Resetting WCS " ^ var.wcsNumber ^ " probed rotation"}
     set global.nxtWPDeg[var.workOffset] = global.nxtDfltWPDeg
+    ; Save the workplaces, so a cleared skew doesn't come back at the next restart (#122).
+    ; Opt-out: set global.nxtAutoPersistWcs = false
+    M98 P"nxt-user-wcs-sync.g"

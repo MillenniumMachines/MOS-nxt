@@ -323,7 +323,7 @@ set global.nxtSpindleAccelSec = 3.0
 To backup your configuration:
 1. Copy `0:/sys/nxt-user-vars.g` off the board (operator Save overlay).
 2. Copy `0:/sys/nxt-user-tools.g` if you keep a persisted tool library.
-3. Copy `0:/sys/nxt-user-wcs.g` if you keep probed workplace origins (`G10 L2`, written by `nxt-user-wcs-sync.g` after **M6520** / **nxt-wcs-apply**).
+3. Copy `0:/sys/nxt-user-wcs.g` if you keep probed workplace origins (`G10 L2` and probed skews, written by `nxt-user-wcs-sync.g` after **M6520** / **nxt-wcs-apply**).
 
 ### Configuration Restore
 To restore configuration:

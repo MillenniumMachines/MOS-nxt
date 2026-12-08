@@ -148,6 +148,15 @@ jobs:
       - name: Check nxtSkipJobPark is set only inside a job
         run: node dist/check-skip-job-park.mjs
 
+  wcs-skew-persist:
+    name: Probed skews survive a restart
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check nxt-user-wcs.g saves nxtWPDeg and every skew change is saved
+        run: node dist/check-wcs-skew-persist.mjs
+
   line-endings:
     name: LF line endings (no CRLF)
     runs-on: ubuntu-latest

@@ -32,9 +32,8 @@ if { var.nxtHasA }
 else
     G10 L2 P{var.wcsNumber} X0 Y0 Z0
 
+; M5010 (default R63) also resets the skew and saves the workplaces to SD with the zeroed
+; origins (nxt-user-wcs-sync.g; opt-out: set global.nxtAutoPersistWcs = false).
 M5010 W{var.workOffset}
 
 echo "nxt-wcs-clear: Cleared WCS" ^ var.wcsNumber ^ " origins and probe details"
-
-; Persist G10 L2 origins to SD (opt-out: set global.nxtAutoPersistWcs = false)
-M98 P"nxt-user-wcs-sync.g"

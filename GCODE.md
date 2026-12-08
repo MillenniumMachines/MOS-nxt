@@ -531,6 +531,8 @@ Applies **G68** from the last probed skew stored in **`global.nxtWPDeg`**, accor
 
 **Behavior:** No job file, Q2, tiny/null θ, or Skip → **G69** via **`nxt-job-g68-clear.g`**. Job Q0 Apply / Q1 → **`nxt-job-g68-apply.g`** (`G90` / `G17` / `G68` bound to live G10). Arms **`nxtJobG68Deg`** / **`nxtJobG68Wcs`**. **tpost** restores G68 only while **`nxtJobG68Deg`** is set. Cleared on **cancel** / job **stop** / probe apply / Console **M5011**. Not written to **`nxt-user-vars.g`** or **`nxt-user-wcs.g`**.
 
+**After a restart:** the stored skew **`nxtWPDeg`** is saved in **`nxt-user-wcs.g`** with the origins, so **M5011** still finds it. **`nxtG68Policy`** is not saved: it is back to **0** (prompt) until the next probe arms another **Q**.
+
 ---
 
 ### M5000: Get Machine Position
@@ -626,9 +628,9 @@ Sets a Work Coordinate System (WCS) origin from the probe results table. **`G10 
 
 **Rotation:** Does **not** issue **G68**. When both **X** and **Y** are updated and `|θ| ≥ 0.0005`, stores **`nxtWPDeg[W−1]`**. Arms **`nxtG68Policy`** from **Q** (**omitted = Q0** prompt). Always **G69** (via **`nxt-job-g68-clear.g`**) after the XY park so post-probe jogging is not rotated. CAM posts call **M5011** at job start; **G68** applies only if a job file is running. **G68** rotation direction was corrected in **RRF 3.6.1** (anticlockwise **R**); nxt on branch **`v0.7.0`** targets **RRF 3.7.x** ([`docs/RRF_REFERENCE.md`](docs/RRF_REFERENCE.md)). See `docs/DETAILS.md` (nxt native probing section).
 
-**Job scope:** **M5011** (not **M6520**) stores **`nxtJobG68Deg`** / **`nxtJobG68Wcs`** when **G68** is applied. Rotation **persists across toolchanges** (`tpost` re-asserts via `nxt-job-g68-restore.g` after paths that may `G69`). It is **cleared on cancel**, on **job finish** via `stop.g` (not while paused), **after probing** (**M6520** / **nxt-wcs-apply** **G69**), and on **Console M5011**. Not written to `nxt-user-vars.g`, and **not** written to **`nxt-user-wcs.g`**.
+**Job scope:** **M5011** (not **M6520**) stores **`nxtJobG68Deg`** / **`nxtJobG68Wcs`** when **G68** is applied. Rotation **persists across toolchanges** (`tpost` re-asserts via `nxt-job-g68-restore.g` after paths that may `G69`). It is **cleared on cancel**, on **job finish** via `stop.g` (not while paused), **after probing** (**M6520** / **nxt-wcs-apply** **G69**), and on **Console M5011**. The job's **G68** is not written to `nxt-user-vars.g` or **`nxt-user-wcs.g`**; the stored skew (**`nxtWPDeg`**) is (below).
 
-**SD persist:** After a successful apply, **`nxt-user-wcs-sync.g`** rewrites **`0:/sys/nxt-user-wcs.g`** from live **`move.axes[].workplaceOffsets`** (`G10 L2` per workplace plus current WCS select). **`nxt.g`** loads that file after the board pack so origins survive **M999** and power cycles. Disable with **`set global.nxtAutoPersistWcs = false`** in **`nxt-user-vars.g`**. UI edits go through **`nxt-wcs-set.g`** / **`nxt-wcs-clear.g`** (and Activate after **`nxt-select-wcs.g`**) so they persist. Bare **`G10 L2`** (console) is not auto-captured until the next apply/set/clear or **`M98 P"nxt-user-wcs-sync.g"`**.
+**SD persist:** After a successful apply, **`nxt-user-wcs-sync.g`** rewrites **`0:/sys/nxt-user-wcs.g`** from live **`move.axes[].workplaceOffsets`** (`G10 L2` per workplace), the stored skews (`set global.nxtWPDeg[n]`, read by **M5011**) and the current WCS select. **`nxt.g`** loads that file after the board pack so origins and skews survive **M999** and power cycles. **M5010** (rotation bit, so also **nxt-wcs-clear**) saves too, so a cleared skew stays cleared. Disable with **`set global.nxtAutoPersistWcs = false`** in **`nxt-user-vars.g`**. UI edits go through **`nxt-wcs-set.g`** / **`nxt-wcs-clear.g`** (and Activate after **`nxt-select-wcs.g`**) so they persist. Bare **`G10 L2`** (console) is not auto-captured until the next apply/set/clear or **`M98 P"nxt-user-wcs-sync.g"`**.
 
 **Probe cycles:** With **`U`** on most **G650x**, the macro stores results at row **`U−1`** and calls **`M6520 P{U−1} W{U} …`** directly (not via **`M98`**, which cannot pass **`P`**). **G6500** / **G6501** / **G6508** / **G6509** / **G6510** / **G6520** instead call **`M98 P"nxt-wcs-apply.g" I{U−1} W{U} …`** after self-parking (apply-only; result index is **`I`** because **`M98`** steals **`P`**).
 
@@ -640,7 +642,7 @@ Shared helper used by **G6500** / **G6501** / **G6508** / **G6509** / **G6510** 
 
 **Parameters:** Same axis / `Q` / `T` semantics as **M6520**, except result index is **`I`** (not **`P`** — **`M98`** reserves **`P`** for the filename).
 
-**Persist:** Same **`nxt-user-wcs-sync.g`** write as **M6520** (live **`G10 L2`** dump; **G68** not stored).
+**Persist:** Same **`nxt-user-wcs-sync.g`** write as **M6520** (live **`G10 L2`** dump and stored skews; **G68** itself not stored).
 
 **Example:**
 ```gcode
@@ -661,7 +663,7 @@ M6520 P3 W2 X1 Y1 Q0
 
 ### nxt-user-wcs-sync.g: Persist workplace origins to SD
 
-Rewrites **`0:/sys/nxt-user-wcs.g`** from live **`move.axes[].workplaceOffsets`** as **`G10 L2 P{1…}`** plus **`nxt-select-wcs.g`** for the current workplace. Called at the end of **M6520**, **nxt-wcs-apply.g**, **nxt-wcs-set.g**, and **nxt-wcs-clear.g**. **`nxt.g`** loads the file after the board pack. See **SD persist** under **M6520**.
+Rewrites **`0:/sys/nxt-user-wcs.g`** from live **`move.axes[].workplaceOffsets`** as **`G10 L2 P{1…}`**, then the stored skews as `set global.nxtWPDeg[n] = θ` (only workplaces that have one, inside `if { exists(global.nxtWPDeg) }`), then **`nxt-select-wcs.g`** for the current workplace. Called at the end of **M6520**, **nxt-wcs-apply.g**, **nxt-wcs-set.g**, and by **M5010** when it resets rotation (so also **nxt-wcs-clear.g**). **`nxt.g`** loads the file after the board pack. See **SD persist** under **M6520**.
 
 **Usage:** `M98 P"nxt-user-wcs-sync.g"`
 
@@ -682,7 +684,7 @@ M98 P"nxt-wcs-set.g" W1 X100.0000 Y50.0000
 
 ### nxt-wcs-clear.g: Zero WCS origin and probe metadata
 
-Zeros live **G10 L2** X/Y/Z (and **A** when that axis exists), then **`M5010 W{W−1}`** (M5010's **W** is **0-indexed**). Does **not** clear **`nxtProbeResults`**. No travel, **G69**, or WCS select. Ends with **`nxt-user-wcs-sync.g`**.
+Zeros live **G10 L2** X/Y/Z (and **A** when that axis exists), then **`M5010 W{W−1}`** (M5010's **W** is **0-indexed**). Does **not** clear **`nxtProbeResults`**. No travel, **G69**, or WCS select. **M5010** resets the skew and runs **`nxt-user-wcs-sync.g`**, so the zeroed origin and the cleared skew are saved.
 
 **Usage:** `M98 P"nxt-wcs-clear.g" W<wcsNumber>`
 
@@ -813,7 +815,7 @@ Pauses or resumes the nxt daemon forever-loop so DWC/DSF can install or upgrade 
 
 ### Workplace persist
 
-- **`global.nxtAutoPersistWcs`**: When true (default), **M6520** / **nxt-wcs-apply** / **nxt-wcs-set** / **nxt-wcs-clear** rewrite **`0:/sys/nxt-user-wcs.g`**. Set false in **`nxt-user-vars.g`** to skip SD writes. File is **`G10 L2`** + current WCS select only (not **G68**, not **`nxtProbeResults`**).
+- **`global.nxtAutoPersistWcs`**: When true (default), **M6520** / **nxt-wcs-apply** / **nxt-wcs-set** / **nxt-wcs-clear** / **M5010** (rotation reset) rewrite **`0:/sys/nxt-user-wcs.g`**. Set false in **`nxt-user-vars.g`** to skip SD writes. File is **`G10 L2`**, the stored skews (**`nxtWPDeg`**) and the current WCS select (not **G68**, **`nxtG68Policy`** or **`nxtProbeResults`**).
 
 ---
 

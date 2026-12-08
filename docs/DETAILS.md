@@ -26,7 +26,7 @@ In nxt, **“skew” means in-plane workpiece rotation vs machine +X**, not mach
 
 **`M6520`:** After **`G10 L2`** (**X/Y** tip M5000 from table; **Z** = tool-normalized surface from **G6512** `hit − L1`; never **L20**), stores θ in **`nxtWPDeg[W−1]`** when both **X** and **Y** are updated. **Does not issue `G68`**. Then **`G53 G1`** flagged **XY** to those stored millimetres (**Z/A pinned**; **never work `G0 X0 Y0`**, **never `G0 Z0`**). **`A1`** touches off the **current homed machine A** (not `resultVector[3]`, which XY cycles leave **0**). Callers raise to jog **startZ** first. **`M400`** before **G10** and before the park. Aborts a **0,0** XY origin if the mill is not near machine origin. **`Q`** arms job-start policy on **`nxtG68Policy`**: **0** = prompt at **M5011** (**default if omitted**); **1** = always at **M5011**; **2** = translation only. Always **G69** after the XY park so post-probe jogging is unrotated.
 
-**`M5011`:** CAM posts call this on WCS change / job start. Applies **`G68 X0 Y0 R{θ}`** from **`nxtWPDeg`** according to **`nxtG68Policy`**. Successful **G68** arms **`nxtJobG68Deg`** / **`nxtJobG68Wcs`** (not saved to `nxt-user-vars.g`).
+**`M5011`:** CAM posts call this on WCS change / job start. Applies **`G68 X0 Y0 R{θ}`** from **`nxtWPDeg`** according to **`nxtG68Policy`**. Successful **G68** arms **`nxtJobG68Deg`** / **`nxtJobG68Wcs`** (not saved to `nxt-user-vars.g`). The stored **`nxtWPDeg`** is saved in **`nxt-user-wcs.g`** with the origins, so it survives a restart; **`nxtG68Policy`** is not (back to **0**, prompt).
 
 **`M6522`:** Circular mean of two θ slots when both non-zero.
 
@@ -286,6 +286,7 @@ In nxt, **“skew” means in-plane workpiece rotation vs machine +X**, not mach
     *   Validates the `W` parameter, ensuring it's within the valid range of workplaces.
     *   The `R` parameter is interpreted as a bitmask. For each bit set in the mask, the corresponding global variable(s) for the specified `workOffset` are reset to their default/null values.
     *   If `global.mosTM` (tutorial mode) is enabled, it echoes messages indicating which WCS details are being reset.
+    *   When the rotation bit is set, it runs `nxt-user-wcs-sync.g` afterwards, so the cleared skew is also removed from `0:/sys/nxt-user-wcs.g` and doesn't come back at the next restart (opt-out: `global.nxtAutoPersistWcs = false`).
 
 ### M5011: APPLY ROTATION COMPENSATION
 

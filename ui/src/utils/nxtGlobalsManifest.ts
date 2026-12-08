@@ -44,7 +44,7 @@ export const NXT_GLOBAL_MANIFEST: NxtGlobalManifestEntry[] = [
   { key: 'nxtCalDefSpanY', description: 'M5017 session: Y external span ~2in (mm)' },
   { key: 'nxtProbeMaxSkewDeg', description: 'Max |θ| (deg) for rectangle/bore skew before abort' },
   { key: 'nxtG68Policy', description: 'Session: job-start G68 policy (0=prompt 1=always while job file 2=never); armed by M6520 Q; omitted Q=0' },
-  { key: 'nxtWPDeg', description: 'Probed G68 skew per workplace (deg); always-on for M5011. Other nxtWP* via nxt-wp-ensure.g' },
+  { key: 'nxtWPDeg', description: 'Probed G68 skew per workplace (deg); always-on for M5011; saved in nxt-user-wcs.g. Other nxtWP* via nxt-wp-ensure.g' },
   { key: 'nxtOvertravel', description: 'Probe overtravel past expected surface (mm)' },
   { key: 'nxtClearance', description: 'Probe standoff / operator clear height (mm)' },
   { key: 'nxtJobG68Deg', description: 'Session: job-scoped G68 angle (null when inactive; set by job M5011)' },
@@ -153,7 +153,7 @@ export const NXT_GLOBAL_MANIFEST: NxtGlobalManifestEntry[] = [
   { key: 'nxtUserToolsFilePresent', description: 'True if 0:/sys/nxt-user-tools.g existed at last nxt.g boot load' },
   { key: 'nxtUserToolsDaemonReload', description: 'If true, daemon reloads nxt-user-tools.g when reload sentinel exists' },
   { key: 'nxtAutoPersistTools', description: 'If true, M4000 / M4001 / tpost measured G10 L1 rewrite 0:/sys/nxt-user-tools.g' },
-  { key: 'nxtAutoPersistWcs', description: 'If true, M6520 / nxt-wcs-apply / nxt-wcs-set / nxt-wcs-clear rewrite 0:/sys/nxt-user-wcs.g (G10 L2)' },
+  { key: 'nxtAutoPersistWcs', description: 'If true, M6520 / nxt-wcs-apply / nxt-wcs-set / nxt-wcs-clear / M5010 rewrite 0:/sys/nxt-user-wcs.g (G10 L2 + skews)' },
   { key: 'nxtSkipJobPark', description: 'Job: a probe cycle run inside a job asks stop.g not to G27 XY (cleared by stop.g)' }
 ]
 
