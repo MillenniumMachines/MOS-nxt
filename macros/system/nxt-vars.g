@@ -25,7 +25,7 @@ global nxtProbeToolID = 49 ; Touch probe RRF slot (T49)
 global nxtTouchProbeID = 0             ; The ID of the touch probe sensor
 global nxtToolSetterID = 1             ; The ID of the tool setter sensor
 ; Active-low invert for M558 C"…" (`!` prefix). Touch probe NC typical = true.
-; Scylla board toolsetter.g uses C"PE_7" (not inverted) — default false for setter.
+; Board pack touchprobe.g / toolsetter.g read these at boot (Scylla setter PE_7 not inverted → false).
 global nxtTouchProbeInvert = true
 global nxtToolSetterInvert = false
 global nxtError = null               ; Stores the last error message
@@ -84,7 +84,7 @@ global nxtToolSetterProbeTravelMm = 80.0 ; Downward travel from known Z (mill tp
 global nxtToolSetterRadius = null ; Toolsetter pad radius (mm): tools with a larger radius are also probed at their rim in tpost
 global nxtTsRimXY = null          ; scratch: {X, Y} of a tool's lowest rim point, from nxt-ts-large-tool.g
 global nxtToolChangeState = null   ; Tracks the current tool change state (1=tfree, 2=tfree done, 3=tpre done, 4=tpost, null=complete)
-global nxtToolChangeCancelled = false ; Operator Cancel: tpost skips measure; pause.g stops an active job after the T stack
+global nxtToolChangeCancelled = false ; Operator Cancel: tpost skips measure; nxt-tc-cancelled.g stops a running job
 global nxtUserToolsFilePresent = false     ; set at boot by nxt.g: nxt-user-tools.g exists on SD
 global nxtUserToolsDaemonReload = false      ; if true, daemon reloads library when 0:/sys/nxt-user-tools.reload.requested exists (see TOOLCHANGING.md)
 global nxtTTLocked = false                   ; Tool Library edit-lock (persisted via nxt-user-tools-sync.g)

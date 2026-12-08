@@ -75,7 +75,7 @@ export const NXT_GLOBAL_MANIFEST: NxtGlobalManifestEntry[] = [
   { key: 'nxtToolSetterRefDir', description: 'V2 ref pad side: 0=Left(+X) 1=Right(-X) 2=Back(+Y) 3=Front(-Y); operator at front' },
   { key: 'nxtToolSetterProbeTravelMm', description: 'Downward travel from known Z (mill tpost platen; G6511 mill-touch) (mm)' },
   { key: 'nxtToolChangeState', description: 'Tool-change macro state' },
-  { key: 'nxtToolChangeCancelled', description: 'Operator cancelled tfree/tpre; tpost skips measure; firmware never issues T' },
+  { key: 'nxtToolChangeCancelled', description: 'Operator cancelled tfree/tpre; tpost skips measure; the change ends on the old tool (tfree) or none (tpre)' },
   { key: 'nxtCoolantAirID', description: 'Coolant air GP out ID' },
   { key: 'nxtCoolantMistID', description: 'Coolant mist GP out ID (Scylla preferred P4)' },
   { key: 'nxtCoolantFloodID', description: 'Coolant flood GP out ID (Scylla preferred P3)' },
@@ -99,6 +99,7 @@ export const NXT_GLOBAL_MANIFEST: NxtGlobalManifestEntry[] = [
   { key: 'nxtSpindleID', description: 'Default spindle ID' },
   { key: 'nxtSpindleAccelSec', description: 'Spindle accel time (s)' },
   { key: 'nxtSpindleDecelSec', description: 'Spindle decel time (s)' },
+  { key: 'nxtSpindleType', description: 'VFD run inputs, M950 T: 0 enable + direction, 1 forward + reverse; unset = machine config' },
   { key: 'nxtVSEnabled', description: 'Runtime: VSSC daemon gate (M7000/M7001)' },
   { key: 'nxtVSP', description: 'Runtime: VSSC period (ms)' },
   { key: 'nxtVSV', description: 'Runtime: VSSC full-swing variance (RPM)' },
@@ -153,7 +154,7 @@ export const NXT_GLOBAL_MANIFEST: NxtGlobalManifestEntry[] = [
   { key: 'nxtUserToolsDaemonReload', description: 'If true, daemon reloads nxt-user-tools.g when reload sentinel exists' },
   { key: 'nxtAutoPersistTools', description: 'If true, M4000 / M4001 / tpost measured G10 L1 rewrite 0:/sys/nxt-user-tools.g' },
   { key: 'nxtAutoPersistWcs', description: 'If true, M6520 / nxt-wcs-apply / nxt-wcs-set / nxt-wcs-clear rewrite 0:/sys/nxt-user-wcs.g (G10 L2)' },
-  { key: 'nxtSkipJobPark', description: 'Session: probe cycle asks stop.g not to G27 XY (numbered G65xx / HTTP)' }
+  { key: 'nxtSkipJobPark', description: 'Job: a probe cycle run inside a job asks stop.g not to G27 XY (cleared by stop.g)' }
 ]
 
 /** Human-readable value from RRF object model global (may be Map or plain object). */

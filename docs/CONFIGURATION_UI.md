@@ -31,9 +31,11 @@ Configure your CNC spindle parameters:
 | Spindle ID | RRF spindle index (0-based) | `0` |
 | Acceleration Time | Time for spindle to reach target speed | `10` s default if unset; ArborCTL VFD Apply writes the real ramp |
 | Deceleration Time | Time for spindle to stop | Same ownership: hold-to-measure, or VFD tab when ArborCTL is live |
+| VFD run inputs | How the VFD's run inputs are wired (`M950 T`): **Enable + Direction** (`T0`, RRF default) or **Forward + Reverse** (`T1`, separate FOR / REV inputs) | The machine config's type until you choose one |
 
 **Usage Notes:**
 - Spindle ID should match your RRF configuration
+- **VFD run inputs** shows only for a spindle with a direction / reverse pin, and not when ArborCTL is live (it runs the VFD over RS-485, so the run inputs aren't used). It can only be changed while the spindle is stopped. It applies at once and is kept as `nxtSpindleType` when you **Save**; `nxt.g` re-applies it after the board pack (`nxt-spindle-type-apply.g`), for machines with or without pack loading. Choose **Forward + Reverse** for a VFD wired with separate FOR and REV run inputs: with Enable + Direction, `M4` turns both inputs on and the VFD shows REV but doesn't run, with no error (#29).
 - Acceleration/deceleration times are the full wait ceiling for M3.9/M4.9/M5.9 (and the VFD ramp when Apply pushes `J`/`K`). Boot default is **10 s**. With ArborCTL status live, those macros early-exit when the VFD reports ready/stopped, otherwise continue after the timeout. When ArborCTL firmware is live, Configuration disables hold-to-measure and shows the VFD ramp; **VFD Apply** persists `nxtSpindleAccelSec` / `nxtSpindleDecelSec`.
 - With ArborCTL + RS485 VFD: keep `arborctlDaemonEnabled` **true** (it is paused only during plugin ZIP updates). Prefer **`M3.9` / `M4.9` / `M5.9`** over plain `M3`/`M5` so nxt issues a control tick and waits on `arborVFDStatus`. Plain `M3` only updates RRF spindle OM; the daemon must be running for the drive to spin. Huanyang: after Apply, confirm keypad **`PD001=2`** and **`PD002=2`**, then power-cycle the VFD.
 
@@ -44,6 +46,7 @@ Configure your touch probe settings:
 | Setting | Description | Example |
 |---------|-------------|---------|
 | Touch Probe Sensor ID | RRF probe index | `0` |
+| Invert pin (active low) | Pin polarity (`!` in `M558 C"…"`); see [Pin polarity at boot](#pin-polarity-at-boot) | on |
 | Probe Tip Radius | Radius of probe tip for horizontal compensation | `1.5` mm |
 | Probe Deflection {X,Y,Z} | Positive magnitudes (mm) per linear axis | `{0.025, 0.025, 0.020}` |
 
@@ -58,12 +61,22 @@ Configure your tool setter (for automatic tool length measurement):
 | Setting | Description | Example |
 |---------|-------------|---------|
 | Tool Setter Sensor ID | RRF probe index | `1` |
+| Invert pin (active low) | Pin polarity (`!` in `M558 C"…"`); see [Pin polarity at boot](#pin-polarity-at-boot) | off |
 | Tool Setter Position | Position vector [X, Y, Z] in machine coordinates | `[150.0, 150.0, -5.0]` |
 
 **Position Editor:**
 - Click the pencil icon to open the position editor dialog
 - Enter X, Y, and Z coordinates separately
 - Position is stored in machine coordinates (not work coordinates)
+
+#### Pin polarity at boot
+
+Ticking or unticking **Invert pin** sends `M558` at once and saves `nxtTouchProbeInvert` / `nxtToolSetterInvert`. At boot, the board pack's `touchprobe.g` and `toolsetter.g` apply them, unless:
+
+- `0:/sys/touchprobe.g` or `0:/sys/toolsetter.g` exists (a MillenniumOS migration always has `toolsetter.g`). The pack runs that file instead, so the pin is set there. Edit the pin in the file, or delete the file to use the setting.
+- The board pack isn't loaded (Pack load preference Off). The machine config sets the pins.
+
+In both cases the panel shows a warning under the checkbox, because a change there only lasts until a restart.
 
 ### 5. Board & platform
 

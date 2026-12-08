@@ -128,9 +128,11 @@ if { global.nxtTutorialMode }
     if { input != 0 }
         abort { "Rectangle pocket probe aborted!" }
 
-var nxtClr = { var.surfaceClearance }
+; C: each approach starts this far inside the wall. E: the points sit this far from the
+; corners. One clearance covers both unless it was too big for the pocket (asked above).
+var nxtCorner = { var.surfaceClearance }
 if { var.cornerClearance != null }
-    set var.nxtClr = { var.cornerClearance }
+    set var.nxtCorner = { var.cornerClearance }
 
 ; Operator is already at approx center — G6502 uses current XY as assumed center
-G6502 U{var.wcsNumber} W{var.pocketWidth} H{var.pocketLength} L{var.probingDepth} C{var.nxtClr} O{var.overtravel}
+G6502 U{var.wcsNumber} W{var.pocketWidth} H{var.pocketLength} L{var.probingDepth} C{var.surfaceClearance} E{var.nxtCorner} O{var.overtravel}

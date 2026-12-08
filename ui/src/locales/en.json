@@ -94,6 +94,8 @@
       "outputAux3": "Aux 3",
       "outputGpHint": "Select a named board pin (Mist, Coolant, Relay, Aux, …). Clear to unassign. Pins already used by another role are shown disabled.",
       "outputRoleConflict": "{role} already uses this pin — clear that role first, or pick another pin.",
+      "probePolarityFromFile": "At boot, {file} sets this pin instead, so a change to Invert pin lasts only until a restart. To keep it, edit the pin in that file (a ! before the pin name inverts it), or delete the file so the board pack sets the pin with this setting.",
+      "probePolarityFromMachineConfig": "The board pack isn't loaded, so your machine config sets this pin at boot, and a change to Invert pin lasts only until a restart. To keep it, edit the pin there, or set Pack load preference to Auto.",
       "outputTestHint": "Hold to turn the output on (M42 for gpOut, M106 for fan-mode pins); release to turn it off. Pointer is captured so leaving the button does not drop the OFF command.",
       "boardFanPins": "Board pins as fans",
       "boardFanPinsHint": "Selected pins are created as M950 F (not gpOut). Default: Aux 1 (any motor voltage). Save + reboot/board pack reload required to recreate hardware.",
@@ -411,7 +413,7 @@
       "faceBack": "Back",
       "faceTop": "Top",
       "approachClearance": "Approach clearance (C)",
-      "approachClearanceHint": "Outside air gap before contact with the face being probed. Default 5 mm.",
+      "approachClearanceHint": "Air gap before contact with the face or wall being probed. Default 5 mm.",
       "cornerLabel": "Corner (N)",
       "cornerOffset": "Corner offset (E)",
       "cornerOffsetHint": "Distance along each face from the corner before the first sample / Z dive.",
@@ -424,7 +426,7 @@
       "faceLengthSHint": "Approximate length along the face (perpendicular to the probe direction). Uses 3 points when long enough; 1 when shorter than 2× tip diameter.",
       "faceLengthZDeferred": "Z multi-point averaging is not implemented yet — one contact only.",
       "pointsPerFace": "Points per face (N)",
-      "pointsPerFaceHint": "Samples per outside face (2–5). Default 2 is near/far inset from corners; higher values space evenly between those ends.",
+      "pointsPerFaceHint": "Samples per block face or pocket wall (2–5). Default 2 is near/far inset from corners; higher values space evenly between those ends.",
       "pointsPerFaceInvalid": "Points per face must be a whole number from 2 to 5."
     },
     "workplaceOrigins": {

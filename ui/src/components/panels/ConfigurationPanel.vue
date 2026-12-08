@@ -657,6 +657,22 @@
                 </v-select>
               </v-col>
             </v-row>
+            <v-row v-if="showSpindleType">
+              <v-col cols="12">
+                <v-select
+                  :model-value="spindleTypeValue"
+                  :items="spindleTypeItems"
+                  item-title="title"
+                  item-value="value"
+                  label="VFD run inputs"
+                  :disabled="uiFrozen || !isConnected || spindleTypeBusy || !spindleTypeEditable"
+                  :loading="spindleTypeBusy"
+                  @update:model-value="onSpindleType($event)"
+                  :hint="spindleTypeHint"
+                  persistent-hint
+                />
+              </v-col>
+            </v-row>
             <v-row>
               <v-col cols="12" md="6">
                 <v-text-field
@@ -791,6 +807,15 @@
                 />
               </v-col>
             </v-row>
+            <v-alert
+              v-if="touchProbePolarityNote"
+              type="warning"
+              density="compact"
+              variant="tonal"
+              class="mt-2"
+            >
+              {{ touchProbePolarityNote }}
+            </v-alert>
             <v-row class="mt-1">
               <v-col cols="12">
                 <v-alert
@@ -972,6 +997,15 @@
                 />
               </v-col>
             </v-row>
+            <v-alert
+              v-if="toolSetterPolarityNote"
+              type="warning"
+              density="compact"
+              variant="tonal"
+              class="mt-2"
+            >
+              {{ toolSetterPolarityNote }}
+            </v-alert>
             <v-row class="mt-1">
               <v-col cols="12">
                 <v-alert
@@ -1752,8 +1786,11 @@ import { nxtPlatformFromManifest } from '../../utils/nxtConfigManifestData'
 import {
   NXT_USER_VARS_DWC_PATH,
   NXT_USER_PINMAP_DWC_PATH,
+  listDwcDirectory,
   uploadDwcFile
 } from '../../utils/nxtFileUpload'
+import { probePolarityBootSource } from '../../utils/nxtProbePolarity'
+import type { NxtProbePolarityBootSource } from '../../utils/nxtProbePolarity'
 import { scanNxtConfigOnSd, formatSdScanWarnings } from '../../utils/nxtConfigSdScan'
 import { reconcileBoardState } from '../../utils/nxtBoardStateReconcile'
 import {
@@ -1794,6 +1831,13 @@ import {
 } from '../../utils/nxtCustomPackGenerate'
 import { readFirmwareGlobal } from '../../utils/nxtToolChangerOm'
 import { isAtcPluginInstalled, isArborCtlFirmwareLive } from '../../utils/nxtInstalledPlugins'
+import {
+  NXT_SPINDLE_TYPE_ITEMS,
+  normalizeSpindleType,
+  spindleTypeChangeAllowed,
+  spindleTypeSelectShown,
+  spindleTypeShown
+} from '../../utils/nxtSpindleType'
 import {
   probeTipDiameterMm,
   suspectTipDiameterAsRadius,
@@ -1844,6 +1888,7 @@ export default defineNxtComponent({
 
       // Spindle test state
       spindleTesting: false,
+      spindleTypeBusy: false,
       // Coolant / relay hold-to-test (M42 / M106) — capture id at press to avoid race
       gpOutTestingKey: null as string | null,
       gpOutTestingId: null as number | null,
@@ -1863,6 +1908,8 @@ export default defineNxtComponent({
       boardBootstrapWarnings: [] as string[],
       boardPackWarnings: [] as string[],
       sdConfigWarnings: [] as string[],
+      /** Names in 0:/sys (for the touchprobe.g / toolsetter.g overrides); null = not listed. */
+      sysFileNames: null as string[] | null,
 
       preparingDaemon: false,
       resumingDaemon: false,
@@ -1982,6 +2029,37 @@ export default defineNxtComponent({
       return 10000
     },
 
+    /** OM spindles[] entry for the selected spindle, or null. */
+    selectedSpindleOm(): { state?: unknown; type?: unknown; canReverse?: unknown } | null {
+      if (this.configDraft.nxtSpindleID === null) return null
+      const spindles = this.$store.state.machine.model.spindles || []
+      return spindles[this.configDraft.nxtSpindleID] ?? null
+    },
+
+    /** VFD run inputs (M950 T) only matter with a direction / reverse pin, and not with ArborCTL (RS-485). */
+    showSpindleType(): boolean {
+      return spindleTypeSelectShown(this.selectedSpindleOm, isArborCtlFirmwareLive(this.$store.state.machine.model.global))
+    },
+
+    spindleTypeItems(): ReadonlyArray<{ value: number; title: string }> {
+      return NXT_SPINDLE_TYPE_ITEMS
+    },
+
+    spindleTypeValue(): number | null {
+      return spindleTypeShown(this.configDraft.nxtSpindleType, this.selectedSpindleOm)
+    },
+
+    spindleTypeEditable(): boolean {
+      return spindleTypeChangeAllowed(this.selectedSpindleOm)
+    },
+
+    spindleTypeHint(): string {
+      if (this.selectedSpindleOm?.state !== 'stopped') {
+        return 'Stop the spindle to change this'
+      }
+      return 'Forward + Reverse for a VFD with separate FOR and REV run inputs (M950 T1). With Enable + Direction, M4 turns both on and the VFD doesn\'t run.'
+    },
+
     arborCtlOwnsRamp(): boolean {
       return isArborCtlFirmwareLive(this.$store.state.machine.model.global)
     },
@@ -2097,6 +2175,20 @@ export default defineNxtComponent({
       return isProbeTriggered(this.selectedTouchProbeOm)
     },
 
+    /** Why the touch probe's Invert pin won't survive a restart, if it won't (#69). */
+    touchProbePolarityNote(): string {
+      if (!this.isConnected || this.configDraft.nxtTouchProbeID === null) {
+        return ''
+      }
+      return this.probePolarityNoteText(
+        probePolarityBootSource({
+          role: 'touch',
+          packEntry: readFirmwareGlobal(this.$store.state.machine.model.global, 'nxtBoardPackEntry'),
+          sysFileNames: this.sysFileNames
+        })
+      )
+    },
+
     touchProbeLiveColor(): string {
       if (!this.isConnected) {
         return 'grey'
@@ -2153,6 +2245,20 @@ export default defineNxtComponent({
 
     toolSetterLiveTriggered(): boolean {
       return isProbeTriggered(this.selectedToolSetterOm)
+    },
+
+    /** Why the toolsetter's Invert pin won't survive a restart, if it won't (#69). */
+    toolSetterPolarityNote(): string {
+      if (!this.isConnected || this.configDraft.nxtToolSetterID === null) {
+        return ''
+      }
+      return this.probePolarityNoteText(
+        probePolarityBootSource({
+          role: 'toolsetter',
+          packEntry: readFirmwareGlobal(this.$store.state.machine.model.global, 'nxtBoardPackEntry'),
+          sysFileNames: this.sysFileNames
+        })
+      )
     },
 
     toolSetterLiveColor(): string {
@@ -2768,6 +2874,24 @@ export default defineNxtComponent({
       }
       return ''
     },
+    /** VFD run inputs: set live and apply now (spindle stopped); Save Configuration keeps it. */
+    async onSpindleType(raw: unknown) {
+      const v = normalizeSpindleType(raw)
+      if (v === null || !spindleTypeChangeAllowed(this.selectedSpindleOm)) return
+      this.spindleTypeBusy = true
+      try {
+        this.configDraft.nxtSpindleType = v
+        await this.updateVariable('nxtSpindleType', v)
+        await this.sendCode('M98 P"nxt-spindle-type-apply.g"')
+        const title = NXT_SPINDLE_TYPE_ITEMS.find((i) => i.value === v)?.title ?? `T${v}`
+        this.showStatus(`VFD run inputs set to ${title}. Save Configuration to keep it after a restart.`, 'success')
+      } catch (e: any) {
+        this.showStatus(e?.message ?? 'Failed to set VFD run inputs', 'error')
+      } finally {
+        this.spindleTypeBusy = false
+      }
+    },
+
     async onConfigDraftSelect(key: keyof NxtUserConfigDraft, value: unknown) {
       const v = value === undefined || value === '' ? null : value
       if (
@@ -3274,6 +3398,7 @@ export default defineNxtComponent({
         this.boardBootstrapWarnings = []
         this.boardPackWarnings = []
         this.sdConfigWarnings = []
+        this.sysFileNames = null
         return
       }
       this.boardStateChecking = true
@@ -3288,6 +3413,7 @@ export default defineNxtComponent({
           this.resolvedMotorVoltageForPack
         )
         this.sdConfigWarnings = formatSdScanWarnings(scan)
+        this.sysFileNames = await listDwcDirectory('0:/sys')
       } catch (e) {
         console.error('nxt: runBoardStateChecks', e)
       } finally {
@@ -3677,6 +3803,18 @@ export default defineNxtComponent({
         console.error('nxt: Spindle stop failed', error)
         this.showStatus('Failed to stop spindle', 'error')
       }
+    },
+
+    probePolarityNoteText(source: NxtProbePolarityBootSource): string {
+      const t = (key: string, params?: Record<string, string>) =>
+        String((this as any).$t(`plugins.nxt.panels.configuration.${key}`, params ?? {}))
+      if (source.kind === 'file') {
+        return t('probePolarityFromFile', { file: source.path })
+      }
+      if (source.kind === 'machineConfig') {
+        return t('probePolarityFromMachineConfig')
+      }
+      return ''
     },
 
     async onProbeInvertChange(
