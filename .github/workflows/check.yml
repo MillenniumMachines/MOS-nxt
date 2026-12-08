@@ -118,6 +118,9 @@ jobs:
       - name: Check calibration math self-test
         run: node dist/check-calibration-math.mjs
 
+      - name: Check saved steps/backlash are applied at boot
+        run: node dist/check-calibration-persist.mjs
+
   rotation-skew-math:
     name: Rotation skew math
     runs-on: ubuntu-latest

@@ -31,6 +31,8 @@ echo "Checking VFD run inputs (spindle type)..."
 node "${ROOT}/dist/check-spindle-type.mjs" || exit 1
 echo "Checking calibration math..."
 node "${ROOT}/dist/check-calibration-math.mjs" || exit 1
+echo "Checking saved calibration boot apply..."
+node "${ROOT}/dist/check-calibration-persist.mjs" || exit 1
 echo "Checking tfree tool-change state on T-1..."
 node "${ROOT}/dist/check-tfree-unload-state.mjs" || exit 1
 echo "Checking the probe-cycle job park flag..."

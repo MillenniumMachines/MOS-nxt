@@ -5,6 +5,7 @@ import {
   applySingletonDefaults,
   buildInitialConfigDraft,
   buildNxtUserVarsGcode,
+  carryCalibrationFromOm,
   emptyConfigDraft,
   liveProbeGeometryPresent,
   probeGeometryChanged,
@@ -91,6 +92,34 @@ export function runAllNxtUserVarsPersistenceTests(): void {
   }
   if (!withAccel.includes('set global.nxtSpindleDecelSec = 3')) {
     throw new Error('buildNxtUserVarsGcode should persist nxtSpindleDecelSec when set')
+  }
+  if (emptyGcode.includes('nxtCalSteps') || emptyGcode.includes('nxtCalBacklash')) {
+    throw new Error('empty draft must omit nxtCalSteps / nxtCalBacklash (OM size)')
+  }
+  const calGcode = buildNxtUserVarsGcode({
+    ...emptyConfigDraft(),
+    nxtCalBacklash: [0.07, null, null, null]
+  })
+  if (
+    !calGcode.includes('    global nxtCalBacklash = {0.07, null, null, null}') ||
+    !calGcode.includes('    set global.nxtCalBacklash = {0.07, null, null, null}')
+  ) {
+    throw new Error('buildNxtUserVarsGcode should declare-or-set nxtCalBacklash when set')
+  }
+  if (calGcode.includes('nxtCalSteps')) {
+    throw new Error('buildNxtUserVarsGcode must omit an unset nxtCalSteps')
+  }
+  const calSnap = snapshotConfigFromOm({ nxtCalSteps: [799.35, null, null, null] })
+  if (JSON.stringify(calSnap.nxtCalSteps) !== '[799.35,null,null,null]' || calSnap.nxtCalBacklash !== null) {
+    throw new Error('snapshotConfigFromOm should read nxtCalSteps with null axes kept null')
+  }
+  const staleCfg = { ...emptyConfigDraft(), nxtCalSteps: null }
+  carryCalibrationFromOm(staleCfg, { nxtCalSteps: [800.1, null, null, null], nxtCalBacklash: [0.04, 0, null, null] })
+  if (
+    JSON.stringify(staleCfg.nxtCalSteps) !== '[800.1,null,null,null]' ||
+    JSON.stringify(staleCfg.nxtCalBacklash) !== '[0.04,0,null,null]'
+  ) {
+    throw new Error('carryCalibrationFromOm should take the live nxtCal* vectors')
   }
   if (!emptyGcode.includes('set global.nxtRGBType = 1')) {
     throw new Error('empty draft should persist nxtRGBType = 1 (RGB)')

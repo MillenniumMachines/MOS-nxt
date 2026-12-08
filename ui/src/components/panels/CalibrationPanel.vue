@@ -963,6 +963,9 @@ import {
   NXT_123_BLOCK_MM,
   NXT_123_AXIS_DEFAULTS,
   nxt123DefaultsForAxis,
+  mergeCalAxisVector,
+  formatCalAxisVector,
+  customCalPendingKeys,
   type Nxt123FacePairId,
   type Nxt123FaceId,
   type TravelClassification,
@@ -982,6 +985,7 @@ import {
   readConfigNumber,
   readConfigBool,
   isFactoryZeroDeflection,
+  formatPersistedNumber,
   type NxtUserConfigDraft
 } from '../../utils/nxtUserVarsPersistence'
 import {
@@ -2226,17 +2230,16 @@ export default defineNxtComponent({
       }
     },
     mergePendingIntoDraft(draft: NxtUserConfigDraft): void {
-      // nxtCustom*Steps / *Backlash are Custom-platform durable store only (drives-overlay).
-      // Non-Custom: Apply already sent live M92/M425; do not write undeclared Custom keys.
+      // Custom: nxtCustom*Steps / *Backlash feed the generated pack overlays (steps.g, drives-overlay.g).
+      // Other platforms: nxtCalSteps / nxtCalBacklash {X, Y, Z, A}, which nxt-cal-apply.g re-applies
+      // near the end of nxt.g, after config.g and the machine pack (#70).
       if (this.isCustomPlatform) {
-        if (this.pendingSteps.X != null) draft.nxtCustomXSteps = this.pendingSteps.X
-        if (this.pendingSteps.Y != null) draft.nxtCustomYSteps = this.pendingSteps.Y
-        if (this.pendingSteps.Z != null) draft.nxtCustomZSteps = this.pendingSteps.Z
-        if (this.pendingSteps.A != null) draft.nxtCustomASteps = this.pendingSteps.A
-        if (this.pendingBacklash.X != null) draft.nxtCustomXBacklash = this.pendingBacklash.X
-        if (this.pendingBacklash.Y != null) draft.nxtCustomYBacklash = this.pendingBacklash.Y
-        if (this.pendingBacklash.Z != null) draft.nxtCustomZBacklash = this.pendingBacklash.Z
-        if (this.pendingBacklash.A != null) draft.nxtCustomABacklash = this.pendingBacklash.A
+        for (const [key, value] of customCalPendingKeys(this.pendingSteps, this.pendingBacklash)) {
+          draft[key] = value
+        }
+      } else {
+        draft.nxtCalSteps = mergeCalAxisVector(draft.nxtCalSteps, this.pendingSteps)
+        draft.nxtCalBacklash = mergeCalAxisVector(draft.nxtCalBacklash, this.pendingBacklash)
       }
       if (this.pendingDeflection != null) {
         const p = this.pendingDeflection
@@ -2245,6 +2248,31 @@ export default defineNxtComponent({
           p.length >= 2 ? p[1] : 0,
           0
         ]
+      }
+    },
+    /**
+     * After Save, set the saved steps/backlash live too. Configuration (its form follows these globals),
+     * VFD and the next Calibration Save rebuild nxt-user-vars.g from the OM, and Custom's Save also
+     * regenerates steps.g / drives-overlay.g from it: values only in the file would be written back
+     * with the old ones. Call before the pending values are cleared.
+     */
+    async setSavedCalibrationLive(draft: NxtUserConfigDraft): Promise<void> {
+      const send = (c: string) => this.sendCode(c)
+      try {
+        if (this.isCustomPlatform) {
+          for (const [key, value] of customCalPendingKeys(this.pendingSteps, this.pendingBacklash)) {
+            await ensureSetFirmwareGlobal(key, formatPersistedNumber(value), send)
+          }
+          return
+        }
+        if (draft.nxtCalSteps != null) {
+          await ensureSetFirmwareGlobal('nxtCalSteps', formatCalAxisVector(draft.nxtCalSteps), send)
+        }
+        if (draft.nxtCalBacklash != null) {
+          await ensureSetFirmwareGlobal('nxtCalBacklash', formatCalAxisVector(draft.nxtCalBacklash), send)
+        }
+      } catch (e) {
+        console.warn('nxt: live steps / backlash after Calibration Save', e)
       }
     },
     async saveCalibration() {
@@ -2270,11 +2298,15 @@ export default defineNxtComponent({
           isConnected: this.isConnected,
           deployCustomPack: this.isCustomPlatform
         })
+        await this.setSavedCalibrationLive(draft)
+        const calSaved =
+          !this.isCustomPlatform && (draft.nxtCalSteps != null || draft.nxtCalBacklash != null)
         clearWizardProgressKeepConfirm(this as unknown as NxtCalSessionPanelFields)
         this.flushPersistCalSession()
         this.show(
           'Calibration saved to nxt-user-vars.g' +
-            (result.customDeployed.length > 0 ? ' + custom overlays' : ''),
+            (result.customDeployed.length > 0 ? ' + custom overlays' : '') +
+            (calSaved ? '. Steps/mm and backlash are applied at boot, over M92 / M425 in config.g.' : ''),
           'success'
         )
       } catch (e: any) {

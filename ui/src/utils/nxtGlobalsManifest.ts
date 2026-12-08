@@ -142,6 +142,8 @@ export const NXT_GLOBAL_MANIFEST: NxtGlobalManifestEntry[] = [
   { key: 'nxtCustomYBacklash', description: 'Custom Y backlash mm (M425)' },
   { key: 'nxtCustomZBacklash', description: 'Custom Z backlash mm (M425)' },
   { key: 'nxtCustomABacklash', description: 'Custom A backlash (M425)' },
+  { key: 'nxtCalSteps', description: 'Calibration Save steps/mm {X, Y, Z, A} (M92), non-Custom; nxt-cal-apply.g at boot' },
+  { key: 'nxtCalBacklash', description: 'Calibration Save backlash mm {X, Y, Z, A} (M425), non-Custom; nxt-cal-apply.g at boot' },
   { key: 'nxtBoardShortNameOverride', description: 'Optional RRF boards[0].shortName override; null uses object model primary board' },
   { key: 'nxtBoardMotorVoltage', description: 'Motor supply 24 or 48 V for motor-24v/48v board packs' },
   { key: 'nxtBoardSysDeployPlatform', description: 'Platform whose home*.g were last deployed to 0:/sys/' },
