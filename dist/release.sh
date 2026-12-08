@@ -27,6 +27,8 @@ echo "Checking G6512 touch sampling..."
 node "${ROOT}/dist/check-g6512-sampling.mjs" || exit 1
 echo "Checking rotation / skew math..."
 node "${ROOT}/dist/check-rotation-skew-math.mjs" || exit 1
+echo "Checking VFD run inputs (spindle type)..."
+node "${ROOT}/dist/check-spindle-type.mjs" || exit 1
 echo "Checking calibration math..."
 node "${ROOT}/dist/check-calibration-math.mjs" || exit 1
 echo "Checking tfree tool-change state on T-1..."

@@ -64,6 +64,23 @@ export function runAllNxtUserVarsPersistenceTests(): void {
   if (emptyGcode.includes('set global.nxtSpindleDecelSec = null')) {
     throw new Error('empty draft must omit null nxtSpindleDecelSec')
   }
+  if (emptyGcode.includes('nxtSpindleType')) {
+    throw new Error('empty draft must omit nxtSpindleType (leave the machine spindle config)')
+  }
+  const fwdRev = buildNxtUserVarsGcode({ ...emptyConfigDraft(), nxtSpindleType: 1 })
+  if (!fwdRev.includes('    global nxtSpindleType = 1') || !fwdRev.includes('    set global.nxtSpindleType = 1')) {
+    throw new Error('buildNxtUserVarsGcode should declare-or-set nxtSpindleType when chosen')
+  }
+  const enaDir = buildNxtUserVarsGcode({ ...emptyConfigDraft(), nxtSpindleType: 0 })
+  if (!enaDir.includes('    set global.nxtSpindleType = 0')) {
+    throw new Error('buildNxtUserVarsGcode should keep an explicit enable + direction (0)')
+  }
+  if (buildNxtUserVarsGcode({ ...emptyConfigDraft(), nxtSpindleType: 2 }).includes('nxtSpindleType')) {
+    throw new Error('buildNxtUserVarsGcode must omit an out-of-range nxtSpindleType')
+  }
+  if (snapshotConfigFromOm({ nxtSpindleType: 1 }).nxtSpindleType !== 1 || snapshotConfigFromOm({}).nxtSpindleType !== null) {
+    throw new Error('snapshotConfigFromOm should read nxtSpindleType (null when missing)')
+  }
   const withAccel = buildNxtUserVarsGcode({
     ...emptyConfigDraft(),
     nxtSpindleAccelSec: 2.5,

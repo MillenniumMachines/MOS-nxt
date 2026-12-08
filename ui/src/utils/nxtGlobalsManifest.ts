@@ -99,6 +99,7 @@ export const NXT_GLOBAL_MANIFEST: NxtGlobalManifestEntry[] = [
   { key: 'nxtSpindleID', description: 'Default spindle ID' },
   { key: 'nxtSpindleAccelSec', description: 'Spindle accel time (s)' },
   { key: 'nxtSpindleDecelSec', description: 'Spindle decel time (s)' },
+  { key: 'nxtSpindleType', description: 'VFD run inputs, M950 T: 0 enable + direction, 1 forward + reverse; unset = machine config' },
   { key: 'nxtVSEnabled', description: 'Runtime: VSSC daemon gate (M7000/M7001)' },
   { key: 'nxtVSP', description: 'Runtime: VSSC period (ms)' },
   { key: 'nxtVSV', description: 'Runtime: VSSC full-swing variance (RPM)' },

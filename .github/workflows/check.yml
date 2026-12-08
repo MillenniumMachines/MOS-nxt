@@ -100,6 +100,15 @@ jobs:
       - name: Check single-axis cycles write only the probed axis
         run: node dist/check-probe-result-slot-axes.mjs
 
+  spindle-type:
+    name: VFD run inputs (M950 T)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the spindle type setting is applied safely
+        run: node dist/check-spindle-type.mjs
+
   calibration-math:
     name: Calibration math regression
     runs-on: ubuntu-latest
