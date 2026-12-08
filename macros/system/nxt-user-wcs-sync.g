@@ -1,7 +1,7 @@
 ; nxt-user-wcs-sync.g — Rewrite 0:/sys/nxt-user-wcs.g from live workplaceOffsets.
 ; Invoked from M6520 / nxt-wcs-apply / nxt-wcs-set / nxt-wcs-clear when
 ; auto-persistence is enabled (see global nxtAutoPersistWcs).
-; File is G10 L2 + WCS select only.
+; File is G10 L2, the probed skews (nxtWPDeg) and the WCS select.
 
 if { !inputs[state.thisInput].active }
     M99
@@ -16,8 +16,8 @@ var WP = "0:/sys/nxt-user-wcs.g"
 
 echo >{var.WP} {"; nxt user workplaces (persisted)"}
 echo >>{var.WP} {"; Maintained by nxt-user-wcs-sync.g after apply / UI set / clear."}
-echo >>{var.WP} {"; Boot: nxt.g M98-loads this file after the board pack (G10 L2 only)."}
-echo >>{var.WP} {"; G68 / probe results are session-only and are not written here."}
+echo >>{var.WP} {"; Boot: nxt.g M98-loads this file after the board pack."}
+echo >>{var.WP} {"; Probed skews (nxtWPDeg) are kept for M5011; G68 itself and probe results are not."}
 echo >>{var.WP} {""}
 
 var w = 0
@@ -38,6 +38,26 @@ while { var.w < limits.workplaces }
     if { var.anyOff }
         echo >>{var.WP} {var.line}
     set var.w = { var.w + 1 }
+
+; Probed skews (nxtWPDeg, read by M5011), so a skew survives a restart like its origin (#122).
+; nxt.g declares nxtWPDeg before it loads this file. RRF reads back the e-notation echo uses.
+var nDeg = 0
+if { exists(global.nxtWPDeg) && global.nxtWPDeg != null }
+    set var.nDeg = { #global.nxtWPDeg }
+var anyDeg = false
+var d = 0
+while { var.d < var.nDeg }
+    if { global.nxtWPDeg[var.d] != null }
+        set var.anyDeg = true
+    set var.d = { var.d + 1 }
+if { var.anyDeg }
+    echo >>{var.WP} {""}
+    echo >>{var.WP} {"if { exists(global.nxtWPDeg) }"}
+    set var.d = 0
+    while { var.d < var.nDeg }
+        if { global.nxtWPDeg[var.d] != null }
+            echo >>{var.WP} {"    set global.nxtWPDeg[" ^ var.d ^ "] = " ^ global.nxtWPDeg[var.d]}
+        set var.d = { var.d + 1 }
 
 echo >>{var.WP} {""}
 
