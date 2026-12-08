@@ -114,6 +114,7 @@ These are known and tracked for a later 0.7.x release:
 - **Calibration** ([#22](https://github.com/MillenniumMachines/MOS-nxt/issues/22), [#23](https://github.com/MillenniumMachines/MOS-nxt/issues/23)): steps/mm and backlash calibration are still being worked on.
 - **Machine Power dialog** ([#35](https://github.com/MillenniumMachines/MOS-nxt/issues/35)): the Activate dialog only appears on the nxt page, not on the Dashboard.
 - **Filter fan or mist extraction** ([#30](https://github.com/MillenniumMachines/MOS-nxt/issues/30)): there's no built-in output for one that a job switches on and off.
+- **Forward + Reverse VFD wiring** ([#97](https://github.com/MillenniumMachines/MOS-nxt/pull/97)): the Configuration → Spindle setting for a VFD wired to separate forward and reverse inputs (`M950 T1`) hasn't been tested on such a VFD yet. The setting saves and comes back after a restart, but `M3`/`M4` running the spindle each way with speed control is unchecked. If you use it, test it first without a workpiece and let us know how it behaves.
 
 #### Troubleshooting
 
