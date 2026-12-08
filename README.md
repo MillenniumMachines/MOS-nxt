@@ -110,6 +110,7 @@ Due to some issues with RRF as it currently stands, there are a small number of 
 These are known and tracked for a later 0.7.x release:
 
 - **Emergency stop from a macro** ([#116](https://github.com/MillenniumMachines/MOS-nxt/issues/116)): after an `M112` sent from a macro, for example a UEB E-stop wired through `trigger2.g`, the board stays halted while nxt's daemon keeps looping, and DWC can't reconnect. Power-cycle the board to recover. DWC's own emergency stop button isn't affected.
+- **Simultaneous 4th-axis jobs from Fusion** ([#110](https://github.com/MillenniumMachines/MOS-nxt/issues/110)): experimental and untested. Jobs with simultaneous (wrapping) 4th-axis toolpaths from the Fusion post may make unsafe moves, such as feeds far above the programmed feed. Indexed (3+1) jobs aren't affected.
 - **Pendant on the PanelDue port** ([#93](https://github.com/MillenniumMachines/MOS-nxt/issues/93)): reported on a Scylla with a pendant on `P3`: DWC stops updating the machine's status and position, while commands still work. Not reproduced yet.
 - **Calibration** ([#22](https://github.com/MillenniumMachines/MOS-nxt/issues/22), [#23](https://github.com/MillenniumMachines/MOS-nxt/issues/23)): steps/mm and backlash calibration are still being worked on.
 - **Machine Power dialog** ([#35](https://github.com/MillenniumMachines/MOS-nxt/issues/35)): the Activate dialog only appears on the nxt page, not on the Dashboard.
@@ -128,7 +129,7 @@ To install the nxt plugin on your physical machine:
 
 1. **Download** the `nxt-vX.X.X.zip` package.
 2. In Duet Web Control, navigate to **Settings → Plugins**.
-3. Click **Install Plugin** and upload the ZIP. Start the plugin once installed.
+3. Click **Install Plugin** and upload the ZIP. Start the plugin once installed. When you install over an earlier nxt version, DWC may show `Error: Failed to delete 0:/sys/daemon.install`. You can ignore it: the install still completes ([#103](https://github.com/MillenniumMachines/MOS-nxt/issues/103)).
 4. **Mandatory Firmware Step:** Open your `0:/sys/config.g` via the System Directory and add `M98 P"nxt.g"` to the end of the file. (If you are upgrading from `mos`, ensure you remove the old `M98 P"mos.g"` and replace it with `nxt.g`).
 5. Run `M999` to restart the board and load the new nxt globals.
 6. In **Configuration**, select your **platform** (`v1.5`, `v1.6`, `v2.0-milo`, `v2.0-miley`, or `custom`), then **Apply platform sys files** so `0:/sys/home*.g` match that platform ([homing requirements](docs/NXT_BOARD_HOMING.md)).
