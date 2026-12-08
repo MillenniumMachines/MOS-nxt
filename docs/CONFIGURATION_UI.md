@@ -44,6 +44,7 @@ Configure your touch probe settings:
 | Setting | Description | Example |
 |---------|-------------|---------|
 | Touch Probe Sensor ID | RRF probe index | `0` |
+| Invert pin (active low) | Pin polarity (`!` in `M558 C"…"`); see [Pin polarity at boot](#pin-polarity-at-boot) | on |
 | Probe Tip Radius | Radius of probe tip for horizontal compensation | `1.5` mm |
 | Probe Deflection {X,Y,Z} | Positive magnitudes (mm) per linear axis | `{0.025, 0.025, 0.020}` |
 
@@ -58,12 +59,22 @@ Configure your tool setter (for automatic tool length measurement):
 | Setting | Description | Example |
 |---------|-------------|---------|
 | Tool Setter Sensor ID | RRF probe index | `1` |
+| Invert pin (active low) | Pin polarity (`!` in `M558 C"…"`); see [Pin polarity at boot](#pin-polarity-at-boot) | off |
 | Tool Setter Position | Position vector [X, Y, Z] in machine coordinates | `[150.0, 150.0, -5.0]` |
 
 **Position Editor:**
 - Click the pencil icon to open the position editor dialog
 - Enter X, Y, and Z coordinates separately
 - Position is stored in machine coordinates (not work coordinates)
+
+#### Pin polarity at boot
+
+Ticking or unticking **Invert pin** sends `M558` at once and saves `nxtTouchProbeInvert` / `nxtToolSetterInvert`. At boot, the board pack's `touchprobe.g` and `toolsetter.g` apply them, unless:
+
+- `0:/sys/touchprobe.g` or `0:/sys/toolsetter.g` exists (a MillenniumOS migration always has `toolsetter.g`). The pack runs that file instead, so the pin is set there. Edit the pin in the file, or delete the file to use the setting.
+- The board pack isn't loaded (Pack load preference Off). The machine config sets the pins.
+
+In both cases the panel shows a warning under the checkbox, because a change there only lasts until a restart.
 
 ### 5. Board & platform
 

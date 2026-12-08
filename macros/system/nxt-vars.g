@@ -25,7 +25,7 @@ global nxtProbeToolID = 49 ; Touch probe RRF slot (T49)
 global nxtTouchProbeID = 0             ; The ID of the touch probe sensor
 global nxtToolSetterID = 1             ; The ID of the tool setter sensor
 ; Active-low invert for M558 C"…" (`!` prefix). Touch probe NC typical = true.
-; Scylla board toolsetter.g uses C"PE_7" (not inverted) — default false for setter.
+; Board pack touchprobe.g / toolsetter.g read these at boot (Scylla setter PE_7 not inverted → false).
 global nxtTouchProbeInvert = true
 global nxtToolSetterInvert = false
 global nxtError = null               ; Stores the last error message
