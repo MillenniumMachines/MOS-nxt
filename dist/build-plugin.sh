@@ -151,6 +151,8 @@ echo "Checking calibration math..."
 node "${ROOT}/dist/check-calibration-math.mjs" || exit 1
 echo "Checking saved calibration boot apply..."
 node "${ROOT}/dist/check-calibration-persist.mjs" || exit 1
+echo "Checking the daemon loop ends while halted..."
+node "${ROOT}/dist/check-daemon-halted.mjs" || exit 1
 echo "Checking OM global size budget hygiene..."
 node "${ROOT}/dist/check-om-global-budget.mjs" || exit 1
 
