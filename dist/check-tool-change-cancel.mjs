@@ -3,11 +3,12 @@
  * Cancelled tool changes select the right tool (#77) and stop or hold a job safely
  * (#43, #44).
  *
- * tfree / tpre / tpost never abort (abort leaves RRF stuck in Changing Tool), so
- * RRF always finishes the T command. Before #77's fix it then selected the new
+ * tfree / tpre / tpost never abort (since 3.7.1 abort ends the tool change before
+ * nxt's cancel handling runs), so RRF always finishes the T command. Before #77's fix it then selected the new
  * tool although nothing was swapped.
  *
- * RRF 3.7.0 (GCodes2.cpp HandleTcode, GCodes4.cpp toolChange0-2):
+ * RRF 3.7.0 and 3.7.1, the same in both (GCodes2.cpp HandleTcode, GCodes4.cpp
+ * toolChange0-2):
  *   - T<n> first sets ms.newToolNumber = n. If n is already the current tool it
  *     only re-selects it (no tool change); otherwise it starts a tool change.
  *   - toolChange0 runs tfree (old tool still current); toolChange1 releases the
@@ -17,7 +18,8 @@
  * So T<old> P0 in tfree, or T-1 P0 in tpre, changes the tool the running change
  * ends on without starting a second one.
  *
- * RRF 3.7.0 pause / resume (GCodes2.cpp M0 M24 M25, GCodes4.cpp pausing / resuming):
+ * RRF 3.7.x pause / resume (GCodes2.cpp M0 M24 M25, GCodes4.cpp pausing / resuming;
+ * 3.7.1 adds feed hold, which nxt doesn't use):
  *   - state.status is "processing" during a job's own T, "paused" while paused,
  *     "resuming" while resume.g runs (it runs on the input that sent M24).
  *   - M25 on the job's input pauses at once, inside the T stack, and that input
@@ -153,7 +155,7 @@ let tpreOrderOk = false;
 		// Every exit that cancels the install (sets the flag, or sees it set by sensor-wait) calls the helper.
 		lines.forEach((l, i) => {
 			if (!/^if\b/.test(l.code) || i === pass) return;
-			if (/nxtToolChangeState != 2/.test(l.code)) return; // tfree didn't run: unreachable in 3.7.0 (no tool is current in tpre)
+			if (/nxtToolChangeState != 2/.test(l.code)) return; // tfree didn't run: unreachable in 3.7.x (no tool is current in tpre)
 			const body = block(lines, i);
 			const own = body.filter((b) => b.indent === body[0]?.indent);
 			const cancels = own.some((b) => b.code === FLAG_SET) || l.code === "if { global.nxtToolChangeCancelled }";
@@ -403,7 +405,7 @@ let m4000Stop = null; // what the "was not removed" branch clears before it stop
 	}
 }
 
-// --- RRF 3.7.0 model, driven by the macros found above ---
+// --- RRF 3.7.x model, driven by the macros found above ---
 function newState({ from, status = "idle", flag = false }) {
 	return { current: from, next: from, status, flag, state: null, tpostRan: false, m25: false, m0Refused: false, stopped: false, measured: false, policyRuns: 0, dialogs: 0, estop: false };
 }

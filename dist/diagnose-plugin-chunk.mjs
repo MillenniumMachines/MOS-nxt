@@ -121,7 +121,7 @@ function main() {
       } else if (pluginDwcVersion && /^\d+\.\d+\.\d+/.test(pluginDwcVersion)) {
         console.log('Host DWC must share this major.minor.patch prefix (auto-minor; same-patch prereleases OK).')
         if (pluginDwcVersion.includes('-') || pluginDwcVersion.includes('+')) {
-          console.log('WARN: stamped dwcVersion has prerelease/build metadata — prefer auto-minor (e.g. 3.7.0)')
+          console.log('WARN: stamped dwcVersion has prerelease/build metadata — prefer auto-minor (e.g. 3.7.1)')
         }
       }
     } catch {

@@ -13,8 +13,8 @@
 ;
 ; Operator Cancel in tpre/tfree: skip measure. nxt-tc-cancelled.g then stops a
 ; running job (M0, not M25: #43), leaves a resume to resume.g (#44), or clears the
-; cancel flag. Do not abort (abort in tool-change macros leaves Tn / Changing Tool
-; stuck). Do not issue T — nested T re-runs tpre.
+; cancel flag. Do not abort (since RRF 3.7.1 abort ends the tool change before this
+; runs). Do not issue T — nested T re-runs tpre.
 
 if { exists(global.nxtToolChangeCancelled) && global.nxtToolChangeCancelled }
     set global.nxtToolChangeState = null
@@ -75,7 +75,7 @@ var nxtDoToolsSync = false
 if { state.currentTool == global.nxtProbeToolID && global.nxtFeatureTouchProbe }
     ; Every T49: G6511 on saved nxtTouchProbeRefPos (not the setter pad).
     if { global.nxtFeatureToolSetter && global.nxtToolSetterPos != null }
-        ; Preflight — G6511 abort would stick Changing Tool; soft-skip instead
+        ; Preflight — a G6511 abort would end the tool change here; soft-skip instead
         var nxtG6511Ok = true
         if { !exists(global.nxtDeltaMachine) || global.nxtDeltaMachine == null }
             set var.nxtG6511Ok = false
