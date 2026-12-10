@@ -37,7 +37,7 @@ nxt ships example tooling hooks under:
 Then `nxt-tc-cancelled.g` (from `tpost`, or from `nxt-tc-install-cancelled.g`) decides by `state.status`:
 
 - **Job running** (`processing`): it ends the job with **`M0`**, RRF's normal end of job, so `stop.g` runs and the `T` stack finishes. Not `M25`: RRF would pause at once, inside the `T` stack, and stay "paused" with no job (#43).
-- **Resuming** (`resume.g`'s `T R1`): RRF refuses `M25` and `M0` while resuming, and after `resume.g` it moves back to the pause point and carries on. So the flag stays set, and `resume.g` asks to **change the tool again** or make an **emergency stop** (#44). The emergency stop is `M999`, which restarts the board: after `M112` the board would stay halted, and nxt's daemon loop then floods it with errors so DWC can't reconnect. It never resumes after a cancelled change.
+- **Resuming** (`resume.g`'s `T R1`): RRF refuses `M25` and `M0` while resuming, and after `resume.g` it moves back to the pause point and carries on. So the flag stays set, and `resume.g` asks to **change the tool again** or make an **emergency stop** (#44). The emergency stop is `M999`, which restarts the board, as DWC's emergency stop does: after `M112` alone the board would stay halted until reset. It never resumes after a cancelled change.
 - **Anything else** (console, or a change while the job is paused): the flag is cleared and the tool-change macro returns normally, so console and jog commands remain available.
 
 Probe cycles that select the probe themselves (`G6511`, `M6523`, `G6600`) stop when the probe change was cancelled. If status is still Changing Tool with `nxtToolChangeState` null, use **`M999`** (no RRF API to clear a wedged T-change).

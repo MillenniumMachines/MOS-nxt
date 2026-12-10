@@ -17,10 +17,9 @@ set var.nxtRsMsg = { var.nxtRsMsg ^ " or stop the machine (emergency stop: the j
 while { exists(global.nxtToolChangeCancelled) && global.nxtToolChangeCancelled }
     M291 P{var.nxtRsMsg} R"Resume: tool change cancelled" S4 K{"Change tool","Emergency stop"} F0
     if { input != 0 }
-        ; M999, not M112: after M112 the board stays halted, nxt's daemon loop then
-        ; floods it with "Machine is halted" errors, and DWC can't reconnect to reset
-        ; it (power cycle needed). M999 restarts the board, which stops everything,
-        ; as DWC's emergency stop does (M112 then M999).
+        ; M999, not M112: after M112 alone the board stays halted until it's reset.
+        ; M999 restarts the board, which stops everything, as DWC's emergency stop
+        ; does (M112 then M999).
         echo "resume.g: tool change cancelled — emergency stop"
         M999
     T R1
