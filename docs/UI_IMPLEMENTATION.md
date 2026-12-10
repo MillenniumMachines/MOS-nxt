@@ -106,10 +106,15 @@ The Configuration Panel provides a complete replacement for the G8000 wizard wit
 - Sensor ID configuration
 - Position vector editor [X, Y, Z]
 
-### Coolant Control Configuration
+### Outputs: Coolant and Fans
 - Air blast pin ID mapping
 - Mist coolant pin ID mapping
 - Flood coolant pin ID mapping
+- Extraction and intake fan pin ID mapping, power, spin-up and run-on
+
+### Machine Power
+- Relay pin ID mapping (boards without the Scylla relay on P5)
+- Machine Power (motor / VFD contactor) feature switch
 
 ### Probe Deflection Wizard
 The wizard guides users through a 5-step process:

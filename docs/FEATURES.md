@@ -68,6 +68,7 @@ These features form the core of the new nxt system and must be implemented for t
 - [x] **Spindle Control:** Core macros for safe spindle start/stop with acceleration waits (`M3.9`, `M4.9`, `M5.9`). Full accel/decel seconds (floor **10 s** if unset); with ArborCTL, early-exit on VFD stable/stopped else continue after timeout. VFD Apply persists the ramp into `nxtSpindleAccelSec` / `nxtSpindleDecelSec` and the drive (`J`/`K`). Prefer these wrappers over plain `M3`/`M5` when ArborCTL is live (`arborctlDaemonEnabled` must stay true). Huanyang: `PD001=2` / `PD002=2` + power-cycle after Apply.
 - [x] **Coolant Control:** Core macros for coolant control (`M7`, `M8`, `M9`, and `M7.1`).
 - [x] **Coolant pulse:** Optional per-type pulsing for mist (`M7`) and flood (`M8`); defaults 5 s ON / 25 s OFF; configured in DWC Configuration.
+- [x] **Enclosure fans (experimental):** Extraction fan and optional intake fan on gpOut outputs, on with mist or flood, power 0–100 %, optional spin-up before the coolant and run-on after `M9` (default 30 s); configured in DWC Configuration. Not yet tested with a real filter enclosure.
 - [x] **Parking (`G27`):** A critical macro for moving the machine to a safe, known position.
 - [x] **Safety Net (machine power):** Configuration flag `nxtFeatureMachinePower`, then `M80.9`/`M81.9` (or Status Activate/Deactivate) for operator-confirmed motor/VFD contactor control (Scylla gpOut P5 / `M42`; ATX `M80`/`M81` on other boards).
 

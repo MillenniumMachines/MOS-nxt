@@ -207,6 +207,8 @@ export type GpOutRoleOccupancy = {
   nxtCoolantAirID?: number | null
   nxtCoolantMistID?: number | null
   nxtCoolantFloodID?: number | null
+  nxtExtractFanID?: number | null
+  nxtIntakeFanID?: number | null
 }
 
 export type ProbeRoleOccupancy = {
@@ -221,7 +223,9 @@ const GPOUT_ROLE_LABELS: Array<{ key: keyof GpOutRoleOccupancy; label: string }>
   { key: 'nxtAux3ID', label: 'Aux 2' },
   { key: 'nxtCoolantAirID', label: 'Air' },
   { key: 'nxtCoolantMistID', label: 'Mist' },
-  { key: 'nxtCoolantFloodID', label: 'Flood' }
+  { key: 'nxtCoolantFloodID', label: 'Flood' },
+  { key: 'nxtExtractFanID', label: 'Extraction fan' },
+  { key: 'nxtIntakeFanID', label: 'Intake fan' }
 ]
 
 /** Canonical Scylla named-output create order (matches gpio.g; relay is P5, not a fan). */
@@ -455,12 +459,11 @@ export function gpOutItemsForBoard(
         const id = p.gpOutIndex as number
         const role = gpOutRoleLabelForId(id, occupancy)
         const ownedByOther = role != null && id !== currentId
-        let label = p.label ?? p.aliases?.[0] ?? `Output ${id}`
-        let pin = p.pin
-        // Keep the human pin name clean; occupancy only disables the row.
-        const name = ownedByOther
-          ? `${formatPinSelectName(label, pin)} — used by ${role}`
-          : formatPinSelectName(label, pin)
+        const label = p.label ?? p.aliases?.[0] ?? `Output ${id}`
+        // Show the gpOut port number (what M42 P… and the role globals use),
+        // not the MCU pin; occupancy only disables the row.
+        const base = `${label} (P${id})`
+        const name = ownedByOther ? `${base} — used by ${role}` : base
         return {
           id,
           pinLabel: label,
@@ -556,7 +559,9 @@ export const NXT_GPOUT_ROLE_KEYS = [
   'nxtAux3ID',
   'nxtCoolantAirID',
   'nxtCoolantMistID',
-  'nxtCoolantFloodID'
+  'nxtCoolantFloodID',
+  'nxtExtractFanID',
+  'nxtIntakeFanID'
 ] as const
 
 export type NxtGpOutRoleKey = (typeof NXT_GPOUT_ROLE_KEYS)[number]

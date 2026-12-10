@@ -54,6 +54,20 @@ export type NxtUserConfigDraft = {
   nxtAux1ID: number | null
   nxtAux2ID: number | null
   nxtAux3ID: number | null
+  /**
+   * Enclosure fans (nxt-coolant-fans.g): on while mist or flood is requested. The intake fan is
+   * optional and only used with an extraction fan. Declared on use: omitted when unset (OM budget).
+   */
+  nxtExtractFanID: number | null
+  /** Extraction fan power, percent 0–100 (default 100). */
+  nxtExtractFanPower: number
+  nxtIntakeFanID: number | null
+  /** Intake fan power, percent 0–100 (default 100). */
+  nxtIntakeFanPower: number
+  /** Seconds the fans run before the coolant starts, when they were off (default 0). */
+  nxtExtractLeadSec: number
+  /** Seconds the fans keep running after M9 (default 30). */
+  nxtExtractRunOnSec: number
   /** Pin aliases created as M950 F instead of J (e.g. aux0). null = board voltage default on pack load. */
   nxtBoardFanPins: string[] | null
   /** 0=off 1=PanelDue 2=BTT TFT 3=pendant — Scylla UART PD8/PD9 */
@@ -146,6 +160,12 @@ export const NXT_USER_VARS_PERSISTED_KEYS = [
   'nxtAux1ID',
   'nxtAux2ID',
   'nxtAux3ID',
+  'nxtExtractFanID',
+  'nxtExtractFanPower',
+  'nxtIntakeFanID',
+  'nxtIntakeFanPower',
+  'nxtExtractLeadSec',
+  'nxtExtractRunOnSec',
   'nxtBoardFanPins',
   'nxtUartDevice',
   'nxtUartBaud',
@@ -430,6 +450,11 @@ export function probeGeometryChanged(live: NxtUserConfigDraft, draft: NxtUserCon
   )
 }
 
+/** Enclosure fan defaults (nxt-coolant-fans.g uses the same when a global is missing). */
+export const NXT_FAN_POWER_DEFAULT = 100
+export const NXT_EXTRACT_LEAD_SEC_DEFAULT = 0
+export const NXT_EXTRACT_RUN_ON_SEC_DEFAULT = 30
+
 export function emptyConfigDraft(): NxtUserConfigDraft {
   return {
     nxtFeatureTouchProbe: false,
@@ -470,6 +495,12 @@ export function emptyConfigDraft(): NxtUserConfigDraft {
     nxtAux1ID: null,
     nxtAux2ID: null,
     nxtAux3ID: null,
+    nxtExtractFanID: null,
+    nxtExtractFanPower: NXT_FAN_POWER_DEFAULT,
+    nxtIntakeFanID: null,
+    nxtIntakeFanPower: NXT_FAN_POWER_DEFAULT,
+    nxtExtractLeadSec: NXT_EXTRACT_LEAD_SEC_DEFAULT,
+    nxtExtractRunOnSec: NXT_EXTRACT_RUN_ON_SEC_DEFAULT,
     nxtBoardFanPins: null,
     nxtUartDevice: 0,
     nxtUartBaud: 57600,
@@ -619,6 +650,22 @@ export function snapshotConfigFromOm(globalVal: unknown): NxtUserConfigDraft {
   draft.nxtAux1ID = readConfigNumber(readFirmwareGlobal(globalVal, 'nxtAux1ID'))
   draft.nxtAux2ID = readConfigNumber(readFirmwareGlobal(globalVal, 'nxtAux2ID'))
   draft.nxtAux3ID = readConfigNumber(readFirmwareGlobal(globalVal, 'nxtAux3ID'))
+  draft.nxtExtractFanID = readConfigNumber(readFirmwareGlobal(globalVal, 'nxtExtractFanID'))
+  draft.nxtExtractFanPower = normalizeFanPower(
+    readConfigNumber(readFirmwareGlobal(globalVal, 'nxtExtractFanPower'))
+  )
+  draft.nxtIntakeFanID = readConfigNumber(readFirmwareGlobal(globalVal, 'nxtIntakeFanID'))
+  draft.nxtIntakeFanPower = normalizeFanPower(
+    readConfigNumber(readFirmwareGlobal(globalVal, 'nxtIntakeFanPower'))
+  )
+  draft.nxtExtractLeadSec = normalizeFanSeconds(
+    readConfigNumber(readFirmwareGlobal(globalVal, 'nxtExtractLeadSec')),
+    NXT_EXTRACT_LEAD_SEC_DEFAULT
+  )
+  draft.nxtExtractRunOnSec = normalizeFanSeconds(
+    readConfigNumber(readFirmwareGlobal(globalVal, 'nxtExtractRunOnSec')),
+    NXT_EXTRACT_RUN_ON_SEC_DEFAULT
+  )
   {
     const fansRaw = readFirmwareGlobal(globalVal, 'nxtBoardFanPins')
     draft.nxtBoardFanPins =
@@ -862,6 +909,57 @@ export function normalizeNxtToolSetterRefDir(value: number | null | undefined): 
   return 0
 }
 
+/** Enclosure fan power: whole percent 0–100; unset or invalid → 100. */
+export function normalizeFanPower(value: number | null | undefined): number {
+  if (value === null || value === undefined || !Number.isFinite(value)) {
+    return NXT_FAN_POWER_DEFAULT
+  }
+  return Math.min(100, Math.max(0, Math.round(value)))
+}
+
+/** Enclosure fan spin-up / run-on: whole seconds ≥ 0; unset or invalid → fallback. */
+export function normalizeFanSeconds(value: number | null | undefined, fallback: number): number {
+  if (value === null || value === undefined || !Number.isFinite(value)) {
+    return fallback
+  }
+  return Math.max(0, Math.round(value))
+}
+
+/**
+ * Enclosure fans (nxt-coolant-fans.g). Declared on use and written only when an extraction fan
+ * is set, so machines without one carry none of these globals (OM budget). The intake fan is
+ * written only alongside an extraction fan.
+ */
+function enclosureFanGcodeLines(config: NxtUserConfigDraft): string[] {
+  const extract = config.nxtExtractFanID
+  if (typeof extract !== 'number' || extract < 0) {
+    return []
+  }
+  const lines = [
+    gcodeEnsureSetGlobal('nxtExtractFanID', formatPersistedNumber(extract)),
+    gcodeEnsureSetGlobal('nxtExtractFanPower', String(normalizeFanPower(config.nxtExtractFanPower))),
+    gcodeEnsureSetGlobal(
+      'nxtExtractLeadSec',
+      String(normalizeFanSeconds(config.nxtExtractLeadSec, NXT_EXTRACT_LEAD_SEC_DEFAULT))
+    ),
+    gcodeEnsureSetGlobal(
+      'nxtExtractRunOnSec',
+      String(normalizeFanSeconds(config.nxtExtractRunOnSec, NXT_EXTRACT_RUN_ON_SEC_DEFAULT))
+    )
+  ]
+  const intake = config.nxtIntakeFanID
+  if (typeof intake === 'number' && intake >= 0 && intake !== extract) {
+    lines.push(
+      gcodeEnsureSetGlobal('nxtIntakeFanID', formatPersistedNumber(intake)),
+      gcodeEnsureSetGlobal('nxtIntakeFanPower', String(normalizeFanPower(config.nxtIntakeFanPower)))
+    )
+  }
+  // Run-on deadline (runtime): declare only. Configuration re-runs this file when it opens,
+  // and a set here would cancel a run-on that is counting down.
+  lines.push('if { !exists(global.nxtExtractOffAt) }', '    global nxtExtractOffAt = 0')
+  return lines
+}
+
 function resolveBoardShortNameFromConfig(config: NxtUserConfigDraft): string | null {
   const o = config.nxtBoardShortNameOverride
   if (o != null && String(o).trim().length > 0) {
@@ -959,6 +1057,7 @@ export function buildNxtUserVarsGcode(config: NxtUserConfigDraft): string {
     ...(config.nxtAux3ID != null
       ? [`set global.nxtAux3ID = ${formatPersistedNumber(config.nxtAux3ID)}`]
       : []),
+    ...enclosureFanGcodeLines(config),
     gcodeEnsureSetGlobal('nxtBoardFanPins', formatPersistedStringVector(config.nxtBoardFanPins)),
     gcodeEnsureSetGlobal('nxtUartDevice', formatPersistedNumber(config.nxtUartDevice)),
     gcodeEnsureSetGlobal('nxtUartBaud', formatPersistedNumber(config.nxtUartBaud)),
@@ -1113,6 +1212,9 @@ export function runNxtUserVarsPersistenceSelfTest(): void {
   }
   if (gcode.includes('set global.nxtAux2ID = null') || gcode.includes('set global.nxtAux3ID = null')) {
     throw new Error('nxt-user-vars.g must not persist null Aux2/Aux3 (OM size)')
+  }
+  if (gcode.includes('nxtExtract') || gcode.includes('nxtIntake')) {
+    throw new Error('nxt-user-vars.g must not declare enclosure fan globals without an extraction fan (OM size)')
   }
   if (gcode.includes('set global.nxtBoardPackExpectedEntry')) {
     throw new Error('nxt-user-vars.g must not persist nxtBoardPackExpectedEntry as a global (OM size)')
