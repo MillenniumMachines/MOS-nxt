@@ -186,7 +186,7 @@ function main() {
     }
   } else {
     console.log(`\n=== 2) Host check skipped ===\n(no file at ${appArg})`)
-    console.log('Save the printer\'s dwc/js/app.*.js from DevTools → Network and re-run.')
+    console.log('Save the mill\'s dwc/js/app.*.js from DevTools → Network and re-run.')
   }
 
   console.log('\n=== 4) Load sequence (what actually runs) ===\n')
@@ -199,7 +199,7 @@ function main() {
   if (pluginDwcVersion) {
     console.log(`ZIP dwcVersion: ${pluginDwcVersion} — host must share major.minor.patch prefix (auto-minor)`)
   }
-  console.log('A) Host app.js mismatch — ZIP built on one DWC patch line, printer serves another (e.g. 3.7.0 vs 3.7.1, or 3.6 vs 3.7)')
+  console.log('A) Host app.js mismatch — ZIP built on one DWC patch line, the mill serves another (e.g. 3.7.0 vs 3.7.1, or 3.6 vs 3.7)')
   console.log('B) dwcFiles empty / wrong — plugin object missing js/nxt.*.js → js/nxt.undefined.js')
   console.log('C) nxt.*.js 404 — hash in dwcFiles does not exist under www (reinstall ZIP)')
   console.log('D) Stale browser cache — old app.*.js + new nxt.*.js')

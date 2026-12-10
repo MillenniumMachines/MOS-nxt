@@ -232,7 +232,7 @@ Use this when a local build fails or before tagging:
 - [ ] ZIP `plugin.json` `dwcVersion` is patch prefix matching host (e.g. `3.7.1` for host `3.7.1`)
 - [ ] Install ZIP → Start plugin → **Control → nxt** routes appear (Vue 3 registration)
 - [ ] Smoke: Tool Library / guided probing / RGB Save / Maintenance as applicable
-- [ ] Printer RRF is **3.7.x** with HTTP enabled
+- [ ] The mill runs RRF **3.7.x** with HTTP enabled
 
 ---
 

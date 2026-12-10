@@ -78,7 +78,7 @@ Build runs `node --check` on the chunk before finishing.
 
 ```bash
 node dist/trace-plugin-404.mjs dist/nxt-*.zip
-# After downloading 0:/sys/dwc-plugins.json from the printer:
+# After downloading 0:/sys/dwc-plugins.json from the mill:
 node dist/trace-plugin-404.mjs dist/nxt-*.zip dwc-plugins.json
 ```
 
@@ -86,20 +86,20 @@ node dist/trace-plugin-404.mjs dist/nxt-*.zip dwc-plugins.json
 
 1. **Uninstall** nxt in DWC → Settings → Plugins (if listed).  
 2. **Re-upload** the latest `dist/nxt-*.zip` and wait until install finishes.  
-3. On the printer/SBC, confirm files exist next to `app.*.js` (paths are relative to the DWC web root):
+3. On the mill/SBC, confirm files exist next to `app.*.js` (paths are relative to the DWC web root):
 
    - `js/nxt.<hash>.js`  
    - `css/nxt.<hash>.css`  
 
 4. In the browser, open directly:  
-   `http://<printer-host>/js/nxt.<hash>.js`  
+   `http://<mill-host>/js/nxt.<hash>.js`  
    (use the hash from the ZIP — run `node dist/verify-plugin-zip.mjs dist/nxt-*.zip`).  
 5. **Hard refresh** DWC (Ctrl+Shift+R).
 
 **Build-side:** Rebuild so the ZIP only contains runtime assets:
 
 ```bash
-./dist/build-plugin.sh /path/to/DuetWebControl   # same major line as printer
+./dist/build-plugin.sh /path/to/DuetWebControl   # same major line as the mill
 node dist/verify-plugin-zip.mjs dist/nxt-*.zip
 ```
 
@@ -137,7 +137,7 @@ Later updates normally do **not** need a pause. See [`GCODE.md`](../GCODE.md) **
 
 ## 3) Fix: version skew
 
-**Cause:** The nxt chunk expects **~45 webpack modules** from host `app.js`. If the ZIP was built with a different DWC than the printer serves (e.g. plugin built on **3.6.2** but host is **3.7.x**, or a different **patch** webpack layout such as `3.7.0` vs `3.7.1`), a module is `undefined` → `.call` error.
+**Cause:** The nxt chunk expects **~45 webpack modules** from host `app.js`. If the ZIP was built with a different DWC than the mill serves (e.g. plugin built on **3.6.2** but host is **3.7.x**, or a different **patch** webpack layout such as `3.7.0` vs `3.7.1`), a module is `undefined` → `.call` error.
 
 **DWC version gate (first line of defence):** Shipped ZIPs set `plugin.json` **`dwcVersion` via `auto-minor`** to the major.minor.patch prefix (e.g. `"3.7.1"` from pin `v3.7.1`), not the full prerelease string and not just `"3.7"`. Catalog siblings (MosAtc, ArborCTL, MosFourthAxis) use the same policy. DWC should refuse load when the host does not share that prefix:
 
@@ -156,7 +156,7 @@ Same-patch prereleases (e.g. host `3.7.1-rc.1` with ZIP `3.7.1`) pass the gate. 
 
    Host must share this **major.minor.patch** prefix (e.g. ZIP `3.7.1` ↔ host `3.7.1`).
 
-3. Build against the pinned reference (or the same patch line as your printer):
+3. Build against the pinned reference (or the same patch line as your mill):
 
    ```bash
    ./dist/ci-fetch-dwc.sh                    # optional: fetch ci/dwc-build-ref → dwc-build/
@@ -166,7 +166,7 @@ Same-patch prereleases (e.g. host `3.7.1-rc.1` with ZIP `3.7.1`) pass the gate. 
 
    Build output prints: `Plugin ZIP requires host DWC version prefix: 3.7.1` (on branch `v0.7.0`).
 
-4. If the printer runs another **3.7.x patch** (e.g. `3.7.1`), rebuild the plugin using **that** DWC tree (update `ci/dwc-build-ref` only when intentionally moving the whole project pin).
+4. If the mill runs another **3.7.x patch** (e.g. `3.7.1`), rebuild the plugin using **that** DWC tree (update `ci/dwc-build-ref` only when intentionally moving the whole project pin).
 
 5. Confirm webpack modules (catches skew that semver hides):
 
@@ -192,5 +192,5 @@ cd /path/to/DuetWebControl && npm run dev
 | Command | Purpose |
 |---------|---------|
 | `node dist/verify-plugin-zip.mjs dist/nxt-*.zip` | ZIP has one JS + one CSS; shows expected `dwcFiles` |
-| `node dist/trace-plugin-404.mjs dist/nxt-*.zip [dwc-plugins.json]` | Install URL mapping; hash mismatch vs printer manifest |
+| `node dist/trace-plugin-404.mjs dist/nxt-*.zip [dwc-plugins.json]` | Install URL mapping; hash mismatch vs the mill's manifest |
 | `node dist/diagnose-plugin-chunk.mjs dist/nxt-*.zip app.<hash>.js` | Host module + URL resolution analysis |

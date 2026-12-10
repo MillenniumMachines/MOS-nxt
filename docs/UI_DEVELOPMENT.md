@@ -215,7 +215,7 @@ This is almost always **404**, **`dwcFiles`**, or **version skew** — see **[PL
 3. Do **not** leave a stale nxt entry in `src/plugins/imports.ts` without `src/plugins/nxt/` on disk (regenerate: `node dist/regenerate-dwc-plugin-imports.cjs ../DuetWebControl`).
 4. Hard-refresh the browser (Ctrl+Shift+R).
 
-**Installed ZIP on a printer / SBC:**
+**Installed ZIP on a mill / SBC:**
 
 1. Rebuild and reinstall the latest `dist/nxt-*.zip` (Settings → Plugins → upload). The ZIP must include `dwc/js/nxt.*.js` (and `.css`).
 2. DWC on the machine must share the ZIP’s **`plugin.json` `dwcVersion` major.minor.patch** prefix (e.g. ZIP `3.7.1` ↔ host `3.7.1`). Run `./dist/verify-dwc-build-alignment.sh` before `./dist/build-plugin.sh`. See [PLUGIN_LOAD_TROUBLESHOOTING.md](PLUGIN_LOAD_TROUBLESHOOTING.md).
