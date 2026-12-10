@@ -7,6 +7,10 @@
 ;
 ; Fan membership must match gpio.g (CSV / scalar / legacy single-pin vectors; no []).
 ; Local vars mist/coolant/aux* mean "created as M950 F" for that alias.
+;
+; Aux roles are labels only (no macro switches them). An Aux role is not refilled
+; when a working role (air, mist, flood, extraction or intake fan) already uses its
+; gpOut, so a pin freed for that role in Configuration stays free after a reboot.
 
 var mist = false
 var coolant = false
@@ -66,19 +70,32 @@ if { !var.none && var.hay != "" }
     if { find(var.hay, ",aux2,") >= 0 }
         set var.aux2 = true
 
-if { !var.aux0 }
+; gpOut indices held by working roles, as ",3,4," for find()
+var taken = ","
+if { exists(global.nxtCoolantAirID) && global.nxtCoolantAirID != null }
+    set var.taken = { var.taken ^ global.nxtCoolantAirID ^ "," }
+if { exists(global.nxtCoolantMistID) && global.nxtCoolantMistID != null }
+    set var.taken = { var.taken ^ global.nxtCoolantMistID ^ "," }
+if { exists(global.nxtCoolantFloodID) && global.nxtCoolantFloodID != null }
+    set var.taken = { var.taken ^ global.nxtCoolantFloodID ^ "," }
+if { exists(global.nxtExtractFanID) && global.nxtExtractFanID != null }
+    set var.taken = { var.taken ^ global.nxtExtractFanID ^ "," }
+if { exists(global.nxtIntakeFanID) && global.nxtIntakeFanID != null }
+    set var.taken = { var.taken ^ global.nxtIntakeFanID ^ "," }
+
+if { !var.aux0 && find(var.taken, ",0,") < 0 }
     if { !exists(global.nxtAux1ID) }
         global nxtAux1ID = 0
     elif { global.nxtAux1ID == null }
         set global.nxtAux1ID = 0
 
-if { !var.aux1 }
+if { !var.aux1 && find(var.taken, ",1,") < 0 }
     if { !exists(global.nxtAux2ID) }
         global nxtAux2ID = 1
     elif { global.nxtAux2ID == null }
         set global.nxtAux2ID = 1
 
-if { !var.aux2 }
+if { !var.aux2 && find(var.taken, ",2,") < 0 }
     if { !exists(global.nxtAux3ID) }
         global nxtAux3ID = 2
     elif { global.nxtAux3ID == null }

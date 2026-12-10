@@ -264,4 +264,71 @@ export function runAllNxtUserVarsPersistenceTests(): void {
   if (!probeGeometryChanged(withGeom, { ...withGeom, nxtDeltaMachine: -5 })) {
     throw new Error('delta change vs present live OM must be a geometry Save')
   }
+
+  runEnclosureFanTests()
+}
+
+/** Enclosure fans (#30): declared on use, intake only with extraction, power clamped 0–100. */
+function runEnclosureFanTests(): void {
+  const empty = buildNxtUserVarsGcode(emptyConfigDraft())
+  if (empty.includes('nxtExtract') || empty.includes('nxtIntake')) {
+    throw new Error('no extraction fan: user-vars must not declare any enclosure fan global')
+  }
+
+  const intakeOnly = buildNxtUserVarsGcode({ ...emptyConfigDraft(), nxtIntakeFanID: 2 })
+  if (intakeOnly.includes('nxtIntake') || intakeOnly.includes('nxtExtract')) {
+    throw new Error('an intake fan without an extraction fan must not be persisted')
+  }
+
+  const extractOnly = buildNxtUserVarsGcode({
+    ...emptyConfigDraft(),
+    nxtExtractFanID: 0,
+    nxtExtractFanPower: 80,
+    nxtExtractRunOnSec: 45
+  })
+  for (const want of [
+    'global nxtExtractFanID = 0',
+    'set global.nxtExtractFanID = 0',
+    'set global.nxtExtractFanPower = 80',
+    'set global.nxtExtractLeadSec = 0',
+    'set global.nxtExtractRunOnSec = 45',
+    'if { !exists(global.nxtExtractOffAt) }\n    global nxtExtractOffAt = 0'
+  ]) {
+    if (!extractOnly.includes(want)) {
+      throw new Error(`extraction fan user-vars should include: ${want}`)
+    }
+  }
+  if (extractOnly.includes('set global.nxtExtractOffAt')) {
+    throw new Error('nxtExtractOffAt must be declare-only (re-running user-vars must not cancel a run-on)')
+  }
+  if (extractOnly.includes('nxtIntake')) {
+    throw new Error('no intake fan set: user-vars must not declare intake globals')
+  }
+
+  const both = buildNxtUserVarsGcode({
+    ...emptyConfigDraft(),
+    nxtExtractFanID: 0,
+    nxtIntakeFanID: 2,
+    nxtIntakeFanPower: 150
+  })
+  if (!both.includes('set global.nxtIntakeFanID = 2') || !both.includes('set global.nxtIntakeFanPower = 100')) {
+    throw new Error('intake fan should persist with its power clamped to 100')
+  }
+
+  const samePin = buildNxtUserVarsGcode({ ...emptyConfigDraft(), nxtExtractFanID: 0, nxtIntakeFanID: 0 })
+  if (samePin.includes('nxtIntakeFanID')) {
+    throw new Error('an intake fan on the extraction fan pin must not be persisted')
+  }
+
+  const snap = snapshotConfigFromOm({ nxtExtractFanID: 0, nxtExtractFanPower: 55 })
+  if (
+    snap.nxtExtractFanID !== 0 ||
+    snap.nxtExtractFanPower !== 55 ||
+    snap.nxtIntakeFanID !== null ||
+    snap.nxtIntakeFanPower !== 100 ||
+    snap.nxtExtractLeadSec !== 0 ||
+    snap.nxtExtractRunOnSec !== 30
+  ) {
+    throw new Error('snapshotConfigFromOm should read enclosure fans and default the missing settings')
+  }
 }

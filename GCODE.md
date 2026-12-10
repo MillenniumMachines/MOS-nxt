@@ -449,11 +449,15 @@ CAM-driven VSSC. The daemon slowly varies commanded spindle RPM around the progr
 
 **Related globals:** `nxtCoolantMistPulseEnabled`, `nxtCoolantFloodPulseEnabled`, `nxtCoolantPulseOnSec`, `nxtCoolantPulseOffSec` (persisted in `nxt-user-vars.g`); runtime flags `nxtCoolantMistRequested`, `nxtCoolantFloodRequested`, `nxtCoolantPulseActive`.
 
+**Enclosure fans (optional, experimental):** An extraction fan, and optionally a fresh-air intake fan, run while mist (`M7`) or flood (`M8`) is on, steady even when the coolant pulses. Air blast alone (`M7.1`) does not start them. Each runs at its power setting (0–100 %, sent as `M42 P{id} S{power/100}`). If the fans were off, `M7`/`M8` wait the spin-up time before the coolant starts. After `M9` the fans run on for the run-on time (default **30** s), then the daemon switches them off, so they stay on between operations and clear the enclosure after the job. Pause (`G27` → `M9`) starts the run-on; `M9 R1` on resume brings the fans back. Set in DWC Configuration → Outputs: Coolant and Fans; [`nxt-coolant-fans.g`](macros/coolant/nxt-coolant-fans.g). Not yet tested with a real filter enclosure.
+
+**Enclosure fan globals:** `nxtExtractFanID`, `nxtExtractFanPower`, `nxtIntakeFanID`, `nxtIntakeFanPower`, `nxtExtractLeadSec`, `nxtExtractRunOnSec` (declared in `nxt-user-vars.g` only when an extraction fan is set); runtime `nxtExtractOffAt` (`state.upTime` when the run-on ends, 0 = none).
+
 ---
 
 ### M80.9, M81.9: Machine Power Control
 
-Safe, operator-confirmed motor/VFD contactor control. **Requires** `global.nxtFeatureMachinePower` (Configuration → Enable Machine Power). On Scylla this is gpOut **P5** on **PD_5** (`nxtRelayID`) created by [`gpio.g`](macros/nxt-config/board/scylla1_0_h723/gpio.g). Arm/disarm is `M42 P{id} S1` / `S0`. If `nxtRelayID` is unset and `state.atxPowerPort` is set (other boards), the macros fall back to `M80`/`M81`. OM: `state.gpOut[].pwm`. `M80.9` is a no-op when the feature is off; `M81.9` still drops power.
+Safe, operator-confirmed motor/VFD contactor control. **Requires** `global.nxtFeatureMachinePower` (Configuration → Machine Power). On Scylla this is gpOut **P5** on **PD_5** (`nxtRelayID`) created by [`gpio.g`](macros/nxt-config/board/scylla1_0_h723/gpio.g). Arm/disarm is `M42 P{id} S1` / `S0`. If `nxtRelayID` is unset and `state.atxPowerPort` is set (other boards), the macros fall back to `M80`/`M81`. OM: `state.gpOut[].pwm`. `M80.9` is a no-op when the feature is off; `M81.9` still drops power.
 
 **Usage:**
 - `M80.9` - Power on (with confirmation). Refuses if UEB E-stop gpIn 0 is pressed.

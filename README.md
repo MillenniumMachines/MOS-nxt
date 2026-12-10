@@ -17,6 +17,7 @@ We build _on top of_ RepRapFirmware, providing operators of the Millennium Machi
 - Safety checks at every step to instill confidence in novice machinists.
 - Variable Spindle Speed Control (`M7000` / `M7001`; CAM posts enable this by default).
 - Compatible with Millennium Machines Milo GCode Dialect.
+- Enclosure fans (experimental): an extraction fan and an optional fresh-air intake fan that run while mist or flood coolant is on, each with its own power setting, plus a run-on after the coolant stops. Not yet tested with a real filter enclosure. See [M7–M9](GCODE.md#m7-m71-m8-m9-coolant-control) and [#30](https://github.com/MillenniumMachines/MOS-nxt/issues/30).
 
 ## Usage
 

@@ -8,3 +8,6 @@ set global.nxtCoolantPulsePhaseOn = true
 set global.nxtCoolantPulseLastMs = 0
 
 M98 P"nxt-coolant-pulse-apply.g"
+
+; Enclosure fans keep running for their run-on time
+M98 P"nxt-coolant-fans.g"
