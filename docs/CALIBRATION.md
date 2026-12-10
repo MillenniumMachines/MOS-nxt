@@ -152,13 +152,13 @@ What the Calibration tab (and related cycles) can and cannot do with a touch pro
 **Axis limits:** RRF 3.7 shortens a relative move at the axis limits without an error (`M564 R1`), which would make the result wrong. `M5014` checks that the 24 mm leg stays inside the limits before it starts, and stops with an error if it doesn't. Start further from the limit and run it again.
 
 **Procedure** (Calibration tab → `M5014`):
-1. Secure the 1-2-3 block (**3″∥X**). Select which face you are measuring; travel is **away** from that face.
+1. Secure the 1-2-3 block (**3″ side along X**). Select which face you are measuring; travel is **away** from that face.
 2. Jog the indicator onto the face and **zero the dial**.
 3. For each commanded distance D ∈ {8, 16, 24} mm (optionally 3×):
    - Machine moves away by D, then returns by D
    - Enter dial **residual** R (+ = short of zero after return)
    - `measured = D − R`
-4. UI classifies near-constant error → **M425 backlash**; Apply M425 as appropriate. Use Phase 3 for steps/mm.
+4. UI classifies near-constant error → **M425 backlash**; use **Apply backlash (M425)** as appropriate. Use Phase 3 for steps/mm.
 5. Repeat for other axes as needed.
 
 **Why This Works**:
@@ -315,7 +315,7 @@ Backlash causes repeated measurements of the same feature to cluster into two gr
 **Goal**: Measure touch-probe **XY** deflection. Runs **before** Phase 2–4 when the touch probe is enabled (see §3.2). **Z deflection is not calibrated or applied** (G6512 Z uses the raw trigger; `nxtProbeDeflection[2]` stays 0).
 
 **XY — Calibration Probe mode (`M5017 D…`):**
-1. Place 1-2-3 with **3″ facing operator (∥ X)**, 2″ ∥ Y
+1. Place 1-2-3 with **3″ side along X, facing the operator**, 2″ side along Y
 2. Jog to approx **XY center at safe Z** (do not lower into the block)
 3. **3-point CCW perimeter:** start −Y near −X; on each face probe near-corner / mid / far-corner (**10 mm** inset from assumed edges); stay at dive Z along the face; raise only between faces
 4. Spans from **means** of the three hits per opposing face pair; park at probed center at original safe Z
@@ -429,7 +429,7 @@ echo {sensors.probes[global.nxtToolSetterID].value[0]}
 
 **TR8×8 travel legs:** Default lead `8` mm → commanded distances **8 / 16 / 24** mm (`1× / 2× / 3×` lead). Nominal steps hint `(200 × microsteps × gear) / 8` (e.g. 800 @ 32 µstep). Encoded in `travelCommandedLegs()` / `nominalStepsPerMm()`.
 
-**Manual XYZ (phases after D):** Assumes a **1-2-3 block** with **3″∥X, 2″∥Y, 1″∥Z**. Phase 2 (`M5014`): pick block face → zero dial → away/return at **8 / 16 / 24 mm** → enter residual. Optional **3×** average per leg. UI estimates **M425 backlash only** — use Phase 3 for steps/mm. Phase 3 assist (`M5018` outside + probe-find): capture opposing faces (L1/R1/L2/R2) and compute spans — X uses 3″ ends, Y uses 2″ sides in the locked pose (no reorient required for that size). Phase 4: ±-direction samples or typed means → M425.
+**Manual XYZ (phases after D):** Assumes a **1-2-3 block** with **3″ side along X, 2″ along Y, 1″ along Z**. Phase 2 (`M5014`): pick block face → zero dial → away/return at **8 / 16 / 24 mm** → enter residual. Optional **3×** average per leg. UI estimates **M425 backlash only** — use Phase 3 for steps/mm. Phase 3 assist (`M5018` outside + probe-find): capture opposing faces (L1/R1/L2/R2) and compute spans — X uses 3″ ends, Y uses 2″ sides in the locked pose (no reorient required for that size). Phase 4: ±-direction samples or typed means → M425.
 
 **Probe mode:** Phase 1 (XY `M5017`; Z D unused) → `G9000` travel backlash → Phase 3 dual spans → optional Phase 4 cluster refine → re-check D → Phase 5. Deflection must be confirmed before `G9000`.
 

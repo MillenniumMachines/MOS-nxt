@@ -17,13 +17,13 @@
         <!-- nxt System Status -->
         <v-col cols="12" md="6">
           <v-card variant="outlined">
-            <v-card-subtitle>nxt System</v-card-subtitle>
+            <v-card-subtitle>nxt system</v-card-subtitle>
             <v-card-text>
               <v-list density="compact">
                 <v-list-item>
-                  <v-list-item-title>nxt loaded (firmware)</v-list-item-title>
+                  <v-list-item-title>nxt loaded on the machine</v-list-item-title>
                   <v-list-item-subtitle class="text-caption">
-                    <code>global.nxtLoaded</code> true after successful boot
+                    Set when nxt's boot macros finish (<code>global.nxtLoaded</code>)
                   </v-list-item-subtitle>
                   <v-list-item-action>
                     <v-icon :color="nxtBackendReady ? 'success' : 'error'">
@@ -34,14 +34,14 @@
 
                 <v-list-item v-if="nxtErrorText">
                   <v-list-item-title class="text-error">
-                    Last Error: {{ nxtErrorText }}
+                    Last error: {{ nxtErrorText }}
                   </v-list-item-title>
                 </v-list-item>
 
                 <v-list-item>
-                  <v-list-item-title>Probe tool loaded (T{{ probeToolIdText }})</v-list-item-title>
+                  <v-list-item-title>Probe loaded (T{{ probeToolIdText }})</v-list-item-title>
                   <v-list-item-subtitle class="text-caption">
-                    Current tool must match <code>global.nxtProbeToolID</code> to run probing cycles
+                    The probe must be the current tool to run probing cycles
                   </v-list-item-subtitle>
                   <v-list-item-action>
                     <v-icon :color="touchProbeToolLoaded ? 'success' : 'warning'">
@@ -57,7 +57,7 @@
         <!-- Machine Position -->
         <v-col cols="12" md="6">
           <v-card variant="outlined">
-            <v-card-subtitle>Axis Positions</v-card-subtitle>
+            <v-card-subtitle>Axis positions</v-card-subtitle>
             <v-card-text>
               <v-list density="compact">
                 <v-list-item
@@ -150,7 +150,7 @@
         <!-- Feature Status -->
         <v-col cols="12">
           <v-card variant="outlined">
-            <v-card-subtitle>nxt Features</v-card-subtitle>
+            <v-card-subtitle>nxt features</v-card-subtitle>
             <v-card-text>
               <v-row>
                 <v-col cols="6" sm="4">
@@ -161,7 +161,7 @@
                     >
                       mdi-target
                     </v-icon>
-                    Touch Probe
+                    Touch probe
                   </div>
                 </v-col>
 
@@ -173,7 +173,7 @@
                     >
                       mdi-wrench
                     </v-icon>
-                    Tool Setter
+                    Toolsetter
                   </div>
                 </v-col>
 
@@ -185,7 +185,7 @@
                     >
                       mdi-water
                     </v-icon>
-                    Coolant Control
+                    Coolant control
                   </div>
                 </v-col>
                 <v-col cols="6" sm="4">
@@ -207,7 +207,7 @@
                     >
                       mdi-lightbulb-on
                     </v-icon>
-                    RGB Work Light
+                    RGB work light
                   </div>
                 </v-col>
               </v-row>

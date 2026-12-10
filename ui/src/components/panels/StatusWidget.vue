@@ -100,7 +100,7 @@ export default defineNxtComponent({
       if (typeof raw === 'number' && idx === raw) {
         return 'mdi-target'
       }
-      return 'mdi-drill'
+      return 'mdi-tools'
     },
 
     toolStatusClass(): string {

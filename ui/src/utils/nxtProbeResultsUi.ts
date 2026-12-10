@@ -236,19 +236,19 @@ export function wcsApplyTravelNote(axisFlags: string[]): string {
   const hasY = axisFlagPresent(axisFlags, 'Y')
   const hasZ = axisFlagPresent(axisFlags, 'Z')
   if (hasZ && !hasX && !hasY) {
-    return ' (WCS Z set; cycle returns to start Z)'
+    return ' (Z set; back at the start height)'
   }
   if (hasX && hasY && hasZ) {
-    return ' (WCS XYZ origin set; parked at feature)'
+    return ' (X, Y and Z set; moved to the probed point)'
   }
   if (hasX && hasY && !hasZ) {
-    return ' (WCS XY origin set; parked at feature)'
+    return ' (X and Y set; moved to the probed point)'
   }
   if (hasX && !hasY && !hasZ) {
-    return ' (WCS X origin set)'
+    return ' (X set)'
   }
   if (hasY && !hasX && !hasZ) {
-    return ' (WCS Y origin set)'
+    return ' (Y set)'
   }
   return ''
 }

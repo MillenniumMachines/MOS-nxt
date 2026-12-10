@@ -15,7 +15,7 @@
     <v-card-text>
       <v-alert type="info" variant="outlined" density="compact" class="mb-4">
         <v-icon class="mr-2" size="small">mdi-information</v-icon>
-        Changes are saved immediately to the object model. Use "Save Configuration" to persist to nxt-user-vars.g
+        Changes take effect now but are lost at restart until you press Save Configuration (saved to nxt-user-vars.g).
       </v-alert>
 
       <v-alert
@@ -66,47 +66,20 @@
         <!-- Board & kit -->
         <v-expansion-panel>
           <v-expansion-panel-title>
-            <div>
-              <v-icon class="mr-2">mdi-circuit-board</v-icon>
+            <div class="d-flex align-center w-100">
+              <v-icon class="mr-2">mdi-developer-board</v-icon>
               <strong>{{ $t('plugins.nxt.panels.configuration.boardSection') }}</strong>
               <v-spacer />
               <v-icon
                 v-if="boardProfileMismatch || scyllaVoltageMissing"
                 size="small"
                 color="warning"
-                class="mr-2"
+                class="mr-3"
               >mdi-alert</v-icon>
             </div>
           </v-expansion-panel-title>
           <v-expansion-panel-text>
-            <v-alert type="info" density="compact" variant="outlined" class="mb-3">
-              <span class="text-caption">{{ $t('plugins.nxt.panels.configuration.boardBootstrapHint') }}</span>
-            </v-alert>
-            <v-alert type="info" density="compact" variant="outlined" class="mb-3">
-              <span class="text-caption">{{ $t('plugins.nxt.panels.configuration.boardLoadOrderHint') }}</span>
-            </v-alert>
-            <p class="text-caption text-grey mb-2">{{ $t('plugins.nxt.panels.configuration.boardDetected') }}</p>
-            <v-chip
-              v-for="(b, i) in machineBoardsList"
-              :key="'brd-' + i"
-              size="small"
-              class="mr-2 mb-2"
-              variant="outlined"
-            >
-              [{{ i }}] {{ b.shortName || '—' }} — {{ b.name || '' }}
-            </v-chip>
-            <p v-if="machineBoardsList.length === 0" class="text-caption text-grey">—</p>
-            <v-row class="mt-2">
-              <v-col cols="12" md="6">
-                <v-text-field
-                  :model-value="primaryBoardShortName"
-                  :label="$t('plugins.nxt.panels.configuration.boardPrimaryShortName')"
-                  readonly
-                  density="compact"
-                  variant="outlined"
-                  hide-details
-                />
-              </v-col>
+            <v-row>
               <v-col cols="12" md="6">
                 <v-select
                   :model-value="configDraft.nxtPlatformProfile"
@@ -120,8 +93,6 @@
                   @update:model-value="onPlatformProfileChange"
                 />
               </v-col>
-            </v-row>
-            <v-row>
               <v-col cols="12" md="6">
                 <v-select
                   :model-value="configDraft.nxtBoardShortNameOverride != null ? String(configDraft.nxtBoardShortNameOverride) : undefined"
@@ -139,6 +110,8 @@
                   {{ $t('plugins.nxt.panels.configuration.boardNoKitsPlatform') }}
                 </p>
               </v-col>
+            </v-row>
+            <v-row v-if="boardNeedsMotorVoltage">
               <v-col cols="12" md="6">
                 <v-select
                   v-if="boardNeedsMotorVoltage"
@@ -150,20 +123,6 @@
                   :disabled="uiFrozen"
                   hide-details
                   @update:model-value="onBoardMotorVoltageChange"
-                />
-              </v-col>
-            </v-row>
-            <v-row>
-              <v-col cols="12" md="6">
-                <v-select
-                  :model-value="boardBootstrapModeUi"
-                  :items="boardBootstrapModeItems"
-                  item-title="title"
-                  item-value="value"
-                  :label="$t('plugins.nxt.panels.configuration.boardBootstrapMode')"
-                  :disabled="uiFrozen"
-                  hide-details
-                  @update:model-value="onBoardBootstrapModeChange"
                 />
               </v-col>
             </v-row>
@@ -527,53 +486,7 @@
             >
               {{ msg }}
             </v-alert>
-            <v-textarea
-              :model-value="kitEntryPathForUi"
-              :label="$t('plugins.nxt.panels.configuration.boardKitEntry')"
-              readonly
-              variant="outlined"
-              density="compact"
-              rows="2"
-              class="mt-3"
-              hide-details
-            />
-            <div
-              v-if="
-                selectedPlatformStructure.sysDeployFiles.length ||
-                selectedPlatformStructure.boardEntryPaths.length ||
-                selectedPlatformStructure.machineEntryPath ||
-                selectedPlatformStructure.boardTxtPath
-              "
-              class="mt-3"
-            >
-              <p class="text-caption font-weight-medium mb-1">{{ $t('plugins.nxt.panels.configuration.boardPlatformTree') }}</p>
-              <ul class="text-caption text-grey-darken-1 pl-4 mb-2">
-                <li v-if="selectedPlatformStructure.machineEntryPath">
-                  Boot machine: {{ selectedPlatformStructure.machineEntryPath }}
-                </li>
-                <li v-for="f in selectedPlatformStructure.sysDeployFiles" :key="'sd-' + f">
-                  Deploy homing: 0:/sys/{{ f }}
-                </li>
-                <li v-if="selectedPlatformStructure.boardTxtPath">
-                  Deploy board.txt: 0:/sys/board.txt (from {{ selectedPlatformStructure.boardTxtPath }}; reboot required)
-                </li>
-                <li v-for="p in selectedPlatformStructure.boardEntryPaths" :key="'ent-' + p">
-                  Boot board: {{ p }}
-                </li>
-              </ul>
-              <p class="text-caption text-grey mb-2">{{ $t('plugins.nxt.panels.configuration.boardHomingDocHint') }}</p>
-            </div>
-            <div class="d-flex flex-wrap mt-2" style="gap: 8px">
-              <v-btn
-                size="small"
-                variant="outlined"
-                :disabled="!isConnected"
-                :loading="boardStateChecking"
-                @click="runBoardStateChecks"
-              >
-                <v-icon class="mr-2" size="small">mdi-folder-search</v-icon>
-                {{ $t('plugins.nxt.panels.configuration.boardCheckSd') }}
-              </v-btn>
+            <div class="d-flex flex-wrap mt-3" style="gap: 8px">
               <v-btn
                 size="small"
                 variant="outlined"
@@ -585,28 +498,132 @@
                 <v-icon class="mr-2" size="small">mdi-file-upload</v-icon>
                 {{ $t('plugins.nxt.panels.configuration.boardApplySysFiles') }}
               </v-btn>
-              <v-btn size="small" variant="outlined" color="primary" :disabled="!isConnected" @click="copyBoardConfigHint">
-                <v-icon class="mr-2" size="small">mdi-content-copy</v-icon>
-                {{ $t('plugins.nxt.panels.configuration.boardCopySnippet') }}
-              </v-btn>
-              <v-btn
-                size="small"
-                variant="outlined"
-                :disabled="!isConnected || uiFrozen || pinmapSaving"
-                :loading="pinmapSaving"
-                @click="savePinmapStub"
-              >
-                {{ $t('plugins.nxt.panels.configuration.boardSavePinmap') }}
-              </v-btn>
             </div>
-            <p class="text-caption text-grey mt-2 mb-0">{{ $t('plugins.nxt.panels.configuration.boardPinmapHint') }}</p>
+            <!-- Boot and board-file details: most setups never need these -->
+            <v-expansion-panels class="mt-4">
+              <v-expansion-panel>
+                <v-expansion-panel-title>
+                  <div class="d-flex align-center">
+                    <v-icon class="mr-2" size="small">mdi-cog-outline</v-icon>
+                    <span>{{ $t('plugins.nxt.panels.configuration.boardAdvanced') }}</span>
+                  </div>
+                </v-expansion-panel-title>
+                <v-expansion-panel-text>
+                  <v-row>
+                    <v-col cols="12" md="6">
+                      <v-select
+                        :model-value="boardBootstrapModeUi"
+                        :items="boardBootstrapModeItems"
+                        item-title="title"
+                        item-value="value"
+                        :label="$t('plugins.nxt.panels.configuration.boardBootstrapMode')"
+                        :disabled="uiFrozen"
+                        hide-details
+                        @update:model-value="onBoardBootstrapModeChange"
+                      />
+                    </v-col>
+                  </v-row>
+                  <v-alert type="info" density="compact" variant="outlined" class="mt-3 mb-3">
+                    <span class="text-caption">{{ $t('plugins.nxt.panels.configuration.boardBootstrapHint') }}</span>
+                  </v-alert>
+                  <v-alert type="info" density="compact" variant="outlined" class="mb-3">
+                    <span class="text-caption">{{ $t('plugins.nxt.panels.configuration.boardLoadOrderHint') }}</span>
+                  </v-alert>
+                  <p class="text-caption text-grey mb-2">{{ $t('plugins.nxt.panels.configuration.boardDetected') }}</p>
+                  <v-chip
+                    v-for="(b, i) in machineBoardsList"
+                    :key="'brd-' + i"
+                    size="small"
+                    class="mr-2 mb-2"
+                    variant="outlined"
+                  >
+                    [{{ i }}] {{ b.shortName || '—' }} — {{ b.name || '' }}
+                  </v-chip>
+                  <p v-if="machineBoardsList.length === 0" class="text-caption text-grey">—</p>
+                  <v-row class="mt-2">
+                    <v-col cols="12" md="6">
+                      <v-text-field
+                        :model-value="primaryBoardShortName"
+                        :label="$t('plugins.nxt.panels.configuration.boardPrimaryShortName')"
+                        readonly
+                        density="compact"
+                        variant="outlined"
+                        hide-details
+                      />
+                    </v-col>
+                  </v-row>
+                  <v-textarea
+                    :model-value="kitEntryPathForUi"
+                    :label="$t('plugins.nxt.panels.configuration.boardKitEntry')"
+                    readonly
+                    variant="outlined"
+                    density="compact"
+                    rows="2"
+                    class="mt-3"
+                    hide-details
+                  />
+                  <div
+                    v-if="
+                      selectedPlatformStructure.sysDeployFiles.length ||
+                      selectedPlatformStructure.boardEntryPaths.length ||
+                      selectedPlatformStructure.machineEntryPath ||
+                      selectedPlatformStructure.boardTxtPath
+                    "
+                    class="mt-3"
+                  >
+                    <p class="text-caption font-weight-medium mb-1">{{ $t('plugins.nxt.panels.configuration.boardPlatformTree') }}</p>
+                    <ul class="text-caption text-grey-darken-1 pl-4 mb-2">
+                      <li v-if="selectedPlatformStructure.machineEntryPath">
+                        Boot machine: {{ selectedPlatformStructure.machineEntryPath }}
+                      </li>
+                      <li v-for="f in selectedPlatformStructure.sysDeployFiles" :key="'sd-' + f">
+                        Deploy homing: 0:/sys/{{ f }}
+                      </li>
+                      <li v-if="selectedPlatformStructure.boardTxtPath">
+                        Deploy board.txt: 0:/sys/board.txt (from {{ selectedPlatformStructure.boardTxtPath }}; reboot required)
+                      </li>
+                      <li v-for="p in selectedPlatformStructure.boardEntryPaths" :key="'ent-' + p">
+                        Boot board: {{ p }}
+                      </li>
+                    </ul>
+                    <p class="text-caption text-grey mb-2">{{ $t('plugins.nxt.panels.configuration.boardHomingDocHint') }}</p>
+                  </div>
+                  <div class="d-flex flex-wrap mt-2" style="gap: 8px">
+                    <v-btn
+                      size="small"
+                      variant="outlined"
+                      :disabled="!isConnected"
+                      :loading="boardStateChecking"
+                      @click="runBoardStateChecks"
+                    >
+                      <v-icon class="mr-2" size="small">mdi-folder-search</v-icon>
+                      {{ $t('plugins.nxt.panels.configuration.boardCheckSd') }}
+                    </v-btn>
+                    <v-btn size="small" variant="outlined" color="primary" :disabled="!isConnected" @click="copyBoardConfigHint">
+                      <v-icon class="mr-2" size="small">mdi-content-copy</v-icon>
+                      {{ $t('plugins.nxt.panels.configuration.boardCopySnippet') }}
+                    </v-btn>
+                    <v-btn
+                      size="small"
+                      variant="outlined"
+                      :disabled="!isConnected || uiFrozen || pinmapSaving"
+                      :loading="pinmapSaving"
+                      @click="savePinmapStub"
+                    >
+                      {{ $t('plugins.nxt.panels.configuration.boardSavePinmap') }}
+                    </v-btn>
+                  </div>
+                  <p class="text-caption text-grey mt-2 mb-0">{{ $t('plugins.nxt.panels.configuration.boardPinmapHint') }}</p>
+                </v-expansion-panel-text>
+              </v-expansion-panel>
+            </v-expansion-panels>
           </v-expansion-panel-text>
         </v-expansion-panel>
 
         <!-- Spindle Configuration -->
         <v-expansion-panel>
           <v-expansion-panel-title>
-            <div>
+            <div class="d-flex align-center w-100">
               <v-icon class="mr-2">mdi-fan</v-icon>
               <strong>Spindle Configuration</strong>
             </div>
@@ -622,7 +639,7 @@
                   label="Spindle"
                   :disabled="uiFrozen"
                   @update:model-value="onConfigDraftSelect('nxtSpindleID', $event)"
-                  hint="Select configured spindle"
+                  hint="The spindle nxt controls"
                   persistent-hint
                   clearable
                 >
@@ -677,7 +694,7 @@
               <v-col cols="12" md="6">
                 <v-text-field
                   :model-value="displayedSpindleAccelSec"
-                  label="Acceleration Time (s)"
+                  label="Acceleration time (s)"
                   type="number"
                   step="0.1"
                   :disabled="uiFrozen || arborCtlOwnsRamp"
@@ -713,7 +730,7 @@
               <v-col cols="12" md="6">
                 <v-text-field
                   :model-value="displayedSpindleDecelSec"
-                  label="Deceleration Time (s)"
+                  label="Deceleration time (s)"
                   type="number"
                   step="0.1"
                   :disabled="uiFrozen || arborCtlOwnsRamp"
@@ -753,19 +770,35 @@
         <!-- Touch Probe Configuration -->
         <v-expansion-panel>
           <v-expansion-panel-title>
-            <div>
+            <div class="d-flex align-center w-100">
               <v-icon class="mr-2">mdi-target</v-icon>
               <strong>Touch Probe Configuration</strong>
               <v-spacer />
-              <v-icon v-if="touchProbeRequirementsMet" size="small" color="success" class="mr-2">mdi-check-circle</v-icon>
-              <v-icon v-else size="small" color="warning" class="mr-2">mdi-alert-circle</v-icon>
+              <v-chip v-bind="featureChip(configDraft.nxtFeatureTouchProbe, touchProbeRequirementsMet)" size="small" variant="tonal" class="mr-3" />
             </div>
           </v-expansion-panel-title>
           <v-expansion-panel-text>
-            <v-alert v-if="!touchProbeRequirementsMet" type="warning" density="compact" variant="outlined" class="mb-4">
-              <div class="text-caption">{{ touchProbeRequirementsMessage }}</div>
-            </v-alert>
-
+            <!-- Feature switch -->
+            <v-row>
+              <v-col cols="12">
+                <v-switch
+                  :model-value="configDraft.nxtFeatureTouchProbe"
+                  label="Enable Touch Probe Feature"
+                  :disabled="uiFrozen || !touchProbeRequirementsMet"
+                  @update:model-value="updateFeature('nxtFeatureTouchProbe', $event)"
+                  :hint="touchProbeRequirementsMessage"
+                  persistent-hint
+                  class="mt-0"
+                >
+                  <template v-slot:prepend>
+                    <v-icon :color="touchProbeRequirementsMet ? 'success' : 'warning'">
+                      {{ touchProbeRequirementsMet ? 'mdi-check-circle' : 'mdi-alert-circle' }}
+                    </v-icon>
+                  </template>
+                </v-switch>
+              </v-col>
+            </v-row>
+            <v-divider class="mb-4" />
             <v-row>
               <v-col cols="12" md="8">
                 <v-select
@@ -774,10 +807,10 @@
                   item-title="name"
                   item-value="id"
                   item-props
-                  label="Touch Probe Sensor *"
+                  label="Touch probe sensor *"
                   :disabled="uiFrozen"
                   @update:model-value="onConfigDraftSelect('nxtTouchProbeID', $event)"
-                  hint="Select the Probe pin (clear to unassign). Pins used by Toolsetter are disabled."
+                  hint="The input the touch probe is wired to. Inputs used by the toolsetter are greyed out."
                   persistent-hint
                   :error="configDraft.nxtTouchProbeID === null"
                   clearable
@@ -838,7 +871,7 @@
               <v-col cols="12" md="3">
                 <v-text-field
                   :model-value="configDraft.nxtProbeTipRadius"
-                  label="Probe Tip Radius (mm) *"
+                  label="Probe tip radius (mm) *"
                   type="number"
                   step="0.001"
                   :disabled="uiFrozen"
@@ -861,7 +894,7 @@
                   step="0.001"
                   :disabled="uiFrozen"
                   @update:model-value="onProbeDeflectionComponent(0, $event)"
-                  hint="X-axis touch-probe deflection"
+                  hint="Measured in Calibration, Phase 1"
                   persistent-hint
                   :error="!probeDeflectionConfigured"
                 />
@@ -874,7 +907,7 @@
                   step="0.001"
                   :disabled="uiFrozen"
                   @update:model-value="onProbeDeflectionComponent(1, $event)"
-                  hint="Y-axis touch-probe deflection (0 if not measured)"
+                  hint="Measured in Calibration, Phase 1"
                   persistent-hint
                   :error="!probeDeflectionConfigured"
                 >
@@ -896,66 +929,49 @@
                   </template>
                 </v-text-field>
               </v-col>
-              <v-col cols="12" md="3">
-                <v-text-field
-                  :model-value="0"
-                  label="Deflection Z (mm)"
-                  type="number"
-                  step="0.001"
-                  disabled
-                  hint="Unused — Z probes use raw trigger (no deflection)"
-                  persistent-hint
-                />
-              </v-col>
             </v-row>
             <v-alert type="info" density="compact" variant="outlined" class="mb-2">
               <span class="text-caption">
-                Probe repeatability (G6512 sample count, pair tolerance, retries) uses defaults from
-                <code>nxt-vars.g</code>. Copy <code>nxt-user-overrides.g.example</code> to
-                <code>0:/sys/nxt-user-overrides.g</code> to override (loaded last in <code>nxt.g</code> before <code>nxtLoaded</code>).
+                Probe repeatability settings (samples per touch, tolerance and retries) use the
+                defaults in <code>nxt-vars.g</code>. To change them, copy
+                <code>nxt-user-overrides.g.example</code> to <code>0:/sys/nxt-user-overrides.g</code> and edit it.
               </span>
             </v-alert>
+          </v-expansion-panel-text>
+        </v-expansion-panel>
 
-            <!-- Feature Toggle -->
-            <v-row class="mt-4">
+        <!-- Toolsetter Configuration -->
+        <v-expansion-panel>
+          <v-expansion-panel-title>
+            <div class="d-flex align-center w-100">
+              <v-icon class="mr-2">mdi-wrench</v-icon>
+              <strong>Toolsetter Configuration</strong>
+              <v-spacer />
+              <v-chip v-bind="featureChip(configDraft.nxtFeatureToolSetter, toolSetterRequirementsMet)" size="small" variant="tonal" class="mr-3" />
+            </div>
+          </v-expansion-panel-title>
+          <v-expansion-panel-text>
+            <!-- Feature switch -->
+            <v-row>
               <v-col cols="12">
-                <v-divider class="mb-4" />
                 <v-switch
-                  :model-value="configDraft.nxtFeatureTouchProbe"
-                  label="Enable Touch Probe Feature"
-                  :disabled="uiFrozen || !touchProbeRequirementsMet"
-                  @update:model-value="updateFeature('nxtFeatureTouchProbe', $event)"
-                  :hint="touchProbeRequirementsMessage"
+                  :model-value="configDraft.nxtFeatureToolSetter"
+                  label="Enable Toolsetter Feature"
+                  :disabled="uiFrozen || !toolSetterRequirementsMet"
+                  @update:model-value="updateFeature('nxtFeatureToolSetter', $event)"
+                  :hint="toolSetterRequirementsMessage"
                   persistent-hint
                   class="mt-0"
                 >
                   <template v-slot:prepend>
-                    <v-icon :color="touchProbeRequirementsMet ? 'success' : 'warning'">
-                      {{ touchProbeRequirementsMet ? 'mdi-check-circle' : 'mdi-alert-circle' }}
+                    <v-icon :color="toolSetterRequirementsMet ? 'success' : 'warning'">
+                      {{ toolSetterRequirementsMet ? 'mdi-check-circle' : 'mdi-alert-circle' }}
                     </v-icon>
                   </template>
                 </v-switch>
               </v-col>
             </v-row>
-          </v-expansion-panel-text>
-        </v-expansion-panel>
-
-        <!-- Tool Setter Configuration -->
-        <v-expansion-panel>
-          <v-expansion-panel-title>
-            <div>
-              <v-icon class="mr-2">mdi-wrench</v-icon>
-              <strong>Tool Setter Configuration</strong>
-              <v-spacer />
-              <v-icon v-if="toolSetterRequirementsMet" size="small" color="success" class="mr-2">mdi-check-circle</v-icon>
-              <v-icon v-else size="small" color="warning" class="mr-2">mdi-alert-circle</v-icon>
-            </div>
-          </v-expansion-panel-title>
-          <v-expansion-panel-text>
-            <v-alert v-if="!toolSetterRequirementsMet" type="warning" density="compact" variant="outlined" class="mb-4">
-              <div class="text-caption">{{ toolSetterRequirementsMessage }}</div>
-            </v-alert>
-
+            <v-divider class="mb-4" />
             <v-row>
               <v-col cols="12" md="8">
                 <v-select
@@ -964,10 +980,10 @@
                   item-title="name"
                   item-value="id"
                   item-props
-                  label="Tool Setter Sensor *"
+                  label="Toolsetter sensor *"
                   :disabled="uiFrozen"
                   @update:model-value="onConfigDraftSelect('nxtToolSetterID', $event)"
-                  hint="Select the Toolsetter pin (clear to unassign). Pins used by Touch Probe are disabled."
+                  hint="The input the toolsetter is wired to. Inputs used by the touch probe are greyed out."
                   persistent-hint
                   :error="configDraft.nxtToolSetterID === null"
                   clearable
@@ -1099,9 +1115,9 @@
               <v-col cols="12">
                 <v-text-field
                   :model-value="formatToolSetterPos"
-                  label="Tool Setter Position [X, Y, Z] *"
+                  label="Toolsetter position (X, Y, Z) *"
                   readonly
-                  hint="Required - Position in machine coordinates"
+                  hint="In machine coordinates"
                   persistent-hint
                   :error="!configDraft.nxtToolSetterPos || !Array.isArray(configDraft.nxtToolSetterPos) || configDraft.nxtToolSetterPos.length !== 3"
                 >
@@ -1118,7 +1134,7 @@
                           <v-icon size="small">mdi-crosshairs-gps</v-icon>
                         </v-btn>
                       </template>
-                      <span>Set Current Position</span>
+                      <span>Use current position</span>
                     </v-tooltip>
                     <v-btn
                       icon
@@ -1132,46 +1148,41 @@
                 </v-text-field>
               </v-col>
             </v-row>
-
-            <!-- Feature Toggle -->
-            <v-row class="mt-4">
-              <v-col cols="12">
-                <v-divider class="mb-4" />
-                <v-switch
-                  :model-value="configDraft.nxtFeatureToolSetter"
-                  label="Enable Tool Setter Feature"
-                  :disabled="uiFrozen || !toolSetterRequirementsMet"
-                  @update:model-value="updateFeature('nxtFeatureToolSetter', $event)"
-                  :hint="toolSetterRequirementsMessage"
-                  persistent-hint
-                  class="mt-0"
-                >
-                  <template v-slot:prepend>
-                    <v-icon :color="toolSetterRequirementsMet ? 'success' : 'warning'">
-                      {{ toolSetterRequirementsMet ? 'mdi-check-circle' : 'mdi-alert-circle' }}
-                    </v-icon>
-                  </template>
-                </v-switch>
-              </v-col>
-            </v-row>
           </v-expansion-panel-text>
         </v-expansion-panel>
 
         <!-- Outputs: coolant, enclosure fans, aux -->
         <v-expansion-panel>
           <v-expansion-panel-title>
-            <div>
+            <div class="d-flex align-center w-100">
               <v-icon class="mr-2">mdi-water</v-icon>
               <strong>{{ $t('plugins.nxt.panels.configuration.coolant') }}</strong>
               <v-spacer />
-              <v-icon v-if="coolantControlRequirementsMet" size="small" color="success" class="mr-2">mdi-check-circle</v-icon>
-              <v-icon v-else size="small" color="warning" class="mr-2">mdi-alert-circle</v-icon>
+              <v-chip v-bind="featureChip(configDraft.nxtFeatureCoolantControl, coolantControlRequirementsMet)" size="small" variant="tonal" class="mr-3" />
             </div>
           </v-expansion-panel-title>
           <v-expansion-panel-text>
-            <v-alert v-if="!coolantControlRequirementsMet" type="warning" density="compact" variant="outlined" class="mb-4">
-              <div class="text-caption">{{ coolantControlRequirementsMessage }}</div>
-            </v-alert>
+            <!-- Feature switch -->
+            <v-row>
+              <v-col cols="12">
+                <v-switch
+                  :model-value="configDraft.nxtFeatureCoolantControl"
+                  label="Enable Coolant Control Feature"
+                  :disabled="uiFrozen || !coolantControlRequirementsMet"
+                  @update:model-value="updateFeature('nxtFeatureCoolantControl', $event)"
+                  :hint="coolantControlRequirementsMessage"
+                  persistent-hint
+                  class="mt-0"
+                >
+                  <template v-slot:prepend>
+                    <v-icon :color="coolantControlRequirementsMet ? 'success' : 'warning'">
+                      {{ coolantControlRequirementsMet ? 'mdi-check-circle' : 'mdi-alert-circle' }}
+                    </v-icon>
+                  </template>
+                </v-switch>
+              </v-col>
+            </v-row>
+            <v-divider class="mb-4" />
             <v-alert v-if="coolantRelayReserved" type="info" density="compact" variant="outlined" class="mb-4">
               <div class="text-caption">{{ $t('plugins.nxt.panels.configuration.coolantRelayReserved') }}</div>
             </v-alert>
@@ -1464,43 +1475,41 @@
                 />
               </v-col>
             </v-row>
-
-            <!-- Feature Toggle -->
-            <v-row class="mt-4">
-              <v-col cols="12">
-                <v-divider class="mb-4" />
-                <v-switch
-                  :model-value="configDraft.nxtFeatureCoolantControl"
-                  label="Enable Coolant Control Feature"
-                  :disabled="uiFrozen || !coolantControlRequirementsMet"
-                  @update:model-value="updateFeature('nxtFeatureCoolantControl', $event)"
-                  :hint="coolantControlRequirementsMessage"
-                  persistent-hint
-                  class="mt-0"
-                >
-                  <template v-slot:prepend>
-                    <v-icon :color="coolantControlRequirementsMet ? 'success' : 'warning'">
-                      {{ coolantControlRequirementsMet ? 'mdi-check-circle' : 'mdi-alert-circle' }}
-                    </v-icon>
-                  </template>
-                </v-switch>
-              </v-col>
-            </v-row>
           </v-expansion-panel-text>
         </v-expansion-panel>
 
         <!-- Machine Power: motor / VFD contactor relay -->
         <v-expansion-panel>
           <v-expansion-panel-title>
-            <div>
+            <div class="d-flex align-center w-100">
               <v-icon class="mr-2">mdi-power-plug-outline</v-icon>
               <strong>{{ $t('plugins.nxt.panels.configuration.machinePowerSection') }}</strong>
               <v-spacer />
-              <v-icon v-if="machinePowerRequirementsMet" size="small" color="success" class="mr-2">mdi-check-circle</v-icon>
-              <v-icon v-else size="small" color="warning" class="mr-2">mdi-alert-circle</v-icon>
+              <v-chip v-bind="featureChip(configDraft.nxtFeatureMachinePower, machinePowerRequirementsMet)" size="small" variant="tonal" class="mr-3" />
             </div>
           </v-expansion-panel-title>
           <v-expansion-panel-text>
+            <!-- Feature switch -->
+            <v-row>
+              <v-col cols="12">
+                <v-switch
+                  :model-value="configDraft.nxtFeatureMachinePower"
+                  :label="$t('plugins.nxt.panels.configuration.featureMachinePower')"
+                  :disabled="uiFrozen || !machinePowerRequirementsMet"
+                  @update:model-value="updateFeature('nxtFeatureMachinePower', $event)"
+                  :hint="machinePowerRequirementsMessage"
+                  persistent-hint
+                  class="mt-0"
+                >
+                  <template v-slot:prepend>
+                    <v-icon :color="machinePowerRequirementsMet ? 'success' : 'warning'">
+                      {{ machinePowerRequirementsMet ? 'mdi-check-circle' : 'mdi-alert-circle' }}
+                    </v-icon>
+                  </template>
+                </v-switch>
+              </v-col>
+            </v-row>
+            <v-divider class="mb-4" />
             <p class="text-caption text-grey mb-4">
               {{ $t('plugins.nxt.panels.configuration.featureMachinePowerHint') }}
             </p>
@@ -1524,39 +1533,17 @@
                 />
               </v-col>
             </v-row>
-            <v-switch
-              :model-value="configDraft.nxtFeatureMachinePower"
-              :label="$t('plugins.nxt.panels.configuration.featureMachinePower')"
-              :disabled="uiFrozen || !machinePowerRequirementsMet"
-              @update:model-value="updateFeature('nxtFeatureMachinePower', $event)"
-              :hint="machinePowerRequirementsMessage"
-              persistent-hint
-              class="mt-0"
-            >
-              <template v-slot:prepend>
-                <v-icon :color="machinePowerRequirementsMet ? 'success' : 'warning'">
-                  {{ machinePowerRequirementsMet ? 'mdi-check-circle' : 'mdi-alert-circle' }}
-                </v-icon>
-              </template>
-            </v-switch>
           </v-expansion-panel-text>
         </v-expansion-panel>
 
         <!-- UART accessory (Scylla PD8/PD9) -->
         <v-expansion-panel>
           <v-expansion-panel-title>
-            <div>
+            <div class="d-flex align-center w-100">
               <v-icon class="mr-2">mdi-serial-port</v-icon>
               <strong>{{ $t('plugins.nxt.panels.configuration.uartSection') }}</strong>
               <v-spacer />
-              <v-icon
-                v-if="configDraft.nxtUartDevice !== 0"
-                size="small"
-                color="success"
-                class="mr-2"
-              >
-                mdi-check-circle
-              </v-icon>
+              <v-chip v-bind="featureChip(configDraft.nxtUartDevice !== 0, true)" size="small" variant="tonal" class="mr-3" />
             </div>
           </v-expansion-panel-title>
           <v-expansion-panel-text>
@@ -1594,56 +1581,71 @@
         <!-- Fourth / A axis (Scylla drive 3; MosFourthAxis for steps/homea) -->
         <v-expansion-panel>
           <v-expansion-panel-title>
-            <div>
+            <div class="d-flex align-center w-100">
               <v-icon class="mr-2">mdi-axis-z-rotate-clockwise</v-icon>
               <strong>Fourth Axis (A / Rotary)</strong>
               <v-spacer />
-              <v-icon v-if="configDraft.nxtFeatureFourthAxis" size="small" color="success" class="mr-2">
-                mdi-check-circle
-              </v-icon>
+              <v-chip v-bind="featureChip(configDraft.nxtFeatureFourthAxis, true)" size="small" variant="tonal" class="mr-3" />
             </div>
           </v-expansion-panel-title>
           <v-expansion-panel-text>
+            <!-- Feature switch -->
+            <v-row>
+              <v-col cols="12">
+                <v-switch
+                  :model-value="configDraft.nxtFeatureFourthAxis"
+                  label="Enable Fourth Axis Feature"
+                  :disabled="uiFrozen"
+                  @update:model-value="updateFeature('nxtFeatureFourthAxis', $event)"
+                  hint="Save Configuration, then restart the machine so the board pack sets up A."
+                  persistent-hint
+                  class="mt-0"
+                />
+              </v-col>
+            </v-row>
+            <v-divider class="mb-4" />
             <v-alert type="info" density="compact" variant="outlined" class="mb-3">
               <span class="text-caption">
-                Uses firmware flag <code>global.nxtFeatureFourthAxis</code>. On Scylla, board pack
-                loads <code>axis-a.g</code> (drive 3, <code>M584 A3 R1</code>) at the next boot with
-                board bootstrap. On Custom, configure A travel / endstops / drives in the Custom
-                section (optional); Save writes <code>homea.g</code> when A is complete.
-                Install MosFourthAxis for shared A calibration macros if needed.
+                Adds a rotary A axis. On Scylla the board pack sets up A on driver 3 at the next
+                boot. On the Custom platform, fill in the A travel, endstop and drive fields under
+                Board &amp; profile; Save then writes the A homing file. Install the MosFourthAxis
+                plugin for A-axis calibration.
               </span>
             </v-alert>
-            <v-switch
-              :model-value="configDraft.nxtFeatureFourthAxis"
-              label="Enable Fourth Axis Feature"
-              :disabled="uiFrozen"
-              @update:model-value="updateFeature('nxtFeatureFourthAxis', $event)"
-              hint="Save Configuration, then reboot so the board pack can map A."
-              persistent-hint
-              class="mt-0"
-            />
           </v-expansion-panel-text>
         </v-expansion-panel>
 
         <!-- Magazine / ATC (MosAtc plugin + SD init macros) -->
         <v-expansion-panel>
           <v-expansion-panel-title>
-            <div>
+            <div class="d-flex align-center w-100">
               <v-icon class="mr-2">mdi-format-list-numbered</v-icon>
               <strong>Tool Changer (ATC)</strong>
               <v-spacer />
-              <v-icon v-if="configDraft.nxtFeatureAtc" size="small" color="success" class="mr-2">
-                mdi-check-circle
-              </v-icon>
+              <v-chip v-bind="featureChip(configDraft.nxtFeatureAtc, true)" size="small" variant="tonal" class="mr-3" />
             </div>
           </v-expansion-panel-title>
           <v-expansion-panel-text>
+            <!-- Feature switch -->
+            <v-row>
+              <v-col cols="12">
+                <v-switch
+                  :model-value="configDraft.nxtFeatureAtc"
+                  label="Enable Tool Changer (ATC) Feature"
+                  :disabled="uiFrozen"
+                  @update:model-value="updateFeature('nxtFeatureAtc', $event)"
+                  hint="Save Configuration, then restart the machine. Leave it off unless MosAtc is installed."
+                  persistent-hint
+                  class="mt-0"
+                />
+              </v-col>
+            </v-row>
+            <v-divider class="mb-4" />
             <v-alert type="info" density="compact" variant="outlined" class="mb-3">
               <span class="text-caption">
-                Uses firmware flag <code>global.nxtFeatureAtc</code>. When enabled, boot loads MosAtc
-                init macros from SD (<code>mos-atc.g</code> or <code>plugins/mos-atc/mos-atc-init.g</code>)
-                only if present — same pattern as MosFourthAxis. Install the <strong>MosAtc</strong> DWC
-                plugin for magazine / job-sequence UI. Base nxt Tool Library lists RRF tools only.
+                Turns on tool changer support from the <strong>MosAtc</strong> plugin: at boot nxt
+                loads its macros if they're on the SD card. Install the MosAtc plugin for the magazine
+                and job sequence screens; nxt's own Tool Library only lists the machine's tools.
               </span>
             </v-alert>
             <v-alert
@@ -1657,31 +1659,33 @@
                 ATC feature is enabled but the MosAtc DWC plugin is not installed or started.
               </span>
             </v-alert>
-            <v-switch
-              :model-value="configDraft.nxtFeatureAtc"
-              label="Enable Tool Changer (ATC) Feature"
-              :disabled="uiFrozen"
-              @update:model-value="updateFeature('nxtFeatureAtc', $event)"
-              hint="Save Configuration, then reboot. Leave off unless MosAtc is installed (saves OM global budget)."
-              persistent-hint
-              class="mt-0"
-            />
           </v-expansion-panel-text>
         </v-expansion-panel>
 
         <!-- RGB / Work Light Configuration -->
         <v-expansion-panel v-if="rgbHardwareConfigured">
           <v-expansion-panel-title>
-            <div>
+            <div class="d-flex align-center w-100">
               <v-icon class="mr-2">mdi-lightbulb-on</v-icon>
               <strong>{{ $t('plugins.nxt.panels.configuration.rgbLight') }}</strong>
               <v-spacer />
-              <v-icon v-if="configDraft.nxtFeatureRgbLight" size="small" color="success" class="mr-2">
-                mdi-check-circle
-              </v-icon>
+              <v-chip v-bind="featureChip(configDraft.nxtFeatureRgbLight, true)" size="small" variant="tonal" class="mr-3" />
             </div>
           </v-expansion-panel-title>
           <v-expansion-panel-text>
+            <!-- Feature switch -->
+            <v-row>
+              <v-col cols="12">
+                <v-switch
+                  :model-value="configDraft.nxtFeatureRgbLight"
+                  :label="$t('plugins.nxt.panels.configuration.rgbFeatureEnable')"
+                  :disabled="uiFrozen"
+                  @update:model-value="updateFeature('nxtFeatureRgbLight', $event)"
+                  class="mt-0"
+                />
+              </v-col>
+            </v-row>
+            <v-divider class="mb-4" />
             <v-row>
               <v-col cols="12" md="4">
                 <v-text-field
@@ -1724,24 +1728,13 @@
                 />
               </v-col>
             </v-row>
-            <v-row class="mt-2">
-              <v-col cols="12">
-                <v-switch
-                  :model-value="configDraft.nxtFeatureRgbLight"
-                  :label="$t('plugins.nxt.panels.configuration.rgbFeatureEnable')"
-                  :disabled="uiFrozen"
-                  @update:model-value="updateFeature('nxtFeatureRgbLight', $event)"
-                  class="mt-0"
-                />
-              </v-col>
-            </v-row>
           </v-expansion-panel-text>
         </v-expansion-panel>
 
         <!-- nxt globals snapshot (read-only) -->
         <v-expansion-panel>
           <v-expansion-panel-title>
-            <div>
+            <div class="d-flex align-center w-100">
               <v-icon class="mr-2">mdi-database-eye</v-icon>
               <strong>{{ $t('plugins.nxt.panels.configuration.globalsSnapshotTitle') }}</strong>
             </div>
@@ -1819,10 +1812,10 @@
       </v-alert>
     </v-card-text>
 
-    <!-- Tool Setter Position Dialog -->
+    <!-- Toolsetter Position Dialog -->
     <v-dialog v-model="showToolSetterPosDialog" max-width="500">
       <v-card>
-        <v-card-title>Edit Tool Setter Position</v-card-title>
+        <v-card-title>Edit Toolsetter Position</v-card-title>
         <v-card-text>
           <v-row>
             <v-col cols="4">
@@ -1988,6 +1981,23 @@ import {
  * Allows configuration of all nxt settings including features, spindle,
  * touch probe, tool setter, and coolant control.
  */
+/** Names for the feature switches, used in status messages. */
+const FEATURE_NAMES: Record<string, string> = {
+  nxtFeatureTouchProbe: 'Touch probe',
+  nxtFeatureToolSetter: 'Toolsetter',
+  nxtFeatureCoolantControl: 'Coolant control',
+  nxtFeatureRgbLight: 'RGB work light',
+  nxtFeatureMachinePower: 'Machine power',
+  nxtFeatureFourthAxis: 'Fourth axis',
+  nxtFeatureAtc: 'Tool changer (ATC)',
+  nxtCoolantMistPulseEnabled: 'Mist pulsing',
+  nxtCoolantFloodPulseEnabled: 'Flood pulsing'
+}
+
+function featureName(key: string): string {
+  return FEATURE_NAMES[key] ?? key
+}
+
 export default defineNxtComponent({
   name: 'NxtConfigurationPanel',
 
@@ -2231,16 +2241,16 @@ export default defineNxtComponent({
     },
 
     tipRadiusDiameterWarning(): string {
-      return 'Value looks like a tip diameter — enter radius (half the ball). e.g. 2 mm tip → 1.0'
+      return 'This looks like a tip diameter. Enter the radius, half the ball: 1.0 for a 2 mm ball.'
     },
 
     probeTipRadiusHint(): string {
       const r = this.configDraft.nxtProbeTipRadius
       if (r != null && Number.isFinite(r) && r > 0) {
         const dia = probeTipDiameterMm(r)
-        return `Radius, not diameter. Ball diameter = 2 × radius → ${dia.toFixed(3)} mm`
+        return `Radius, not diameter (ball diameter ${dia.toFixed(3)} mm)`
       }
-      return 'Radius, not diameter (e.g. 1.0 → ball ⌀ 2.0 mm)'
+      return 'Radius, not diameter: 1.0 for a 2 mm ball'
     },
 
     probeDeflectionConfigured(): boolean {
@@ -2277,13 +2287,13 @@ export default defineNxtComponent({
      */
     touchProbeRequirementsMessage(): string {
       if (this.touchProbeRequirementsMet) {
-        return 'All requirements met - feature can be enabled'
+        return 'Setup complete'
       }
       const missing = []
-      if (this.configDraft.nxtTouchProbeID === null) missing.push('Probe Sensor')
-      if (this.configDraft.nxtProbeTipRadius === null || this.configDraft.nxtProbeTipRadius === 0) missing.push('Tip Radius')
-      if (!this.probeDeflectionConfigured) missing.push('Deflection X/Y/Z')
-      return `Required: ${missing.join(', ')}`
+      if (this.configDraft.nxtTouchProbeID === null) missing.push('probe sensor')
+      if (this.configDraft.nxtProbeTipRadius === null || this.configDraft.nxtProbeTipRadius === 0) missing.push('tip radius')
+      if (!this.probeDeflectionConfigured) missing.push('deflection X and Y')
+      return `Needs: ${missing.join(', ')}`
     },
     /** Live OM probe row for the selected touch-probe sensor index. */
     selectedTouchProbeOm() {
@@ -2448,15 +2458,15 @@ export default defineNxtComponent({
      */
     toolSetterRequirementsMessage(): string {
       if (this.toolSetterRequirementsMet) {
-        return 'All requirements met - feature can be enabled'
+        return 'Setup complete'
       }
       const missing = []
-      if (this.configDraft.nxtToolSetterID === null) missing.push('Tool Setter Sensor')
+      if (this.configDraft.nxtToolSetterID === null) missing.push('toolsetter sensor')
       const pos = this.configDraft.nxtToolSetterPos
       if (!pos || !Array.isArray(pos) || pos.length !== 3) {
-        missing.push('Position')
+        missing.push('position')
       }
-      return `Required: ${missing.join(', ')}`
+      return `Needs: ${missing.join(', ')}`
     },
 
     /**
@@ -2476,9 +2486,9 @@ export default defineNxtComponent({
      */
     coolantControlRequirementsMessage(): string {
       if (this.coolantControlRequirementsMet) {
-        return 'At least one output configured - feature can be enabled'
+        return 'Setup complete'
       }
-      return 'Required: At least one coolant output (Air, Mist, or Flood)'
+      return 'Needs at least one coolant output (air, mist or flood)'
     },
 
     /**
@@ -2724,8 +2734,8 @@ export default defineNxtComponent({
 
     boardBootstrapModeItems() {
       return [
-        { value: 'off', title: 'Off (no pack load at boot)' },
-        { value: 'auto', title: 'Auto (Save creates nxt-board-bootstrap.requested)' }
+        { value: 'off', title: 'Off (my config.g sets up the board)' },
+        { value: 'auto', title: 'Auto (load the board pack at boot)' }
       ]
     },
 
@@ -2911,6 +2921,18 @@ export default defineNxtComponent({
   },
 
   methods: {
+    /**
+     * Header chip for a feature section: On, Off, or Needs setup while its sensor or output
+     * isn't set (also when it is switched on but the setup was since cleared).
+     */
+    featureChip(on: boolean, ready: boolean): { text: string; color: string | undefined } {
+      const t = (key: string) => String(this.$t(`plugins.nxt.panels.configuration.${key}`))
+      if (!ready) {
+        return { text: t('featureNeedsSetup'), color: 'warning' }
+      }
+      return on ? { text: t('featureOn'), color: 'success' } : { text: t('featureOff'), color: undefined }
+    },
+
     async preparePluginUpdate() {
       this.preparingDaemon = true
       try {
@@ -3778,24 +3800,24 @@ export default defineNxtComponent({
         // Validate requirements before enabling
         if (value) {
           if (key === 'nxtFeatureTouchProbe' && !this.touchProbeRequirementsMet) {
-            this.showStatus('Cannot enable Touch Probe: ' + this.touchProbeRequirementsMessage, 'error')
+            this.showStatus("Can't turn on the touch probe. " + this.touchProbeRequirementsMessage, 'error')
             return
           }
           if (key === 'nxtFeatureToolSetter' && !this.toolSetterRequirementsMet) {
-            this.showStatus('Cannot enable Tool Setter: ' + this.toolSetterRequirementsMessage, 'error')
+            this.showStatus("Can't turn on the toolsetter. " + this.toolSetterRequirementsMessage, 'error')
             return
           }
           if (key === 'nxtFeatureCoolantControl' && !this.coolantControlRequirementsMet) {
-            this.showStatus('Cannot enable Coolant Control: ' + this.coolantControlRequirementsMessage, 'error')
+            this.showStatus("Can't turn on coolant control. " + this.coolantControlRequirementsMessage, 'error')
             return
           }
           if (key === 'nxtFeatureRgbLight' && !this.rgbHardwareConfigured) {
-            this.showStatus('Cannot enable RGB light: no LED strip configured', 'error')
+            this.showStatus("Can't turn on the RGB light: no LED strip found", 'error')
             return
           }
           if (key === 'nxtFeatureMachinePower' && !this.machinePowerRequirementsMet) {
             this.showStatus(
-              'Cannot enable Machine Power: ' + this.machinePowerRequirementsMessage,
+              "Can't turn on machine power. " + this.machinePowerRequirementsMessage,
               'error'
             )
             return
@@ -3809,10 +3831,13 @@ export default defineNxtComponent({
         if (key === 'nxtFeatureMachinePower' && !value) {
           await this.dropMachinePowerSilent()
         }
-        this.showStatus(`${key} ${value ? 'enabled' : 'disabled'}`, 'success')
+        this.showStatus(
+          `${featureName(key)} turned ${value ? 'on' : 'off'}. Save Configuration to keep it.`,
+          'success'
+        )
       } catch (error) {
         console.error('nxt: Failed to update feature', key, error)
-        this.showStatus(`Failed to update ${key}`, 'error')
+        this.showStatus(`Couldn't change ${featureName(key)}`, 'error')
       }
     },
 
@@ -3883,7 +3908,7 @@ export default defineNxtComponent({
           !this.probeDeflectionConfigured
         ) {
           this.showStatus(
-            'Touch probe enabled: calibrate non-zero probe deflection (Calibration Phase 1) before Save.',
+            'Touch probe on. Measure the probe deflection (Calibration, Phase 1) before you save.',
             'error'
           )
           return
@@ -3907,10 +3932,10 @@ export default defineNxtComponent({
         }
         const extra =
           result.customDeployed.length > 0
-            ? ` Custom pack + homing updated (${result.customDeployed.length} files).`
+            ? ` Custom platform and homing files updated (${result.customDeployed.length}).`
             : ''
         this.showStatus(
-          `Configuration saved to ${result.userVarsPath} and bootstrap files synced (${result.bootMode}).${extra} Reload or reboot to apply.`,
+          `Configuration saved to ${result.userVarsPath} (board pack load: ${result.bootMode}).${extra} Restart the machine to apply board changes.`,
           'success'
         )
       } catch (error: any) {

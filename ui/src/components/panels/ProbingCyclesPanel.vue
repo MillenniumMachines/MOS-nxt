@@ -647,7 +647,7 @@ export default defineNxtComponent({
           gcode: 'G6510',
           name: 'Single Surface',
           description:
-            'Jog in air next to the face (or above Top), relative to the operator at the front of the mill. Travel is from the current pose toward that face. XY faces can use face length for multi-point; Top is one contact (multi-Z later).',
+            'Jog into the air next to the face, or above it for Top. Faces are as seen from the front of the machine. The probe moves from where it is toward that face. Side faces can use the face length to probe several points; Top is probed at one point.',
           icon: 'mdi-arrow-right',
           params: ['SURF', 'FACE_S']
         },
@@ -655,7 +655,7 @@ export default defineNxtComponent({
           gcode: 'G6520',
           name: 'Vise Corner',
           description:
-            'Probes vise top Z (one hit), then the outside corner X/Y with 1 or 3 points per face. Enter face lengths, jog near the corner, then Execute.',
+            'Probes the top of the vise for Z (one point), then the outside corner for X and Y with 1 or 3 points per face. Enter the face lengths, jog near the corner, then Execute.',
           icon: 'mdi-desk',
           params: ['CORNER', 'L', 'C', 'E', 'FACE_H', 'FACE_I']
         }
@@ -806,9 +806,9 @@ export default defineNxtComponent({
         if (!this.guidedJogMode) {
           if (this.selectedCycle === 'G6510') {
             const faceName = this.surfaceFaceName(this.params.face)
-            wcsNote = ` — WCS${this.targetWcs} applied (${faceName}; returned to start)`
+            wcsNote = `. WCS${this.targetWcs} set from the ${faceName.toLowerCase()} face; back at the start`
           } else {
-            wcsNote = ` — WCS${this.targetWcs} applied (parked at feature)`
+            wcsNote = `. WCS${this.targetWcs} set; the probe is at the probed point`
           }
         }
         this.$store.dispatch('machine/showMessage', {
