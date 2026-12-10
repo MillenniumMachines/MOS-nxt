@@ -83,6 +83,7 @@ These are not FreeCAD defaults; each was arrived at by comparing output against 
 | `output.precision.feed` | `0` | legacy truncates feed to whole mm/min |
 | `output.precision.axis` | `4` | matches the legacy post's `AXIS_DECIMALS = 4`, required for RRF G2/G3 arc tolerance |
 | `toolheads[0].toolhead_wait` | `0.0` | `M3.9` already blocks; a `G4` dwell would double the wait |
+| `machine.kinematics.rotation_strategy` (`_Rotary` only) | `post_transform` | same G-code as `dwo`; FreeCAD 26.3 warns about `dwo` with an empty `post_rotary_move`, and nxt needs nothing there. Builds before 26.3 and weekly-2026.12.09 refuse it. `dwo_supported` is derived from it and saved as `false` |
 
 The shipped definitions cover every machine pack in `macros/nxt-config/machine/` apart from `custom`. Their travels are the published nominal figures, not the placeholder `M208` values in those packs.
 
