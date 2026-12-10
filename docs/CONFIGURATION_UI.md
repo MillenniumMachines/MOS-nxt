@@ -45,24 +45,24 @@ Configure your touch probe settings:
 
 | Setting | Description | Example |
 |---------|-------------|---------|
-| Touch Probe Sensor ID | RRF probe index | `0` |
+| Touch probe sensor | RRF probe index | `0` |
 | Invert pin (active low) | Pin polarity (`!` in `M558 C"…"`); see [Pin polarity at boot](#pin-polarity-at-boot) | on |
-| Probe Tip Radius | Radius of probe tip for horizontal compensation | `1.5` mm |
-| Probe Deflection {X,Y,Z} | Positive magnitudes (mm) per linear axis | `{0.025, 0.025, 0.020}` |
+| Probe tip radius | Radius of probe tip for horizontal compensation | `1.5` mm |
+| Deflection X / Y | Measured in Calibration, Phase 1 (mm). Z isn't used and stays 0, so it has no field | `0.025` / `0.025` |
 
 **Additional Features:**
-- **"Measure Probe Deflection" Button**: Launches the deflection measurement wizard
+- **Go to Calibration** button: opens the Calibration tab, where Phase 1 measures the deflection
 - Manual input supported for pre-calculated deflection values
 
-### 4. Tool Setter Configuration
+### 4. Toolsetter Configuration
 
-Configure your tool setter (for automatic tool length measurement):
+Configure your toolsetter (for automatic tool length measurement):
 
 | Setting | Description | Example |
 |---------|-------------|---------|
-| Tool Setter Sensor ID | RRF probe index | `1` |
+| Toolsetter sensor | RRF probe index | `1` |
 | Invert pin (active low) | Pin polarity (`!` in `M558 C"…"`); see [Pin polarity at boot](#pin-polarity-at-boot) | off |
-| Tool Setter Position | Position vector [X, Y, Z] in machine coordinates | `[150.0, 150.0, -5.0]` |
+| Toolsetter position | X, Y, Z in machine coordinates | `[150.0, 150.0, -5.0]` |
 
 **Position Editor:**
 - Click the pencil icon to open the position editor dialog

@@ -564,7 +564,7 @@ Phase 3 face capture helper: optional jog-confirm near a face → `G6512` to tar
 
 ### M5017: Probe XY External Spans (deflection assist)
 
-Phase 1 probe-mode assist: dive by `D`, **3-point CCW perimeter** on a 1-2-3 block (3″∥X), raise Z only between faces, park at probed XY center at the original safe Z.
+Phase 1 probe-mode assist: dive by `D`, **3-point CCW perimeter** on a 1-2-3 block (3″ side along X), raise Z only between faces, park at probed XY center at the original safe Z.
 
 **Usage:** `M5017 D<diveMm> [O<overshootMm>]`
 

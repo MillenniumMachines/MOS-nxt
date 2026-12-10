@@ -102,7 +102,7 @@ The Configuration Panel provides a complete replacement for the G8000 wizard wit
 - Probe deflection value input
 - "Measure Probe Deflection" wizard button
 
-### Tool Setter Configuration
+### Toolsetter Configuration
 - Sensor ID configuration
 - Position vector editor [X, Y, Z]
 

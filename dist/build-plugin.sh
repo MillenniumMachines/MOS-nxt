@@ -153,6 +153,8 @@ echo "Checking saved calibration boot apply..."
 node "${ROOT}/dist/check-calibration-persist.mjs" || exit 1
 echo "Checking OM global size budget hygiene..."
 node "${ROOT}/dist/check-om-global-budget.mjs" || exit 1
+echo "Checking vue-i18n message syntax..."
+node "${ROOT}/dist/check-i18n-messages.mjs" || exit 1
 
 TMP_DIR="$(mktemp -d -t next-plugin-build-XXXXX)"
 

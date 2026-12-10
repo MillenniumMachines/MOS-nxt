@@ -12,14 +12,14 @@
         :disabled="!hasResults"
       >
         <v-icon class="mr-2" size="small">mdi-delete-sweep</v-icon>
-        Clear All
+        Clear all
       </v-btn>
     </v-card-title>
 
     <v-card-text>
       <v-alert v-if="!touchProbeEnabled" type="info" density="compact" variant="outlined" class="mb-4">
         <v-icon class="mr-2" size="small">mdi-information</v-icon>
-        Touch probe feature must be enabled to use probing functionality.
+        Turn on Touch Probe in Configuration to use probing.
       </v-alert>
 
       <v-data-table
@@ -90,7 +90,7 @@
                   />
                   <v-checkbox
                     v-model="pushAxes.x"
-                    label="X Axis"
+                    label="X"
                     density="compact"
                     hide-details
                     class="my-1"
@@ -98,7 +98,7 @@
                   />
                   <v-checkbox
                     v-model="pushAxes.y"
-                    label="Y Axis"
+                    label="Y"
                     density="compact"
                     hide-details
                     class="my-1"
@@ -106,7 +106,7 @@
                   />
                   <v-checkbox
                     v-model="pushAxes.z"
-                    label="Z Axis"
+                    label="Z"
                     density="compact"
                     hide-details
                     class="my-1"
@@ -115,14 +115,14 @@
                   <v-checkbox
                     v-if="hasAAxis"
                     v-model="pushAxes.a"
-                    label="A Axis (current pose)"
+                    label="A (current position)"
                     density="compact"
                     hide-details
                     class="my-1"
                     :disabled="!selectedResultData.hasData"
                   />
                   <div class="text-caption text-medium-emphasis mb-2">
-                    Travel follows flagged X/Y only (Z stays at the current pose). Z sets WCS only (no work Z0). A touches off the current rotary pose so work A reads 0.
+                    With X or Y ticked, the machine moves to the probed point along those axes; Z doesn't move. Z sets the work offset's Z without moving. A makes the current rotary position A0.
                   </div>
                   <v-btn
                     size="small"
@@ -147,7 +147,7 @@
                   <v-select
                     v-model="averageWithIndex"
                     :items="averageableResults"
-                    label="Average With Result"
+                    label="Average with result"
                     density="compact"
                     variant="outlined"
                     hide-details
@@ -158,12 +158,11 @@
                     v-if="filledResultCount < 2"
                     class="text-caption text-medium-emphasis mb-2"
                   >
-                    Average needs two filled table rows (run another cycle into a different WCS).
+                    Averaging needs two results in the table (run another cycle into a different WCS).
                   </div>
                   <v-alert type="info" density="compact" variant="text" class="mt-2 mb-3">
                     <div class="text-caption">
-                      Averages common axes between selected result and chosen result.
-                      Result will be stored in the selected row.
+                      Averages the axes both results have. The average replaces the selected result.
                     </div>
                   </v-alert>
                   <v-btn
@@ -174,7 +173,7 @@
                     :disabled="!canAverage"
                   >
                     <v-icon class="mr-2" size="small">mdi-chart-bell-curve</v-icon>
-                    Average Results
+                    Average results
                   </v-btn>
                 </v-card-text>
               </v-card>

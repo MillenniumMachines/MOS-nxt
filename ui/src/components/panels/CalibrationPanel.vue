@@ -1053,7 +1053,7 @@ export default defineNxtComponent({
       p2CaptureBusy: null as null | 'l1' | 'r1' | 'l2' | 'r2',
       // Kept for axis-default sync / A rotary commanded elsewhere
       p1Commanded: NXT_123_AXIS_DEFAULTS.X.p1Commanded as number | null,
-      // Phase 2 — X default pair 2″+3″ (3″∥X)
+      // Phase 3 — X default pair 2″+3″ (3″ side along X)
       blockFacePair: NXT_123_AXIS_DEFAULTS.X.facePair as Nxt123FacePairId,
       p2Face1Left: null as number | null,
       p2Face1Right: null as number | null,
@@ -1336,7 +1336,7 @@ export default defineNxtComponent({
       if (this.defMeasuredX == null || this.defMeasuredY == null) return ''
       const sx = externalSpanShortfall(this.defMeasuredX, NXT_123_BLOCK_MM.inch3)
       const sy = externalSpanShortfall(this.defMeasuredY, NXT_123_BLOCK_MM.inch2)
-      return `shortfall X ${sx.toFixed(3)} / Y ${sy.toFixed(3)} mm`
+      return `Short of the block size by X ${sx.toFixed(3)} / Y ${sy.toFixed(3)} mm`
     },
     xyDeflectionImplausible(): boolean {
       const tip = this.probeTipRadiusFromOm
@@ -1774,14 +1774,14 @@ export default defineNxtComponent({
     },
     async applyASteps() {
       if (this.aProposed == null) return
-      if (!window.confirm(`Apply A steps ${this.aProposed.toFixed(4)} via M4806?`)) return
+      if (!window.confirm(`Set A steps/mm to ${this.aProposed.toFixed(4)} (M4806)?`)) return
       this.prevSteps = this.currentSteps
       try {
         await this.sendCode(cmdM4806SetSteps(this.aProposed))
         this.pendingSteps.A = this.aProposed
         this.show('A steps applied (M4806)', 'success')
       } catch (e: any) {
-        this.show(e?.message ?? 'M4806 failed', 'error')
+        this.show(e?.message ?? 'Setting A steps/mm (M4806) failed', 'error')
       }
     },
     async applySteps(proposed: number | null, _src: string) {
@@ -1800,13 +1800,13 @@ export default defineNxtComponent({
           this.show(this.$t('plugins.nxt.panels.calibration.deflectionRecheckHint').toString(), 'warning')
         }
       } catch (e: any) {
-        this.show(e?.message ?? 'M92 failed', 'error')
+        this.show(e?.message ?? 'Setting steps/mm (M92) failed', 'error')
       }
     },
     async applyBacklash() {
       if (this.blProposed == null) return
       const axis = this.selectedAxis
-      if (!window.confirm(`Apply M425 ${axis}${this.blProposed.toFixed(4)}?`)) return
+      if (!window.confirm(`Set ${axis} backlash to ${this.blProposed.toFixed(4)} mm (M425)?`)) return
       this.prevBacklash = this.currentBacklash
       const axes = this.$store.state.machine.model.move?.axes ?? []
       const parts: string[] = []
@@ -1820,14 +1820,14 @@ export default defineNxtComponent({
         this.pendingBacklash[axis] = this.blProposed
         this.show(`Backlash applied for ${axis}`, 'success')
       } catch (e: any) {
-        this.show(e?.message ?? 'M425 failed', 'error')
+        this.show(e?.message ?? 'Setting backlash (M425) failed', 'error')
       }
     },
     async applyDeflection() {
       if (this.defProposed == null) return
       const axis = this.selectedAxis
       if (axis === 'A') {
-        this.show('A-axis has no linear probe deflection channel', 'warning')
+        this.show("Probe deflection doesn't apply to the A axis", 'warning')
         return
       }
       if (axis === 'Z') {
@@ -1842,8 +1842,8 @@ export default defineNxtComponent({
       ]
       if (axis === 'X') next[0] = this.defProposed
       else if (axis === 'Y') next[1] = this.defProposed
-      const label = `{${next[0].toFixed(4)}, ${next[1].toFixed(4)}, 0}`
-      let confirmMsg = `Set nxtProbeDeflection = ${label}?`
+      const label = `X ${next[0].toFixed(4)} / Y ${next[1].toFixed(4)} mm`
+      let confirmMsg = `Set probe deflection to ${label}?`
       const negHint =
         axis === 'X'
           ? negativeDeflectionHint(this.defProposed, null)
@@ -1855,7 +1855,7 @@ export default defineNxtComponent({
         await ensureSetFirmwareGlobal('nxtProbeDeflection', formatOmRhs(next), (c) => this.sendCode(c))
         this.pendingDeflection = next
         this.markDeflectionConfirmed(next)
-        this.show(`Probe deflection updated ${label}`, 'success')
+        this.show(`Probe deflection set to ${label}`, 'success')
       } catch (e: any) {
         this.show(e?.message ?? 'Failed to set deflection', 'error')
       }
@@ -1929,7 +1929,7 @@ export default defineNxtComponent({
           )
         }
       } catch (e: any) {
-        this.show(e?.message ?? 'M5016 failed', 'error')
+        this.show(e?.message ?? 'Datum setup (M5016) failed', 'error')
       } finally {
         this.datumBusy = false
       }
@@ -2005,12 +2005,12 @@ export default defineNxtComponent({
       const meas = this.readTravelVector('nxtCalTravelMeas')
       if (cmd.length >= 3 && meas.length >= 3) {
         this.applyTravelLegsFromVectors(cmd, meas)
-        this.show('Travel globals loaded but longest slot may still be stale — check console echoes', 'warning')
+        this.show('Travel test results loaded, but the longest move may show an earlier result. Check the console.', 'warning')
         return true
       }
       const legs = travelCommandedLegs()
       this.show(
-        `Travel test finished but globals are incomplete (need ${legs.join('/')})`,
+        `Travel test finished without all its results (needs ${legs.join(', ')} mm)`,
         'warning'
       )
       return false
@@ -2050,7 +2050,7 @@ export default defineNxtComponent({
         }
         await this.loadTravelResultsFromGlobals()
       } catch (e: any) {
-        this.show(e?.message ?? 'G9000 failed', 'error')
+        this.show(e?.message ?? 'Backlash measurement (G9000) failed', 'error')
       } finally {
         this.g9000Busy = false
       }
@@ -2060,7 +2060,7 @@ export default defineNxtComponent({
       if (proposed == null) return
       const axis = this.selectedAxis
       if (axis === 'A') return
-      if (!window.confirm(`Apply M425 ${axis}${proposed.toFixed(4)} from travel test?`)) return
+      if (!window.confirm(`Set ${axis} backlash to ${proposed.toFixed(4)} mm (M425) from the travel test?`)) return
       this.prevBacklash = this.currentBacklash
       const axes = this.$store.state.machine.model.move?.axes ?? []
       const parts: string[] = []
@@ -2074,7 +2074,7 @@ export default defineNxtComponent({
         this.pendingBacklash[axis] = proposed
         this.show(`Backlash ${proposed.toFixed(4)} mm applied for ${axis}`, 'success')
       } catch (e: any) {
-        this.show(e?.message ?? 'M425 failed', 'error')
+        this.show(e?.message ?? 'Setting backlash (M425) failed', 'error')
       }
     },
     async runPhase1MotionTest() {
@@ -2095,7 +2095,7 @@ export default defineNxtComponent({
         await this.sendCode(`M5014 ${axis}0 D${dir}${rPart}`)
         await this.loadTravelResultsFromGlobals()
       } catch (e: any) {
-        this.show(e?.message ?? 'M5014 motion test failed', 'error')
+        this.show(e?.message ?? 'Travel test (M5014) failed', 'error')
       } finally {
         this.p1MotionBusy = false
       }
@@ -2107,9 +2107,9 @@ export default defineNxtComponent({
       const code = `M5015 ${axis}${this.probeTarget} I${this.touchProbeId}`
       try {
         await this.sendCode(code)
-        this.show(`Probe assist finished (${code}) — capture result`, 'info')
+        this.show(`Probing finished (${code}). Record the result.`, 'info')
       } catch (e: any) {
-        this.show(e?.message ?? 'M5015 / G6512 failed', 'error')
+        this.show(e?.message ?? 'Probing the face (M5015) failed', 'error')
       }
     },
     axisMachinePosition(): number | null {
@@ -2125,12 +2125,12 @@ export default defineNxtComponent({
       if (!this.canApplyXyDeflection || this.defProposedX == null || this.defProposedY == null) return
       const cur = this.currentDeflection ?? [0, 0, 0]
       const next: number[] = [this.defProposedX, this.defProposedY, 0]
-      const label = `{${next[0].toFixed(4)}, ${next[1].toFixed(4)}, 0}`
-      let confirmMsg = `Set nxtProbeDeflection = ${label}?`
+      const label = `X ${next[0].toFixed(4)} / Y ${next[1].toFixed(4)} mm`
+      let confirmMsg = `Set probe deflection to ${label}?`
       if (this.xyDeflectionImplausible) {
         confirmMsg =
-          `Proposed deflection looks implausible (check tip RADIUS, not diameter). ` +
-          `Still set nxtProbeDeflection = ${label}?`
+          `This deflection looks too large; check that the tip radius isn't the diameter. ` +
+          `Set probe deflection to ${label} anyway?`
       }
       const negHint = negativeDeflectionHint(this.defProposedX, this.defProposedY)
       if (negHint) confirmMsg = negHint + '\n\n' + confirmMsg
@@ -2140,7 +2140,7 @@ export default defineNxtComponent({
         await ensureSetFirmwareGlobal('nxtProbeDeflection', formatOmRhs(next), (c) => this.sendCode(c))
         this.pendingDeflection = next
         this.markDeflectionConfirmed(next)
-        this.show(`Probe deflection updated ${label}`, 'success')
+        this.show(`Probe deflection set to ${label}`, 'success')
       } catch (e: any) {
         this.show(e?.message ?? 'Failed to set deflection', 'error')
       }
@@ -2162,11 +2162,11 @@ export default defineNxtComponent({
         this.defMeasuredX = sx
         this.defMeasuredY = sy
         this.show(
-          `Spans X ${sx.toFixed(4)} / Y ${sy.toFixed(4)} mm — review and Apply`,
+          `Measured X ${sx.toFixed(4)} / Y ${sy.toFixed(4)} mm. Check them, then Apply.`,
           'success'
         )
       } catch (e: any) {
-        this.show(e?.message ?? 'M5017 failed', 'error')
+        this.show(e?.message ?? 'Deflection measurement (M5017) failed', 'error')
       } finally {
         this.p4ProbeBusy = false
       }
@@ -2194,7 +2194,7 @@ export default defineNxtComponent({
         )
         this.captureProbeFace(slot)
       } catch (e: any) {
-        this.show(e?.message ?? 'Probe + capture failed', 'error')
+        this.show(e?.message ?? 'Probing the face failed', 'error')
       } finally {
         this.p2CaptureBusy = null
       }
@@ -2213,7 +2213,8 @@ export default defineNxtComponent({
       else if (slot === 'r1') this.p2Face1Right = v
       else if (slot === 'l2') this.p2Face2Left = v
       else this.p2Face2Right = v
-      this.show(`Captured ${slot.toUpperCase()} = ${v}`, 'success')
+      const where = { l1: 'size 1 left', r1: 'size 1 right', l2: 'size 2 left', r2: 'size 2 right' }[slot]
+      this.show(`Recorded ${where}: ${v}`, 'success')
     },
     addBacklashSample(dir: 'pos' | 'neg') {
       const v = this.lastProbeResult()
@@ -2306,7 +2307,7 @@ export default defineNxtComponent({
         this.show(
           'Calibration saved to nxt-user-vars.g' +
             (result.customDeployed.length > 0 ? ' + custom overlays' : '') +
-            (calSaved ? '. Steps/mm and backlash are applied at boot, over M92 / M425 in config.g.' : ''),
+            (calSaved ? '. Steps/mm and backlash now apply at every boot, replacing the values in config.g.' : ''),
           'success'
         )
       } catch (e: any) {
