@@ -4,7 +4,7 @@ Guide for operators and maintainers moving from **RRF 3.6.x + nxt v0.6.x** to **
 
 **Status:** Active on branch **`v0.7.0`**. See [VERSIONING.md](VERSIONING.md) for branch ↔ firmware alignment.
 
-**Upstream changelog:** [RepRapFirmware 3.7.0 (changes since 3.6.3)](https://github.com/Duet3D/RepRapFirmware/wiki/Changelog-RRF-3.x#reprapfirmware-370), [RepRapFirmware 3.7.1-rc.1 (changes since 3.7.0)](https://github.com/Duet3D/RepRapFirmware/wiki/Changelog-RRF-3.x-RC#reprapfirmware-371-rc1)
+**Upstream changelog:** [RepRapFirmware 3.7.0 (changes since 3.6.3)](https://github.com/Duet3D/RepRapFirmware/wiki/Changelog-RRF-3.x#reprapfirmware-370), [RepRapFirmware 3.7.1 (changes since 3.7.0)](https://github.com/Duet3D/RepRapFirmware/wiki/Changelog-RRF-3.x#reprapfirmware-371)
 
 **Reference pins (this branch):** RRF/DWC evaluation **3.7.1** — [`ci/dwc-build-ref`](../ci/dwc-build-ref), [RRF_REFERENCE.md](RRF_REFERENCE.md).
 
@@ -162,7 +162,7 @@ nxt needs **3.7.1** ([#109](https://github.com/MillenniumMachines/MOS-nxt/issues
 
 - **Scylla:** on **3.7.0**, `G0` / `G1` went to the wrong place while `G68` was active, and NeoPixel strips showed banding. TeamGloomy's 3.7.1 fixes both. nxt applies `G68` for a probed skew at job start (**M5011**).
 - **Tool change macros ended by `abort`:** the tool change now ends there. On 3.7.0 the remaining tool change macros still ran and the new tool was selected. nxt's `tfree.g` / `tpre.g` / `tpost.g` never abort (a cancelled change is a soft cancel), so its cancel handling is unchanged. A macro that `tpost.g` calls can still abort, but the new tool is already selected by then. The `T` handling and tool change states that `dist/check-tool-change-cancel.mjs` models are the same in 3.7.1. Cancelled tool changes (#77, #101, #104, #115) were bench-tested on 3.7.1 pre-release firmware.
-- **`G30`** now stops with an error when the probe doesn't trigger, **`boards[0].maxHeaters`** is gone, and **`M906`** / **`M917`** without parameters report differently. nxt doesn't use `G30` or `maxHeaters`, and only sets `M906` / `M917`.
+- **`G30`** now stops with an error when the probe doesn't trigger, **`boards[0].maxHeaters`** is gone, **`M952 B0`** and `M308` sensor type `currentloop` are no longer supported, and **`M906`** / **`M917`** without parameters report differently. nxt doesn't use `G30`, `maxHeaters`, `M952` or `currentloop` sensors, and only sets `M906` / `M917`.
 - **Feed hold (`M25.1`)** is new. nxt doesn't use it yet.
 - **Modbus:** several `M260.1`–`M261.2` fixes (port checks, `M261.2 B0`), which matter for ArborCTL.
 - **DWC 3.7.1** refuses a plugin built for 3.7.0, so the nxt and ArborCTL ZIPs must be built against DWC 3.7.1. ArborCTL's v0.7.0-rc4 ZIP is stamped `3.7.0` and needs a new build.
@@ -209,7 +209,7 @@ ArborCTL is listed in [`dist/plugins.catalog.json`](../dist/plugins.catalog.json
 
 | Item | Status / notes |
 |------|----------------|
-| `ci/dwc-build-ref` → 3.7.x | ✅ `v3.7.1-rc.1` (move to `v3.7.1` when it's released) |
+| `ci/dwc-build-ref` → 3.7.x | ✅ `v3.7.1` |
 | [VERSIONING.md](VERSIONING.md) | Branch ↔ RRF policy |
 | [RRF_REFERENCE.md](RRF_REFERENCE.md) | Evaluation RRF 3.7.x |
 | Probe result null guards + motion-system `M99` | ✅ in macros (see Meta G-code section above) |

@@ -139,7 +139,7 @@ Later updates normally do **not** need a pause. See [`GCODE.md`](../GCODE.md) **
 
 **Cause:** The nxt chunk expects **~45 webpack modules** from host `app.js`. If the ZIP was built with a different DWC than the printer serves (e.g. plugin built on **3.6.2** but host is **3.7.x**, or a different **patch** webpack layout such as `3.7.0` vs `3.7.1`), a module is `undefined` → `.call` error.
 
-**DWC version gate (first line of defence):** Shipped ZIPs set `plugin.json` **`dwcVersion` via `auto-minor`** to the major.minor.patch prefix (e.g. `"3.7.1"` from pin `v3.7.1-rc.1`), not the full prerelease string and not just `"3.7"`. Catalog siblings (MosAtc, ArborCTL, MosFourthAxis) use the same policy. DWC should refuse load when the host does not share that prefix:
+**DWC version gate (first line of defence):** Shipped ZIPs set `plugin.json` **`dwcVersion` via `auto-minor`** to the major.minor.patch prefix (e.g. `"3.7.1"` from pin `v3.7.1`), not the full prerelease string and not just `"3.7"`. Catalog siblings (MosAtc, ArborCTL, MosFourthAxis) use the same policy. DWC should refuse load when the host does not share that prefix:
 
 `Plugin nxt requires incompatible DWC version (need 3.7.1, got 3.7.0)`
 

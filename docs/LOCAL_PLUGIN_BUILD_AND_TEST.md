@@ -109,7 +109,7 @@ Add a new entry when integrating an external plugin into the main nxt build: `id
 
 ### Reference DWC version
 
-- Pin: [ci/dwc-build-ref](../ci/dwc-build-ref) (currently `v3.7.1-rc.1` on branch `v0.7.0`).
+- Pin: [ci/dwc-build-ref](../ci/dwc-build-ref) (currently `v3.7.1` on branch `v0.7.0`).
 - Catalog / nxt-compatible plugins ship `dwcVersion: "auto-minor"` (patch prefix at build, e.g. `3.7.1`) and typically `rrfVersion: "auto-major"`. Host DWC must share the stamped major.minor.patch; rebuild when moving to a new patch or major line.
 
 ### Tools

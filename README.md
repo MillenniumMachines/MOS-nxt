@@ -135,7 +135,7 @@ For building and testing **additional** nxt-compatible plugins (sibling repos, c
 
 ### Quick Start
 
-**Prerequisites:** A local clone of [DuetWebControl](https://github.com/Duet3D/DuetWebControl) matching [`ci/dwc-build-ref`](ci/dwc-build-ref) (currently **`v3.7.1-rc.1`**) with `npm install` completed. Run `./dist/ci-fetch-dwc.sh` to fetch the pinned tree.
+**Prerequisites:** A local clone of [DuetWebControl](https://github.com/Duet3D/DuetWebControl) matching [`ci/dwc-build-ref`](ci/dwc-build-ref) (currently **`v3.7.1`**) with `npm install` completed. Run `./dist/ci-fetch-dwc.sh` to fetch the pinned tree.
 
 ```powershell
 # 1. Create a directory junction (Windows) — folder name MUST match plugin.json "id"
