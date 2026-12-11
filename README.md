@@ -38,6 +38,29 @@ Remember that this is designed for machines that can really hurt you if you're n
 
 If you find any bugs or issues, please create an issue on this repository. Best-effort support is available via our [Discord](https://discord.gg/ya4UUj7ax2).
 
+## Changes since v0.7.0-rc9
+
+The release notes list every merged pull request. These are the changes that need something from you, or that change what the machine does.
+
+**After upgrading**
+
+- **Re-run Calibration Phase 1.** Probing no longer averages its fast first touch, and deflection measured before included it ([#55](https://github.com/MillenniumMachines/MOS-nxt/pull/55)).
+- **Tool library auto-save opt-out:** if `nxt-user-overrides.g` has `global nxtAutoPersistTools = false`, change it to `set global.nxtAutoPersistTools = false`. Otherwise boot stops with "variable already exists" ([#80](https://github.com/MillenniumMachines/MOS-nxt/pull/80)).
+- **`G6508`, `G6509` and `G6520`:** `H` and `I` are now the part's lengths along X and Y, as in the guided cycles. If you call these with `H` and `I` yourself, swap them ([#84](https://github.com/MillenniumMachines/MOS-nxt/pull/84)).
+- **Scylla cabinet fan:** the default is now `aux1` (PA5), to match the UEB wiring. If your fan is on PA4, choose `aux0` in Configuration ([#48](https://github.com/MillenniumMachines/MOS-nxt/pull/48)).
+- **Milo and Miley V2.0 endstops:** the `v2.0-milo` and `v2.0-miley` packs now invert the X, Y and Z endstop pins, for the LJ8A3-2-Z/AY sensors in the BOM. Other sensors may not need it; see [NXT_BOARD_HOMING.md](docs/NXT_BOARD_HOMING.md) ([#49](https://github.com/MillenniumMachines/MOS-nxt/pull/49)).
+- **FreeCAD:** there's a new post for FreeCAD 26.3's machine-based post path, `nxt_machine_post.py`, with machine files for the Milo and Miley. The old post is now `nxt_legacy_post.py` and works as before ([#24](https://github.com/MillenniumMachines/MOS-nxt/pull/24)). The [FreeCAD post README](post-processors/freecad/README.md) says which FreeCAD builds each needs. In the machine post, a `G4` in a Custom operation is in seconds: write `G4 S0.5` for half a second, not `G4 P500` ([#67](https://github.com/MillenniumMachines/MOS-nxt/pull/67)).
+
+**What works differently**
+
+- **Cancelled tool change:** in a job, cancelling a tool change now ends the job, and `stop.g` runs. If you cancel the removal, the old tool stays selected; if you cancel the install, no tool is selected. A change cancelled while resuming a paused job asks you to change the tool again or make an emergency stop ([#101](https://github.com/MillenniumMachines/MOS-nxt/pull/101), [#104](https://github.com/MillenniumMachines/MOS-nxt/pull/104)).
+- **`M4000`** asks before it redefines the tool in the spindle as a different cutter ([#63](https://github.com/MillenniumMachines/MOS-nxt/pull/63)).
+- **`G37`** measures the loaded tool on the toolsetter and sets its tool length offset, as in MillenniumOS ([#95](https://github.com/MillenniumMachines/MOS-nxt/pull/95)).
+- **Tool lengths are saved** to the tool library after each measured tool change ([#56](https://github.com/MillenniumMachines/MOS-nxt/pull/56)).
+- **Bore and boss probes** (`G6500`, `G6501`) stop with an error when their touches don't agree within `nxtProbeMaxSampleSpreadMm`, as surface probes already did ([#54](https://github.com/MillenniumMachines/MOS-nxt/pull/54)).
+- **Jog position:** `G6502` needs the jog within `C` (5 mm by default) of the pocket centre, and from the panel the pocket must be over 10 mm each way ([#94](https://github.com/MillenniumMachines/MOS-nxt/pull/94)). `G6520` needs it within `E` of the corner ([#92](https://github.com/MillenniumMachines/MOS-nxt/pull/92)).
+- **Fusion post:** Low Memory Mode is now off by default, so arcs come out as `G2`/`G3` ([#106](https://github.com/MillenniumMachines/MOS-nxt/pull/106)). Warp speed mode now outputs the `G0` moves it describes ([#87](https://github.com/MillenniumMachines/MOS-nxt/pull/87)).
+
 ---
 
 ## Information for Advanced users and Developers
