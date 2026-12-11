@@ -119,6 +119,8 @@ fi
 
 echo "Checking RRF macro line lengths (max 200)..."
 node "${ROOT}/dist/check-gcode-line-length.mjs" || exit 1
+echo "Checking the G6500/G6501 circle fit..."
+node "${ROOT}/dist/check-circle-fit.mjs" || exit 1
 echo "Checking M98 must not invoke numbered M####/G#### macros..."
 node "${ROOT}/dist/check-m98-numbered-meta.mjs" || exit 1
 echo "Checking M6520 axis flags must be X1/Y1/Z1/A1 (not bare X)..."
