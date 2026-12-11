@@ -190,7 +190,7 @@ Host DWC must share the ZIP’s `plugin.json` `dwcVersion` **major.minor.patch**
 
 ### ArborCTL (optional sibling plugin)
 
-ArborCTL is listed in [`dist/plugins.catalog.json`](../dist/plugins.catalog.json) (`../ArborCTL`). Install the **ArborCTL** DWC ZIP (built against the same DWC 3.7 pin) so `0:/sys/plugins/arborctl/*` and `0:/sys/arborctl/` exist. Spindle polling runs via the generated daemon dispatcher — not a hard-coded call in `daemon.g`.
+ArborCTL is listed in [`dist/plugins.catalog.json`](../dist/plugins.catalog.json) (`../ArborCTL`). Install the **ArborCTL** DWC ZIP (built against the same DWC 3.7 pin) so `0:/sys/plugins/arborctl/*` and `0:/sys/arborctl/` exist. Spindle polling runs via the generated daemon dispatcher — not a hard-coded call in `daemon.g`. A build made without `../ArborCTL` (every release build) has no ArborCTL hooks; `nxt.g` and `nxt-daemon.g` then run ArborCTL's init and daemon hooks themselves (#27, see [plugin-spec.md](plugin-spec.md)).
 
 ---
 

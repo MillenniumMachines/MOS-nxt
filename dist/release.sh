@@ -41,6 +41,8 @@ echo "Checking probed skews are saved with the workplaces..."
 node "${ROOT}/dist/check-wcs-skew-persist.mjs" || exit 1
 echo "Checking OM global size budget hygiene..."
 node "${ROOT}/dist/check-om-global-budget.mjs" || exit 1
+echo "Checking ArborCTL runs without its dispatcher hooks..."
+node "${ROOT}/dist/check-arborctl-fallback.mjs" || exit 1
 chmod +x "${ROOT}/dist/check-node-for-dwc-build.sh"
 "${ROOT}/dist/check-node-for-dwc-build.sh"
 TMP_DIR=$(mktemp -d -t nxt-release-XXXXX)
