@@ -8,7 +8,7 @@ Cheap and easy manual and automatic work-piece probing, toolchanges, toolsetting
 
 This is an "operations system" rather than an "operating system" in the traditional sense.
 
-We build _on top of_ RepRapFirmware, providing operators of the Millennium Machines Milo V1.5 with a new-machinist-friendly workflow for work-piece and tool probing, and safe, effective tool changes.
+We build _on top of_ RepRapFirmware, providing operators of the Millennium Machines Milo and Miley with a new-machinist-friendly workflow for work-piece and tool probing, and safe, effective tool changes.
 
 ## Features
 
@@ -20,9 +20,9 @@ We build _on top of_ RepRapFirmware, providing operators of the Millennium Machi
 
 ## Usage
 
-Please follow the installation instructions on our [documentation](https://millenniummachines.github.io/docs/millennium-os/) site.
+Install nxt as described under [Installation](#installation) below.
 
-If you have not already installed a supported RRF configuration, then you should follow the instructions for the [Milo](https://millenniummachines.github.io/docs/milo/).
+If you have not already installed a supported RRF configuration, then you should follow the instructions for the [Milo V1.5](https://millenniummachines.github.io/docs/milo_1.5/) or the [Milo V2.0](https://millenniummachines.github.io/docs/milo_2.0/) ([Installing RRF](https://millenniummachines.github.io/docs/milo_2.0/install_rrf/)).
 
 If you are not using a Millennium Machine, you will need to create a compatible configuration yourself.
 
@@ -38,11 +38,34 @@ Remember that this is designed for machines that can really hurt you if you're n
 
 If you find any bugs or issues, please create an issue on this repository. Best-effort support is available via our [Discord](https://discord.gg/ya4UUj7ax2).
 
+## Changes since v0.7.0-rc9
+
+The release notes list every merged pull request. These are the changes that need something from you, or that change what the machine does.
+
+**After upgrading**
+
+- **Re-run Calibration Phase 1.** Probing no longer averages its fast first touch, and deflection measured before included it ([#55](https://github.com/MillenniumMachines/MOS-nxt/pull/55)).
+- **Tool library auto-save opt-out:** if `nxt-user-overrides.g` has `global nxtAutoPersistTools = false`, change it to `set global.nxtAutoPersistTools = false`. Otherwise boot stops with "variable already exists" ([#80](https://github.com/MillenniumMachines/MOS-nxt/pull/80)).
+- **`G6508`, `G6509` and `G6520`:** `H` and `I` are now the part's lengths along X and Y, as in the guided cycles. If you call these with `H` and `I` yourself, swap them ([#84](https://github.com/MillenniumMachines/MOS-nxt/pull/84)).
+- **Scylla cabinet fan:** the default is now `aux1` (PA5), to match the UEB wiring. If your fan is on PA4, choose `aux0` in Configuration ([#48](https://github.com/MillenniumMachines/MOS-nxt/pull/48)).
+- **Milo and Miley V2.0 endstops:** the `v2.0-milo` and `v2.0-miley` packs now invert the X, Y and Z endstop pins, for the LJ8A3-2-Z/AY sensors in the BOM. Other sensors may not need it; see [NXT_BOARD_HOMING.md](docs/NXT_BOARD_HOMING.md) ([#49](https://github.com/MillenniumMachines/MOS-nxt/pull/49)).
+- **FreeCAD:** there's a new post for FreeCAD 26.3's machine-based post path, `nxt_machine_post.py`, with machine files for the Milo and Miley. The old post is now `nxt_legacy_post.py` and works as before ([#24](https://github.com/MillenniumMachines/MOS-nxt/pull/24)). The [FreeCAD post README](post-processors/freecad/README.md) says which FreeCAD builds each needs. In the machine post, a `G4` in a Custom operation is in seconds: write `G4 S0.5` for half a second, not `G4 P500` ([#67](https://github.com/MillenniumMachines/MOS-nxt/pull/67)).
+
+**What works differently**
+
+- **Cancelled tool change:** in a job, cancelling a tool change now ends the job, and `stop.g` runs. If you cancel the removal, the old tool stays selected; if you cancel the install, no tool is selected. A change cancelled while resuming a paused job asks you to change the tool again or make an emergency stop ([#101](https://github.com/MillenniumMachines/MOS-nxt/pull/101), [#104](https://github.com/MillenniumMachines/MOS-nxt/pull/104)).
+- **`M4000`** asks before it redefines the tool in the spindle as a different cutter ([#63](https://github.com/MillenniumMachines/MOS-nxt/pull/63)).
+- **`G37`** measures the loaded tool on the toolsetter and sets its tool length offset, as in MillenniumOS ([#95](https://github.com/MillenniumMachines/MOS-nxt/pull/95)).
+- **Tool lengths are saved** to the tool library after each measured tool change ([#56](https://github.com/MillenniumMachines/MOS-nxt/pull/56)).
+- **Bore and boss probes** (`G6500`, `G6501`) stop with an error when their touches don't agree within `nxtProbeMaxSampleSpreadMm`, as surface probes already did ([#54](https://github.com/MillenniumMachines/MOS-nxt/pull/54)).
+- **Jog position:** `G6502` needs the jog within `C` (5 mm by default) of the pocket centre, and from the panel the pocket must be over 10 mm each way ([#94](https://github.com/MillenniumMachines/MOS-nxt/pull/94)). `G6520` needs it within `E` of the corner ([#92](https://github.com/MillenniumMachines/MOS-nxt/pull/92)).
+- **Fusion post:** Low Memory Mode is now off by default, so arcs come out as `G2`/`G3` ([#106](https://github.com/MillenniumMachines/MOS-nxt/pull/106)). Warp speed mode now outputs the `G0` moves it describes ([#87](https://github.com/MillenniumMachines/MOS-nxt/pull/87)).
+
 ---
 
 ## Information for Advanced users and Developers
 
-The information contained here is for advanced users who want to understand further how nxt works, and what it is capable of. For normal usage, all the information you need is in the [documentation](https://millenniummachines.github.io/docs/millennium-os/manual/installation/).
+The information contained here is for advanced users who want to understand further how nxt works, and what it is capable of. There is no nxt user manual on the Millennium Machines docs site yet; until there is, this README and the [docs](docs/) folder are the reference.
 
 ### Notes
 
@@ -99,15 +122,23 @@ Your touch probe may not need filtering, and you can test this by moving it to a
 
 ### Warnings and Known Issues
 
-Due to some issues with RRF as it currently stands, there are a small number of situations where you can shoot yourself in the foot when running nxt macros outside of a print file. These are:
+Due to some issues with RRF as it currently stands, there are a small number of situations where you can shoot yourself in the foot when running nxt macros. These are:
 
-- Clicking Cancel on a messagebox to abort a probing routine may trigger undesired behaviour when running a probe **outside** of a print file. This is because clicking cancel on a message box, if outside of a print, simply returns from the macro that created the box. There is no way to easily detect this from any calling macros so we could end up running moves that were unexpected. This is something that ideally will need to be fixed by the RRF devs and is documented [here](https://forum.duet3d.com/topic/34945/meta-gcode-result-variable-inconsistent-with-docs?_=1707734672834). When clicking cancel from _within_ a print, the whole print is aborted from that point so this behaviour should not be an issue when executing actual CAM code produced by our post-processor.
-
-- Toolchanges cannot currently be cancelled, so if a touch probe is not detected during the touch probe installation routine, then the active tool number will still be set to the probing tool. This will not affect print files because an aborted toolchange aborts the print (but still sets the active tool number). We use the tool number as a guard to not execute probing routines unless the touch probe is installed, so this leaves some window of vulnerability where it could _appear_ like a touch probe is connected when it actually wasn't detected. Again, this is likely something that should be fixed in RRF but if we absolutely _have_ to work around it by tracking touchprobe connectivity ourselves then we can implement this.
-
-- If the touch probe is activated during a protected move, then due to how this is implemented in RRF it is _possible_ that the speeds of the probe were not reset correctly. Subsequent probes will run at the same speed which might be very slow, or very fast (if the interrupted move was a travel move). You should be aware of this when restarting from a collision during a protected move. We are currently looking for options as to how to improve this behaviour, but it may involve underlying changes to RRF to allow this.
+- Clicking Cancel on a message box to abort a probing routine may trigger undesired behaviour. Most nxt message boxes use `M291 J1`, and clicking Cancel on one of those only ends the macro that showed the box. The macro that called it carries on, so we could end up running moves that were unexpected. This applies during a print too, because only a message box in the print file itself cancels the whole print. For example, clicking Cancel in the vise-corner prompts of the job-start workpiece probe (`G6600`), or in the Z touch-off after a tool change on a machine without a toolsetter (`G37.1`), lets the print carry on. RRF 3.6.0 added `M291 J2` ([RepRapFirmware#1057](https://github.com/Duet3D/RepRapFirmware/pull/1057)), which lets a macro detect Cancel and stop cleanly. So far nxt uses it only in a few prompts of the web and pocket probing cycles. Switching the rest is tracked in [#128](https://github.com/MillenniumMachines/MOS-nxt/issues/128).
 
 - Memory limits on the `stm32f4` chip are very restrictive - nxt uses quite a lot of global variables for communication between macros and configuration, and is pushing the limits of this chip. You may receive `OutOfMemory` crashes (check `M122` after an unexpected reboot to confirm) if you use global variables in other places in your configuration. The only way around this issue at the moment is to reduce the number and size of global variables in other locations - nxt is already about as efficient as it can be.
+
+#### Open issues tracked for 0.7.x
+
+These are known and tracked for a later 0.7.x release:
+
+- **Emergency stop from a macro** ([#116](https://github.com/MillenniumMachines/MOS-nxt/issues/116)): after an `M112` sent from a macro, for example a UEB E-stop wired through `trigger2.g`, the board stays halted while nxt's daemon keeps looping, and DWC can't reconnect. Power-cycle the board to recover. DWC's own emergency stop button isn't affected.
+- **Simultaneous 4th-axis jobs from Fusion** ([#110](https://github.com/MillenniumMachines/MOS-nxt/issues/110)): experimental and untested. Jobs with simultaneous (wrapping) 4th-axis toolpaths from the Fusion post may make unsafe moves, such as feeds far above the programmed feed. Indexed (3+1) jobs aren't affected.
+- **Pendant on the PanelDue port** ([#93](https://github.com/MillenniumMachines/MOS-nxt/issues/93)): reported on a Scylla with a pendant on `P3`: DWC stops updating the machine's status and position, while commands still work. Not reproduced yet.
+- **Calibration** ([#22](https://github.com/MillenniumMachines/MOS-nxt/issues/22), [#23](https://github.com/MillenniumMachines/MOS-nxt/issues/23)): steps/mm and backlash calibration are still being worked on.
+- **Machine Power dialog** ([#35](https://github.com/MillenniumMachines/MOS-nxt/issues/35)): the Activate dialog only appears on the nxt page, not on the Dashboard.
+- **Filter fan or mist extraction** ([#30](https://github.com/MillenniumMachines/MOS-nxt/issues/30)): there's no built-in output for one that a job switches on and off.
+- **Forward + Reverse VFD wiring** ([#97](https://github.com/MillenniumMachines/MOS-nxt/pull/97)): the Configuration → Spindle setting for a VFD wired to separate forward and reverse inputs (`M950 T1`) hasn't been tested on such a VFD yet. The setting saves and comes back after a restart, but `M3`/`M4` running the spindle each way with speed control is unchecked. If you use it, test it first without a workpiece and let us know how it behaves.
 
 #### Troubleshooting
 
@@ -121,7 +152,7 @@ To install the nxt plugin on your physical machine:
 
 1. **Download** the `nxt-vX.X.X.zip` package.
 2. In Duet Web Control, navigate to **Settings → Plugins**.
-3. Click **Install Plugin** and upload the ZIP. Start the plugin once installed.
+3. Click **Install Plugin** and upload the ZIP. Start the plugin once installed. When you install over an earlier nxt version, DWC may show `Error: Failed to delete 0:/sys/daemon.install`. You can ignore it: the install still completes ([#103](https://github.com/MillenniumMachines/MOS-nxt/issues/103)).
 4. **Mandatory Firmware Step:** Open your `0:/sys/config.g` via the System Directory and add `M98 P"nxt.g"` to the end of the file. (If you are upgrading from `mos`, ensure you remove the old `M98 P"mos.g"` and replace it with `nxt.g`).
 5. Run `M999` to restart the board and load the new nxt globals.
 6. In **Configuration**, select your **platform** (`v1.5`, `v1.6`, `v2.0-milo`, `v2.0-miley`, or `custom`), then **Apply platform sys files** so `0:/sys/home*.g` match that platform ([homing requirements](docs/NXT_BOARD_HOMING.md)).
