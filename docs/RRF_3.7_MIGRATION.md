@@ -4,19 +4,19 @@ Guide for operators and maintainers moving from **RRF 3.6.x + nxt v0.6.x** to **
 
 **Status:** Active on branch **`v0.7.0`**. See [VERSIONING.md](VERSIONING.md) for branch ↔ firmware alignment.
 
-**Upstream changelog:** [RepRapFirmware 3.7.0 (changes since 3.6.3)](https://github.com/Duet3D/RepRapFirmware/wiki/Changelog-RRF-3.x#reprapfirmware-370)
+**Upstream changelog:** [RepRapFirmware 3.7.0 (changes since 3.6.3)](https://github.com/Duet3D/RepRapFirmware/wiki/Changelog-RRF-3.x#reprapfirmware-370), [RepRapFirmware 3.7.1 (changes since 3.7.0)](https://github.com/Duet3D/RepRapFirmware/wiki/Changelog-RRF-3.x#reprapfirmware-371)
 
-**Reference pins (this branch):** RRF/DWC evaluation **3.7.0** — [`ci/dwc-build-ref`](../ci/dwc-build-ref), [RRF_REFERENCE.md](RRF_REFERENCE.md).
+**Reference pins (this branch):** RRF/DWC evaluation **3.7.1** — [`ci/dwc-build-ref`](../ci/dwc-build-ref), [RRF_REFERENCE.md](RRF_REFERENCE.md).
 
 ---
 
 ## Upgrade checklist
 
-1. Flash **RRF 3.7.0** or a later 3.7.x on the main board. The 3.7.0 betas are not supported.
+1. Flash **RRF 3.7.1** or a later 3.7.x on the main board (a 3.7.1 release candidate is fine). 3.7.0 and its betas are not supported: see [3.7.1 changes](#371-changes).
 2. Upload new **IAP** files to SD (`Duet3_SDiap32_*.bin` for your board). New IAP works with 3.6.x too; required for future 3.7 upgrades.
 3. **Verify HTTP** is enabled (see [Network configuration](#network-configuration-m586) below). RRF 3.7 disables HTTP by default.
 4. If you use **PanelDue** on the first serial port, update **M575** (see [Serial / PanelDue](#serial--paneldue-m575)).
-5. Install **nxt v0.7.x** macros on SD and the **plugin ZIP** built against **matching DWC 3.7.0*** (`auto-minor` `dwcVersion` in `plugin.json`).
+5. Install **nxt v0.7.x** macros on SD and the **plugin ZIP** built against **matching DWC 3.7.1*** (`auto-minor` `dwcVersion` in `plugin.json`).
 6. Smoke-test: `nxt.g` boot (`global.nxtLoaded`), Configuration save, probing cycle.
 
 ```mermaid
@@ -156,6 +156,17 @@ Since 3.7.0-beta.2, a relative `G0`/`G1` move that would go past the `M208` limi
 
 ---
 
+### 3.7.1 changes
+
+nxt needs **3.7.1** ([#109](https://github.com/MillenniumMachines/MOS-nxt/issues/109)). The upgrade notes and the changes that touch nxt:
+
+- **Scylla:** on **3.7.0**, `G0` / `G1` went to the wrong place while `G68` was active, and NeoPixel strips showed banding. TeamGloomy's 3.7.1 fixes both. nxt applies `G68` for a probed skew at job start (**M5011**).
+- **Tool change macros ended by `abort`:** the tool change now ends there. On 3.7.0 the remaining tool change macros still ran and the new tool was selected. nxt's `tfree.g` / `tpre.g` / `tpost.g` never abort (a cancelled change is a soft cancel), so its cancel handling is unchanged. A macro that `tpost.g` calls can still abort, but the new tool is already selected by then. The `T` handling and tool change states that `dist/check-tool-change-cancel.mjs` models are the same in 3.7.1. Cancelled tool changes (#77, #101, #104, #115) were bench-tested on 3.7.1 pre-release firmware.
+- **`G30`** now stops with an error when the probe doesn't trigger, **`boards[0].maxHeaters`** is gone, **`M952 B0`** and `M308` sensor type `currentloop` are no longer supported, and **`M906`** / **`M917`** without parameters report differently. nxt doesn't use `G30`, `maxHeaters`, `M952` or `currentloop` sensors, and only sets `M906` / `M917`.
+- **Feed hold (`M25.1`)** is new. nxt doesn't use it yet.
+- **Modbus:** several `M260.1`–`M261.2` fixes (port checks, `M261.2 B0`), which matter for ArborCTL.
+- **DWC 3.7.1** refuses a plugin built for 3.7.0, so the nxt and ArborCTL ZIPs must be built against DWC 3.7.1. ArborCTL's v0.7.0-rc4 ZIP is stamped `3.7.0` and needs a new build.
+
 ## Object model vs nxt DWC plugin
 
 | OM change | nxt usage | Action |
@@ -169,7 +180,7 @@ Since 3.7.0-beta.2, a relative `G0`/`G1` move that would go past the `M208` limi
 
 ## DWC plugin (critical)
 
-Shipped ZIPs set **`dwcVersion` via `auto-minor`** at build (`ui/plugin.json` → e.g. `3.7.0`). Catalog siblings use the same policy.
+Shipped ZIPs set **`dwcVersion` via `auto-minor`** at build (`ui/plugin.json` → e.g. `3.7.1`). Catalog siblings use the same policy.
 
 - A **3.6.x-built ZIP will not load** on a **3.7.x** DWC host. See [PLUGIN_LOAD_TROUBLESHOOTING.md](PLUGIN_LOAD_TROUBLESHOOTING.md).
 - DWC **3.7** builds plugins with **Vite** (IIFE + flat `dwc/js|css`, filenames `nxt-<hash>.*`). nxt `dist/build-plugin.sh` / `release.sh` detect Vite vs webpack and no longer require the old webpack chunk-filter patch for 3.7.
@@ -184,7 +195,7 @@ Shipped ZIPs set **`dwcVersion` via `auto-minor`** at build (`ui/plugin.json` �
 
 **UI port status:** nxt UI on `v0.7.0` uses Vue 3 / Pinia via `ui/src/compat/dwcStore.ts` and `@/plugins` registration (`registerRoute`, `registerPluginMessages`). Treat remaining Options-API / Vuetify polish as follow-ups, not a blocker for ZIP packaging.
 
-Host DWC must share the ZIP’s `plugin.json` `dwcVersion` **major.minor.patch** prefix (e.g. ZIP `3.7.0` ↔ host `3.7.0`). Rebuild when moving to a new patch (`3.7.1`).
+Host DWC must share the ZIP’s `plugin.json` `dwcVersion` **major.minor.patch** prefix (e.g. ZIP `3.7.1` ↔ host `3.7.1`). Rebuild when moving to a new patch (`3.7.2`).
 
 `rrfVersion: "auto-major"` accepts **3.7.*** RRF once the plugin matches DWC.
 
@@ -198,7 +209,7 @@ ArborCTL is listed in [`dist/plugins.catalog.json`](../dist/plugins.catalog.json
 
 | Item | Status / notes |
 |------|----------------|
-| `ci/dwc-build-ref` → 3.7.x | ✅ `v3.7.0` |
+| `ci/dwc-build-ref` → 3.7.x | ✅ `v3.7.1` |
 | [VERSIONING.md](VERSIONING.md) | Branch ↔ RRF policy |
 | [RRF_REFERENCE.md](RRF_REFERENCE.md) | Evaluation RRF 3.7.x |
 | Probe result null guards + motion-system `M99` | ✅ in macros (see Meta G-code section above) |
@@ -206,7 +217,7 @@ ArborCTL is listed in [`dist/plugins.catalog.json`](../dist/plugins.catalog.json
 | **Build Node ≥20.19 / ≥22.12** | ✅ gate: `dist/check-node-for-dwc-build.sh` (Node 18 → `styleText` failure) |
 | **DWC Vite plugin builder** | ✅ `detect-dwc-plugin-builder.mjs` + staging-dir ZIP path |
 | **Vue 3 / Pinia UI registration** | ✅ `@/plugins` + `compat/dwcStore` (not Vue 2 `@/store` / `@/routes`) |
-| **`auto-minor` `dwcVersion` ZIP** | Stamps patch prefix (e.g. `3.7.0`); rebuild for new patch/major |
+| **`auto-minor` `dwcVersion` ZIP** | Stamps patch prefix (e.g. `3.7.1`); rebuild for new patch/major |
 | **RRF HTTP (`M586 P0 S1`)** | Required on 3.7 for DWC / config upload |
 | Hardware sign-off before release tag | Required per release gates |
 
@@ -218,10 +229,10 @@ Use this when a local build fails or before tagging:
 - [ ] Sibling DWC (or `./dwc-build`) matches `ci/dwc-build-ref` (`verify-dwc-build-alignment.sh`)
 - [ ] `node dist/check-gcode-line-length.mjs` exits 0
 - [ ] `./dist/build-plugin.sh ../DuetWebControl` exits 0 **without** `NXT_SKIP_DWC_TYPECHECK` (unless debugging packaging only)
-- [ ] ZIP `plugin.json` `dwcVersion` is patch prefix matching host (e.g. `3.7.0` for host `3.7.0`)
+- [ ] ZIP `plugin.json` `dwcVersion` is patch prefix matching host (e.g. `3.7.1` for host `3.7.1`)
 - [ ] Install ZIP → Start plugin → **Control → nxt** routes appear (Vue 3 registration)
 - [ ] Smoke: Tool Library / guided probing / RGB Save / Maintenance as applicable
-- [ ] Printer RRF is **3.7.x** with HTTP enabled
+- [ ] The mill runs RRF **3.7.x** with HTTP enabled
 
 ---
 

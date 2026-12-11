@@ -9,9 +9,11 @@
 ; vendor/extension macro pack (see docs/TOOLCHANGING.md). Keep the same
 ; nxtToolChangeState sequence (1 -> 2) so tpre/tpost stay valid.
 ;
-; Never abort — abort leaves RRF stuck in Changing Tool. Soft-fail only.
+; Never abort: since RRF 3.7.1 abort ends the tool change before nxt's cancel
+; handling runs (3.7.0 ran the remaining macros and selected the new tool).
+; Soft-fail only.
 ; On cancel the old tool is still in the spindle, so T{state.currentTool} P0 makes
-; RRF end this tool change on it (#77). RRF 3.7.0 sets the change's target before
+; RRF end this tool change on it (#77). RRF 3.7.x sets the change's target before
 ; anything else, and re-selecting the current tool starts no second change.
 ;
 ; NO PARAMETERS - called automatically by RRF

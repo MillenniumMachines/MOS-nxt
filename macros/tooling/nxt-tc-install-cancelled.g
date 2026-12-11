@@ -10,7 +10,7 @@
 ; then doesn't run, so nxt-tc-cancelled.g finishes the cancel here: it stops a
 ; running job, leaves a resume to resume.g, or clears the flag.
 ;
-; Never abort: abort leaves RRF stuck in Changing Tool.
+; Never abort: since RRF 3.7.1 abort ends the tool change before this cleanup runs.
 ;
 ; NO PARAMETERS - M98 from tpre.g only
 
