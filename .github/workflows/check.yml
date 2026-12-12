@@ -136,6 +136,9 @@ jobs:
       - name: Check G6503 S1 measures sizes without a result or WCS
         run: node dist/check-g6503-block-size.mjs
 
+      - name: Check M5017 probes the block on its side with protected moves
+        run: node dist/check-m5017-block.mjs
+
   rotation-skew-math:
     name: Rotation skew math
     runs-on: ubuntu-latest

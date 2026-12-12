@@ -50,6 +50,9 @@ global nxtTouchProbeRefPos = null ; Touch probe reference surface [X, Y, Z] mach
 global nxtRefSurfaceProbed = false ; Session flag: G6511 reference surface probed (reset each boot)
 ; M5014 dial backlash result — filled by M5014 (OM ~8KB budget)
 global nxtCalBacklashMeas = null
+; M5017 block result — filled by M5017; the block's measured sizes {1in, 2in, 3in} (null = nominal)
+global nxtCalBlockMeas = null
+global nxtCalBlockMm = null
 ; G9000 / M5014 calibration travel — allocated on first use (OM ~8KB budget)
 global nxtCalTravelCmd = null
 global nxtCalTravelMeas = null
