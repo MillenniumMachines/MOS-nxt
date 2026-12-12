@@ -343,9 +343,6 @@ function estimateObjectBytes(entries) {
 			failures.push(`macros/system/nxt-vars.g must declare ${name} = null (filled on use; OM budget)`);
 		}
 	}
-	if (/global\s+nxtCalTravelCmd\s*=\s*\{\s*vector/i.test(body)) {
-		failures.push("macros/system/nxt-vars.g must leave nxtCalTravelCmd null until G9000/M5014 (OM budget)");
-	}
 	if (/global\s+nxtProbeHitXY\s*=\s*\{\s*vector/i.test(body)) {
 		failures.push("macros/system/nxt-vars.g must leave nxtProbeHitXY null until G6512 H= (OM budget)");
 	}

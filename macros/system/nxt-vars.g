@@ -55,13 +55,6 @@ global nxtCalBacklashMeas = null
 ; M5017 block result — filled by M5017; the block's measured sizes {1in, 2in, 3in} (null = nominal)
 global nxtCalBlockMeas = null
 global nxtCalBlockMm = null
-; G9000 / M5014 calibration travel — allocated on first use (OM ~8KB budget)
-global nxtCalTravelCmd = null
-global nxtCalTravelMeas = null
-global nxtCalTravelAxis = null
-; M5017 deflection spans — session results (UI applies deflection)
-global nxtCalDefSpanX = null
-global nxtCalDefSpanY = null
 ; G6503's last block size {width, height} — filled by G6503 (OM ~8KB budget)
 global nxtProbeBlockSize = null
 ; G6512 H-slot contacts — allocated on first H= write (OM ~8KB budget)
