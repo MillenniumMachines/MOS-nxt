@@ -231,14 +231,14 @@ const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 			["nxtCalSteps", "pendingSteps"],
 			["nxtCalBacklash", "pendingBacklash"],
 		]) {
-			if (!new RegExp(`draft\\.${key} = mergeCalAxisVector\\(draft\\.${key}, this\\.${pending}\\)`).test(tail)) {
+			if (!new RegExp(`draft\\.${key} = mergeCalAxisVector\\(draft\\.${key}, this\\.session\\.${pending}\\)`).test(tail)) {
 				failures.push(`${calPanel}: mergePendingIntoDraft must merge ${pending} into draft.${key} when not Custom`);
 			}
 			if (!new RegExp(`ensureSetFirmwareGlobal\\(\\s*'${key}'`).test(calText)) {
 				failures.push(`${calPanel}: Save must set ${key} live, so a later Save from the OM keeps it`);
 			}
 		}
-		const customPending = "customCalPendingKeys(this.pendingSteps, this.pendingBacklash)";
+		const customPending = "customCalPendingKeys(this.session.pendingSteps, this.session.pendingBacklash)";
 		const head = elseAt >= 0 ? body.slice(0, elseAt) : body;
 		if (!/if \(this\.isCustomPlatform\)/.test(head) || !head.includes(customPending)) {
 			failures.push(`${calPanel}: mergePendingIntoDraft must take Custom keys from ${customPending}`);
@@ -254,7 +254,7 @@ const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 		const save = calText.match(/async saveCalibration\(\) \{([\s\S]*?)\n    \}\n/);
 		const saveBody = save ? save[1] : "";
 		const liveAt = saveBody.indexOf("await this.setSavedCalibrationLive(draft)");
-		const clearAt = saveBody.indexOf("clearWizardProgressKeepConfirm(");
+		const clearAt = saveBody.indexOf("clearSessionAfterSave(this.session)");
 		if (liveAt < 0 || clearAt < 0 || liveAt > clearAt) {
 			failures.push(`${calPanel}: saveCalibration must await setSavedCalibrationLive(draft) before the pending values are cleared`);
 		}

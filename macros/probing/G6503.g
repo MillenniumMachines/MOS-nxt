@@ -5,9 +5,11 @@
 ; Stay at dive Z along a face; raise to start Z only between faces. CCW from −Y/−X.
 ;
 ; Skew = one line slope fitted through every face's hits. Face means → nxtProbeHitXY
-; H0..H3 → center + size; nxtProbeResults; M6520 if U.
+; H0..H3 → center + size; nxtProbeResults; M6520 if U. The sizes always go to
+; global.nxtProbeBlockSize = {width, height}.
 ;
-; USAGE: G6503 P|U W H L [F] [R] [C] [O] [E] [N] [T] [Q]
+; USAGE: G6503 P|U|S1 W H L [F] [R] [C] [O] [E] [N] [T] [Q]
+;   S1: sizes only (calibration, M5017): no result table write, no WCS; P/U not needed
 ;   C: Outside face clearance (default 5)
 ;   E: Edge inset from assumed corners / corner clearance (default 10)
 ;   N: Points per face (default 2, max 5); evenly spaced between inset ends
@@ -24,18 +26,19 @@ if { global.nxtTouchProbeID == null }
 if { state.currentTool != global.nxtProbeToolID }
     abort { "G6503: Touch probe (T" ^ global.nxtProbeToolID ^ ") must be selected" }
 
+var sizesOnly = { exists(param.S) && param.S == 1 }
 var pSlot = null
-if { exists(param.U) && param.U != null }
-    if { param.U < 1 || param.U > 9 }
-        abort { "G6503: U (target WCS) must be 1-9" }
-    set var.pSlot = { param.U - 1 }
-elif { exists(param.P) && param.P != null }
-    set var.pSlot = { param.P }
-else
-    abort { "G6503: P or U is required" }
-
-if { var.pSlot < 0 || var.pSlot >= #global.nxtProbeResults }
-    abort { "G6503: Result slot out of range" }
+if { !var.sizesOnly }
+    if { exists(param.U) && param.U != null }
+        if { param.U < 1 || param.U > 9 }
+            abort { "G6503: U (target WCS) must be 1-9" }
+        set var.pSlot = { param.U - 1 }
+    elif { exists(param.P) && param.P != null }
+        set var.pSlot = { param.P }
+    else
+        abort { "G6503: P or U is required" }
+    if { var.pSlot < 0 || var.pSlot >= #global.nxtProbeResults }
+        abort { "G6503: Result slot out of range" }
 
 if { !exists(param.W) || param.W == null || param.W <= 0 }
     abort { "G6503: Width W is required and must be positive" }
@@ -245,12 +248,17 @@ var solvedCy = { var.midU * var.sinT + var.midN * var.cosT }
 var actualWidth = { var.vx * var.cosT + var.vy * var.sinT }
 var actualHeight = { var.wy * var.cosT - var.wx * var.sinT }
 
-if { global.nxtProbeResults[var.pSlot] == null || #global.nxtProbeResults[var.pSlot] < 3 }
-    set global.nxtProbeResults[var.pSlot] = { vector(#move.axes + 1, 0.0) }
+if { !exists(global.nxtProbeBlockSize) }
+    global nxtProbeBlockSize = { var.actualWidth, var.actualHeight }
+else
+    set global.nxtProbeBlockSize = { var.actualWidth, var.actualHeight }
 
-set global.nxtProbeResults[var.pSlot][0] = { var.solvedCx }
-set global.nxtProbeResults[var.pSlot][1] = { var.solvedCy }
-set global.nxtProbeResults[var.pSlot][#move.axes] = { var.thetaDeg }
+if { !var.sizesOnly }
+    if { global.nxtProbeResults[var.pSlot] == null || #global.nxtProbeResults[var.pSlot] < 3 }
+        set global.nxtProbeResults[var.pSlot] = { vector(#move.axes + 1, 0.0) }
+    set global.nxtProbeResults[var.pSlot][0] = { var.solvedCx }
+    set global.nxtProbeResults[var.pSlot][1] = { var.solvedCy }
+    set global.nxtProbeResults[var.pSlot][#move.axes] = { var.thetaDeg }
 
 G6550 X{var.solvedCx} Y{var.solvedCy}
 
@@ -259,10 +267,10 @@ echo { "G6503: Rectangle block probe completed (" ^ var.totalPts ^ " pts)" }
 echo "G6503: Block center at X=" ^ var.solvedCx ^ " Y=" ^ var.solvedCy
 echo { "G6503: Skew " ^ var.thetaDeg ^ " deg (X faces " ^ var.skewXDeg ^ ", Y faces " ^ var.skewYDeg ^ ")" }
 echo "G6503: Measured dimensions: " ^ var.actualWidth ^ "x" ^ var.actualHeight ^ "mm"
-echo "G6503: Result logged to table index " ^ var.pSlot
-
-if { exists(param.U) && param.U != null }
-    if { exists(param.Q) && param.Q != null }
-        M6520 P{var.pSlot} W{param.U} X1 Y1 T{var.skewLimit} Q{param.Q}
-    else
-        M6520 P{var.pSlot} W{param.U} X1 Y1 T{var.skewLimit}
+if { !var.sizesOnly }
+    echo "G6503: Result logged to table index " ^ var.pSlot
+    if { exists(param.U) && param.U != null }
+        if { exists(param.Q) && param.Q != null }
+            M6520 P{var.pSlot} W{param.U} X1 Y1 T{var.skewLimit} Q{param.Q}
+        else
+            M6520 P{var.pSlot} W{param.U} X1 Y1 T{var.skewLimit}

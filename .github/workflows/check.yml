@@ -130,6 +130,24 @@ jobs:
       - name: Check saved steps/backlash are applied at boot
         run: node dist/check-calibration-persist.mjs
 
+      - name: Check M5014 restores M425 and reads the dial from both sides
+        run: node dist/check-m5014-backlash.mjs
+
+      - name: Check G6503 S1 measures sizes without a result or WCS
+        run: node dist/check-g6503-block-size.mjs
+
+      - name: Check M5017 probes the block on its side with protected moves
+        run: node dist/check-m5017-block.mjs
+
+      - name: Check the deflection basis (M4006 warns, import clears, typed D records it)
+        run: node dist/check-deflection-basis.mjs
+
+      - name: Check the Calibration panel session (v1 migration, round trip, macro results)
+        run: node dist/check-cal-session.mjs
+
+      - name: Check nothing refers to G9000, M5015, M5018 or the travel-table backlash
+        run: node dist/check-cal-removed.mjs
+
   rotation-skew-math:
     name: Rotation skew math
     runs-on: ubuntu-latest

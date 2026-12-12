@@ -28,7 +28,7 @@ Configuration / Calibration **Save** and Custom **Apply** share [`ui/src/utils/n
 ## Rules
 
 1. Prefer `null` slots over filled templates (`nxtTT`).
-2. Do not expand `nxtProbeResults` / `nxtProbeHitXY` / cal travel vectors at boot.
+2. Do not expand `nxtProbeResults` / `nxtProbeHitXY` / the calibration results (`nxtCalBacklashMeas`, `nxtCalBlockMeas`, `nxtProbeBlockSize`) at boot: `nxt-vars.g` declares them `null` and the macro that measures fills them.
 3. Do not pre-fill `nxtToolLife` with `vector(limits.tools, 0.0)` — leave `null` and allocate on first use (`nxt-tool-life-ensure.g`). Do not expand it in `nxt.g` just because `nxt-maintenance.g` exists.
 4. Do not put `nxtCustom*` or deprecated `nxtBoardKitKey` / `nxtScyllaMotorVoltage` in `nxt-vars.g`.
 5. Do not declare touch/toolsetter-specific sample-count triples in `nxt-vars.g` (optional via overrides).

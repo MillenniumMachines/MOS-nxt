@@ -44,17 +44,19 @@ global nxtProbeVirtualTsZ = null       ; mill length datum = M5016 platen Z (use
 global nxtLastProbeResult = null   ; Stores the result of the last probing operation
 global nxtProbeTipRadius = 0.0    ; Radius of the probe tip for compensation (mm)
 global nxtProbeDeflection = {0.0, 0.0, 0.0} ; {X,Y,Z} touch-probe deflection (mm); legacy {X,Y}/scalar ok
+; {stepsX, stepsY, backlashX, backlashY} the deflection was measured with (Calibration; M4006 warns on a mismatch)
+global nxtProbeDeflectionBasis = null
 global nxtDatumToolRadius = null  ; Datum tool radius when touch probe feature is off (mm)
 global nxtProtectedMoveBackOff = null ; Protected move back-off distance (mm)
 global nxtTouchProbeRefPos = null ; Touch probe reference surface [X, Y, Z] machine coords
 global nxtRefSurfaceProbed = false ; Session flag: G6511 reference surface probed (reset each boot)
-; G9000 / M5014 calibration travel — allocated on first use (OM ~8KB budget)
-global nxtCalTravelCmd = null
-global nxtCalTravelMeas = null
-global nxtCalTravelAxis = null
-; M5017 deflection spans — session results (UI applies deflection)
-global nxtCalDefSpanX = null
-global nxtCalDefSpanY = null
+; M5014 dial backlash result — filled by M5014 (OM ~8KB budget)
+global nxtCalBacklashMeas = null
+; M5017 block result — filled by M5017; the block's measured sizes {1in, 2in, 3in} (null = nominal)
+global nxtCalBlockMeas = null
+global nxtCalBlockMm = null
+; G6503's last block size {width, height} — filled by G6503 (OM ~8KB budget)
+global nxtProbeBlockSize = null
 ; G6512 H-slot contacts — allocated on first H= write (OM ~8KB budget)
 global nxtProbeHitXY = null
 ; Face-line / corner-intersect scratch (session; not persisted)

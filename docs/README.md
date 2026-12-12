@@ -24,7 +24,7 @@ All product documentation lives in **`docs/`** in this repository.
 | [TESTING.md](TESTING.md) | Live machine testing |
 | [TOOLCHANGING.md](TOOLCHANGING.md) | tpre / tpost / tfree, tool library |
 | [TOOLSETTING.md](TOOLSETTING.md) | Toolsetter workflow |
-| [CALIBRATION.md](CALIBRATION.md) | Probe repeatability (M6523) |
+| [CALIBRATION.md](CALIBRATION.md) | Steps/mm, backlash and probe deflection; probe repeatability (M6523) |
 | [NXT_BOARD_CONFIG.md](NXT_BOARD_CONFIG.md) | Board packs, platform profile |
 | [NXT_BOARD_HOMING.md](NXT_BOARD_HOMING.md) | Homing deploy |
 | [STOCK_PREPARATION.md](STOCK_PREPARATION.md) | Facing / stock prep feature |

@@ -5,7 +5,14 @@ import { normalizeSpindleType } from './nxtSpindleType'
 import { NXT_PROBE_TOOL_ID } from './nxtProbeToolId'
 import { migrateLegacyBoardKitKey, migratePlatformProfileId, nxtBoardPackRelPath } from './nxtBoardManifest'
 import { readFirmwareGlobal } from './nxtToolChangerOm'
-import { formatCalAxisVector, readCalAxisVector, type NxtCalAxisVector } from './nxtCalibrationMath'
+import {
+  formatCalAxisVector,
+  formatCalNumberVector,
+  readBlockSizesMm,
+  readCalAxisVector,
+  readDeflectionBasisVector,
+  type NxtCalAxisVector
+} from './nxtCalibrationMath'
 
 export type NxtUserConfigDraft = {
   nxtFeatureTouchProbe: boolean
@@ -35,6 +42,11 @@ export type NxtUserConfigDraft = {
   nxtProbeTipRadius: number | null
   /** Touch-probe deflection {X, Y, Z} mm; null = unset. Legacy scalar/{X,Y} normalize to XYZ. */
   nxtProbeDeflection: number[] | null
+  /**
+   * The X/Y steps/mm and backlash the deflection was measured with, {stepsX, stepsY, backlashX,
+   * backlashY}; null = not recorded (older installs, or imported from MillenniumOS).
+   */
+  nxtProbeDeflectionBasis: number[] | null
   nxtToolSetterID: number | null
   nxtToolSetterInvert: boolean
   nxtToolSetterPos: number[] | null
@@ -119,6 +131,8 @@ export type NxtUserConfigDraft = {
    */
   nxtCalSteps: NxtCalAxisVector | null
   nxtCalBacklash: NxtCalAxisVector | null
+  /** The 1-2-3 block's measured sizes {1 in, 2 in, 3 in} in mm (M5017); null = nominal. */
+  nxtCalBlockMm: number[] | null
 }
 
 export const NXT_USER_VARS_PERSISTED_KEYS = [
@@ -143,6 +157,7 @@ export const NXT_USER_VARS_PERSISTED_KEYS = [
   'nxtTouchProbeInvert',
   'nxtProbeTipRadius',
   'nxtProbeDeflection',
+  'nxtProbeDeflectionBasis',
   'nxtToolSetterID',
   'nxtToolSetterInvert',
   'nxtToolSetterPos',
@@ -210,7 +225,8 @@ export const NXT_USER_VARS_PERSISTED_KEYS = [
   'nxtCustomZBacklash',
   'nxtCustomABacklash',
   'nxtCalSteps',
-  'nxtCalBacklash'
+  'nxtCalBacklash',
+  'nxtCalBlockMm'
 ] as const
 
 export type MachineListContext = {
@@ -478,6 +494,7 @@ export function emptyConfigDraft(): NxtUserConfigDraft {
     nxtTouchProbeInvert: true,
     nxtProbeTipRadius: null,
     nxtProbeDeflection: null,
+    nxtProbeDeflectionBasis: null,
     nxtToolSetterID: null,
     nxtToolSetterInvert: false,
     nxtToolSetterPos: null,
@@ -545,7 +562,8 @@ export function emptyConfigDraft(): NxtUserConfigDraft {
     nxtCustomZBacklash: null,
     nxtCustomABacklash: null,
     nxtCalSteps: null,
-    nxtCalBacklash: null
+    nxtCalBacklash: null,
+    nxtCalBlockMm: null
   }
 }
 
@@ -731,12 +749,16 @@ export function snapshotConfigFromOm(globalVal: unknown): NxtUserConfigDraft {
 }
 
 /**
- * Saved steps/backlash vectors from the OM. Configuration has no fields for them, so its Save
- * takes them from here: a draft loaded before a Calibration Save would otherwise drop them.
+ * Calibration values from the OM: saved steps/backlash vectors, the deflection's basis and the
+ * block's measured sizes. Configuration has no fields for them, so its Save takes them from here:
+ * a draft loaded before a Calibration Save would otherwise drop them. (A deflection typed in
+ * Configuration sets its basis live, so the OM has it too.)
  */
 export function carryCalibrationFromOm(draft: NxtUserConfigDraft, globalVal: unknown): void {
   draft.nxtCalSteps = readCalAxisVector(readFirmwareGlobal(globalVal, 'nxtCalSteps'))
   draft.nxtCalBacklash = readCalAxisVector(readFirmwareGlobal(globalVal, 'nxtCalBacklash'))
+  draft.nxtProbeDeflectionBasis = readDeflectionBasisVector(readFirmwareGlobal(globalVal, 'nxtProbeDeflectionBasis'))
+  draft.nxtCalBlockMm = readBlockSizesMm(readFirmwareGlobal(globalVal, 'nxtCalBlockMm'))
 }
 
 /** Mirror nxt-mos-import.g — fill only where draft field is still unset. */
@@ -780,6 +802,8 @@ export function mapMosGlobalsToConfig(globalVal: unknown, draft: NxtUserConfigDr
     const mosTpd = readFirmwareGlobal(globalVal, 'mosTPD')
     if (mosTpd !== undefined) {
       draft.nxtProbeDeflection = readConfigDeflectionXY(mosTpd)
+      // Measured on another setup: its steps/mm and backlash aren't known.
+      draft.nxtProbeDeflectionBasis = null
     }
   }
 
@@ -1029,6 +1053,11 @@ export function buildNxtUserVarsGcode(config: NxtUserConfigDraft): string {
         ? [config.nxtProbeDeflection[0], config.nxtProbeDeflection[1], 0]
         : config.nxtProbeDeflection
     )}`,
+    // What the deflection was measured with (Calibration; M4006 warns when it no longer matches).
+    // Declared in nxt-vars.g; ensure-set so an older nxt-vars.g can't stop the file.
+    ...(config.nxtProbeDeflection != null && config.nxtProbeDeflectionBasis != null
+      ? [gcodeEnsureSetGlobal('nxtProbeDeflectionBasis', formatCalNumberVector(config.nxtProbeDeflectionBasis))]
+      : []),
     '; Probe repeatability: defaults in nxt-vars.g; optional 0:/sys/nxt-user-overrides.g',
     '',
     '; Tool Setter Configuration',
@@ -1165,6 +1194,13 @@ export function buildNxtUserVarsGcode(config: NxtUserConfigDraft): string {
   if (calLines.length) {
     lines.push('', '; Calibrated steps/mm (M92) and backlash (M425), {X, Y, Z, A}; null = not calibrated')
     lines.push(...calLines)
+  }
+  if (config.nxtCalBlockMm != null) {
+    lines.push(
+      '',
+      "; The 1-2-3 block's measured sizes {1 in, 2 in, 3 in} (mm), used by M5017",
+      gcodeEnsureSetGlobal('nxtCalBlockMm', formatCalNumberVector(config.nxtCalBlockMm))
+    )
   }
 
   return lines.join('\n')
