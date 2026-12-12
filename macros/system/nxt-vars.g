@@ -48,6 +48,8 @@ global nxtDatumToolRadius = null  ; Datum tool radius when touch probe feature i
 global nxtProtectedMoveBackOff = null ; Protected move back-off distance (mm)
 global nxtTouchProbeRefPos = null ; Touch probe reference surface [X, Y, Z] machine coords
 global nxtRefSurfaceProbed = false ; Session flag: G6511 reference surface probed (reset each boot)
+; M5014 dial backlash result — filled by M5014 (OM ~8KB budget)
+global nxtCalBacklashMeas = null
 ; G9000 / M5014 calibration travel — allocated on first use (OM ~8KB budget)
 global nxtCalTravelCmd = null
 global nxtCalTravelMeas = null
