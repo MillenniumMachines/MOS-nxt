@@ -142,6 +142,9 @@ jobs:
       - name: Check the deflection basis (M4006 warns, import clears, typed D records it)
         run: node dist/check-deflection-basis.mjs
 
+      - name: Check the Calibration panel session (v1 migration, round trip, macro results)
+        run: node dist/check-cal-session.mjs
+
   rotation-skew-math:
     name: Rotation skew math
     runs-on: ubuntu-latest
