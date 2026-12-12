@@ -291,6 +291,19 @@ export function blockPosition(run: NxtCalBlockRun): NxtBlockPosition {
   return { x: run.x, y: run.y, basis: { ...run.basis } }
 }
 
+/**
+ * The error in a code's reply, or null. DWC's sendCode resolves with the reply text even when the
+ * macro aborts, so a failed M5014 / M5017 shows only as an "Error: ..." line.
+ */
+export function macroReplyError(reply: unknown): string | null {
+  if (typeof reply !== 'string') return null
+  for (const line of reply.split(/\r?\n/)) {
+    const m = /^\s*Error:\s*(.*)$/.exec(line)
+    if (m) return m[1].trim() || 'Error'
+  }
+  return null
+}
+
 /** Self-test (dist/check-cal-session.mjs). */
 export function runNxtCalSessionSelfTest(): void {
   function fail(msg: string): never {
@@ -397,4 +410,10 @@ export function runNxtCalSessionSelfTest(): void {
   if (parseBlockMeas([3, 1, 1, 1, 1, 1, 0, 0, 0, 0, null, null]) !== null) fail('parseBlockMeas: position 1 or 2 only')
   const pos = blockPosition(bk.run)
   if (pos.x !== 25.394 || pos.basis.dY !== 0.221) fail('blockPosition')
+
+  if (macroReplyError('') !== null || macroReplyError(undefined) !== null || macroReplyError('M5017: X 76.2 mm') !== null) {
+    fail('macroReplyError: no error in a normal reply')
+  }
+  const err = macroReplyError('Warning: something\nError: M5017: Position 2: X measured 76.2 mm. Is the block in position 2?')
+  if (err !== 'M5017: Position 2: X measured 76.2 mm. Is the block in position 2?') fail('macroReplyError: the Error line')
 }

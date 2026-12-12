@@ -913,18 +913,43 @@ export function dialBacklash(pairs: NxtDialPair[], verify: boolean): NxtDialResu
   if (!pairs.length || !pairs.every((p) => isFiniteNumber(p.a) && isFiniteNumber(p.b))) return null
   const d = pairs.map((p) => p.b - p.a)
   const m = d.reduce((s, v) => s + v, 0) / d.length
-  const min = Math.min(...d)
-  const max = Math.max(...d)
+  return dialBacklashFromSummary({ m, min: Math.min(...d), max: Math.max(...d), pairs: d.length }, verify)
+}
+
+/** The same result from what M5014 reports: the mean, smallest and largest B − A over the pairs. */
+export function dialBacklashFromSummary(
+  sum: { m: number; min: number; max: number; pairs: number },
+  verify: boolean
+): NxtDialResult | null {
+  const { m, min, max, pairs } = sum
+  if (![m, min, max].every(isFiniteNumber) || !(pairs >= 1) || min > max) return null
   return {
     m,
     backlash: Math.abs(m),
     min,
     max,
     spread: max - min,
-    pairs: d.length,
+    pairs,
     mixedSign: !verify && min < 0 && max > 0,
     large: !verify && Math.abs(m) > BACKLASH_LARGE_MM,
     scattered: max - min > BACKLASH_SCATTER_MM
+  }
+}
+
+/**
+ * Nominal steps/mm from each platform's steps.g (8 mm lead, 32 microsteps): 800, and 1600 for the
+ * v1.5's Z. Null on Custom or an unknown platform: no nominal warning there.
+ */
+export function nominalStepsForPlatform(platform: string | null | undefined): Record<'X' | 'Y' | 'Z', number> | null {
+  switch (platform) {
+    case 'v1.5':
+      return { X: 800, Y: 800, Z: 1600 }
+    case 'v1.6':
+    case 'v2.0-milo':
+    case 'v2.0-miley':
+      return { X: 800, Y: 800, Z: 800 }
+    default:
+      return null
   }
 }
 
@@ -1670,5 +1695,24 @@ function runBlockAndBacklashSelfTest(): void {
   if (fcPass.differs.length !== 0 || !near(fcPass.dX, 0.008, 1e-9)) throw new Error('farCornerVerdict pass')
   if (farCornerVerdict({ x: 76.2, y: 25.4 }, { x: 76.2, y: 25.412 }).differs.join() !== 'Y') {
     throw new Error('farCornerVerdict must name the axis over 0.01 mm')
+  }
+  // M5014 gives only the summary; it must classify the same as the pairs.
+  const pairsRes = dialBacklash([{ a: 0, b: 0.068 }, { a: 0.001, b: 0.074 }, { a: -0.002, b: 0.073 }], false)
+  const sumRes = dialBacklashFromSummary({ m: (0.068 + 0.073 + 0.075) / 3, min: 0.068, max: 0.075, pairs: 3 }, false)
+  if (!pairsRes || !sumRes || !near(pairsRes.m, sumRes.m, 1e-12) || pairsRes.spread !== sumRes.spread || sumRes.large !== true) {
+    throw new Error('dialBacklashFromSummary must match dialBacklash')
+  }
+  const mixed = dialBacklashFromSummary({ m: 0.01, min: -0.01, max: 0.03, pairs: 3 }, false)
+  if (!mixed || !mixed.mixedSign || dialBacklashFromSummary({ m: 0.01, min: -0.01, max: 0.03, pairs: 3 }, true)?.mixedSign) {
+    throw new Error('dialBacklashFromSummary: mixed signs warn on a measurement, not on a Check')
+  }
+  if (dialBacklashFromSummary({ m: 0.01, min: 0.02, max: 0.01, pairs: 3 }, false) !== null) {
+    throw new Error('dialBacklashFromSummary: min above max is not a result')
+  }
+  if (nominalStepsForPlatform('v1.5')?.Z !== 1600 || nominalStepsForPlatform('v2.0-miley')?.Y !== 800) {
+    throw new Error('nominalStepsForPlatform: steps.g values')
+  }
+  if (nominalStepsForPlatform('custom') !== null || nominalStepsForPlatform(null) !== null) {
+    throw new Error('nominalStepsForPlatform: no nominal on Custom')
   }
 }

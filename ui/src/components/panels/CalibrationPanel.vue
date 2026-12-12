@@ -1,158 +1,89 @@
 <template>
   <v-card variant="outlined">
-    <v-card-title class="d-flex align-center">
-      <v-icon class="mr-2">mdi-ruler-square</v-icon>
-      {{ $t('plugins.nxt.panels.calibration.caption') }}
+    <v-card-title class="d-flex align-center flex-wrap ga-2">
+      <v-icon class="mr-1">mdi-ruler-square</v-icon>
+      {{ t('caption') }}
       <v-spacer />
+      <span v-if="notSavedItems.length" class="text-caption text-warning">
+        {{ t('notSaved', { list: notSavedItems.join(', ') }) }}
+      </span>
       <v-btn
         size="small"
         color="primary"
         variant="flat"
         :loading="saving"
-        :disabled="uiFrozen || !isConnected || !canSaveCalibration"
+        :disabled="uiFrozen || !isConnected || !canSaveCalibration || busy != null"
         @click="saveCalibration"
       >
-        {{ $t('plugins.nxt.panels.calibration.save') }}
+        {{ t('save') }}
       </v-btn>
     </v-card-title>
     <v-card-text>
-      <v-alert type="info" density="compact" variant="outlined" class="mb-3">
-        {{ $t('plugins.nxt.panels.calibration.intro') }}
-      </v-alert>
-      <v-alert type="info" density="compact" variant="tonal" class="mb-3">
-        {{ $t('plugins.nxt.panels.calibration.blockOrientation') }}
-      </v-alert>
+      <p class="text-body-2 mb-3">{{ t('intro') }}</p>
 
       <v-alert v-if="!isConnected" type="warning" density="compact" variant="outlined" class="mb-3">
-        {{ $t('plugins.nxt.panels.calibration.needConnection') }}
+        {{ t('needConnection') }}
       </v-alert>
 
-      <!-- Phase 0 / probe setup readiness -->
-      <v-card v-if="showProbeSetupReadiness" variant="outlined" class="mb-4 pa-3">
-        <div class="text-subtitle-2 mb-2">
+      <!-- Machine values, with direct entry -->
+      <cal-status-table
+        :rows="statusRows"
+        :disabled="uiFrozen || !isConnected || busy != null"
+        :editing="typedEdit"
+        class="mb-2"
+        @edit="openTyped"
+      />
+      <cal-change-card
+        v-if="typedEdit != null"
+        :title="t('typed.title')"
+        :rows="typedRows"
+        :warnings="typedWarnings"
+        :error="typedError"
+        :busy="busy === 'typed'"
+        :disabled="typedValue == null"
+        class="mb-3"
+        @apply="applyTyped"
+        @cancel="closeTyped"
+      >
+        <p class="text-caption mb-2">{{ t('typed.hint') }}</p>
+        <v-text-field
+          v-model="typedText"
+          type="number"
+          :step="typedEdit.kind === 'steps' ? '0.01' : '0.001'"
+          density="compact"
+          variant="outlined"
+          :label="t(`typed.${typedEdit.kind}`, { axis: typedEdit.axis })"
+          :hint="typedNowHint"
+          persistent-hint
+          class="mb-2"
+          style="max-width: 320px"
+        />
+      </cal-change-card>
+
+      <div v-if="deflectionSet" class="d-flex align-center flex-wrap ga-2 mb-2 text-caption">
+        <span v-if="storedBasis">
           {{
-            needsProbeDatumSetup
-              ? $t('plugins.nxt.panels.calibration.phase0Title')
-              : $t('plugins.nxt.panels.calibration.readyTitle')
+            t('status.basis', {
+              sx: fmt(storedBasis.stepsX, 2),
+              sy: fmt(storedBasis.stepsY, 2),
+              bx: fmt(storedBasis.backlashX, 3),
+              by: fmt(storedBasis.backlashY, 3)
+            })
           }}
-        </div>
-        <p v-if="needsProbeDatumSetup" class="text-caption text-grey mb-3">{{ phase0HintText }}</p>
-        <p v-else class="text-caption text-grey mb-3">
-          {{ $t('plugins.nxt.panels.calibration.readyHint') }}
-        </p>
-
-        <div class="mb-3">
-          <div class="text-caption font-weight-medium mb-1">
-            {{ $t('plugins.nxt.panels.calibration.readyListTitle') }}
-          </div>
-          <v-list density="compact" class="py-0 bg-transparent">
-            <v-list-item
-              v-for="row in probeSetupReadinessRows"
-              :key="row.id"
-              class="px-0 min-height-0"
-              density="compact"
-            >
-              <template #prepend>
-                <v-icon
-                  size="small"
-                  :color="row.ok ? 'success' : row.severity === 'error' ? 'error' : 'warning'"
-                  class="mr-2"
-                >
-                  {{ row.ok ? 'mdi-check-circle' : row.severity === 'error' ? 'mdi-close-circle' : 'mdi-alert' }}
-                </v-icon>
-              </template>
-              <v-list-item-title class="text-caption text-wrap">
-                {{ row.label }}
-              </v-list-item-title>
-            </v-list-item>
-          </v-list>
-        </div>
-
-        <div v-if="needsProbeDatumSetup" class="d-flex flex-wrap ga-2 mb-3">
-          <v-chip size="small" :color="toolSetterPosSet ? 'success' : 'warning'" variant="outlined">
-            {{ $t('plugins.nxt.panels.calibration.chipToolSetter') }}: {{ toolSetterPosDisplay }}
-          </v-chip>
-          <v-chip
-            v-if="toolSetterV2"
-            size="small"
-            color="info"
-            variant="outlined"
-          >
-            {{ $t('plugins.nxt.panels.calibration.chipRefSide') }}: {{ toolSetterRefSideDisplay }}
-          </v-chip>
-          <v-chip
-            v-if="toolSetterV2 && toolSetterRefPadPreview"
-            size="small"
-            color="info"
-            variant="tonal"
-          >
-            {{ toolSetterRefPadPreview }}
-          </v-chip>
-          <v-chip size="small" :color="touchProbeRefPosSet ? 'success' : 'warning'" variant="outlined">
-            {{ $t('plugins.nxt.panels.calibration.chipRefPos') }}: {{ touchProbeRefPosDisplay }}
-          </v-chip>
-          <v-chip size="small" :color="deltaMachineSet ? 'success' : 'warning'" variant="outlined">
-            {{ $t('plugins.nxt.panels.calibration.chipDelta') }}: {{ deltaMachineDisplay }}
-          </v-chip>
-        </div>
-        <v-row density="compact">
-          <v-col cols="12" md="4">
-            <v-btn
-              block
-              color="primary"
-              :disabled="uiFrozen || !isConnected || !canRunM5016"
-              :loading="datumBusy"
-              @click="runDatumSetup"
-            >
-              {{ $t('plugins.nxt.panels.calibration.runM5016') }}
-            </v-btn>
-          </v-col>
-          <v-col cols="12" md="4">
-            <v-btn
-              block
-              color="secondary"
-              variant="outlined"
-              :disabled="uiFrozen || !isConnected || !canEnableProbeFromPhase0"
-              :loading="probeLoadBusy"
-              @click="parkAndLoadProbe"
-            >
-              {{ $t('plugins.nxt.panels.calibration.enableProbe') }}
-            </v-btn>
-          </v-col>
-          <v-col cols="12" md="4">
-            <v-btn
-              block
-              variant="tonal"
-              :disabled="uiFrozen || !isConnected || !deltaMachineSet"
-              :loading="saving"
-              @click="saveCalibration"
-            >
-              {{ $t('plugins.nxt.panels.calibration.saveDatum') }}
-            </v-btn>
-          </v-col>
-        </v-row>
-        <v-alert
-          v-if="!canRunM5016 && isConnected"
-          type="error"
-          density="compact"
+        </span>
+        <span v-else>{{ t('status.basisNotRecorded') }}</span>
+        <v-chip
+          v-if="storedBasis"
+          size="x-small"
           variant="tonal"
-          class="mt-3 mb-0"
+          :color="basisState === 'stale' ? 'error' : 'success'"
         >
-          {{ $t('plugins.nxt.panels.calibration.readyBlockM5016') }}
-        </v-alert>
-        <v-alert
-          v-else-if="!canEnableProbeFromPhase0 && isConnected"
-          type="warning"
-          density="compact"
-          variant="tonal"
-          class="mt-3 mb-0"
-        >
-          <div>{{ $t('plugins.nxt.panels.calibration.readyBlockEnableProbe') }}</div>
-          <ul v-if="enableProbeBlockerLabels.length" class="text-caption mt-2 mb-0 pl-4">
-            <li v-for="(line, i) in enableProbeBlockerLabels" :key="i">{{ line }}</li>
-          </ul>
-        </v-alert>
-      </v-card>
+          {{ basisState === 'stale' ? t('status.basisStale') : t('status.basisCurrent') }}
+        </v-chip>
+      </div>
+      <v-alert v-if="basisState === 'stale'" type="warning" density="compact" variant="tonal" class="mb-3">
+        {{ t('status.outOfDate') }} {{ t('status.outOfDateMore') }}
+      </v-alert>
 
       <v-alert
         v-if="touchProbeReady && !probeToolLoaded"
@@ -162,9 +93,7 @@
         class="mb-3"
       >
         <div class="d-flex flex-wrap align-center justify-space-between ga-2">
-          <span>
-            {{ $t('plugins.nxt.panels.calibration.probeNotInstalled', [probeToolLabel]) }}
-          </span>
+          <span>{{ t('probeNotInstalled', [probeToolLabel]) }}</span>
           <v-btn
             size="small"
             color="primary"
@@ -172,771 +101,594 @@
             :disabled="uiFrozen || !isConnected || probeLoadBusy || !canEnableProbeFromPhase0"
             @click="parkAndLoadProbe"
           >
-            {{ $t('plugins.nxt.panels.calibration.enableProbe') }}
+            {{ t('enableProbe') }}
           </v-btn>
         </div>
       </v-alert>
 
-      <v-alert
-        v-if="needsProbeDatumSetup"
-        type="warning"
-        density="compact"
-        variant="outlined"
-        class="mb-3"
-      >
-        {{ $t('plugins.nxt.panels.calibration.phase0BlocksProbe') }}
-      </v-alert>
-
-      <!-- Manual vs Probe mode -->
-      <v-row v-if="probeModeSelectable" class="mb-3" density="compact">
-        <v-col cols="12" sm="6" md="4">
-          <v-btn-toggle v-model="calMode" mandatory density="compact" color="primary" divided>
-            <v-btn value="manual">{{ $t('plugins.nxt.panels.calibration.modeManual') }}</v-btn>
-            <v-btn value="probe">{{ $t('plugins.nxt.panels.calibration.modeProbe') }}</v-btn>
-          </v-btn-toggle>
-        </v-col>
-      </v-row>
-
-      <v-row class="mb-2" density="compact">
-        <v-col cols="12" sm="4">
-          <v-select
-            v-model="selectedAxis"
-            :items="axisSelectItems"
-            item-title="title"
-            item-value="value"
-            :label="$t('plugins.nxt.panels.calibration.axis')"
-            density="compact"
-            variant="outlined"
-            hide-details
-          />
-        </v-col>
-        <v-col cols="12" sm="8" class="d-flex align-center flex-wrap ga-2">
-          <v-chip size="small" variant="outlined">
-            {{ $t('plugins.nxt.panels.calibration.currentSteps') }}:
-            <strong class="ml-1">{{ currentStepsDisplay }}</strong>
-          </v-chip>
-          <v-chip size="small" variant="outlined">
-            {{ $t('plugins.nxt.panels.calibration.currentBacklash') }}:
-            <strong class="ml-1">{{ currentBacklashDisplay }}</strong>
-          </v-chip>
-          <v-chip size="small" variant="outlined">
-            {{ $t('plugins.nxt.panels.calibration.currentDeflection') }}:
-            <strong class="ml-1">{{ deflectionDisplay }}</strong>
-          </v-chip>
-        </v-col>
-      </v-row>
-
-      <!-- Rotary A section -->
-      <v-card v-if="rotaryAvailable && selectedAxis === 'A'" variant="outlined" class="mb-4 pa-3">
-        <div class="text-subtitle-2 mb-2">{{ $t('plugins.nxt.panels.calibration.rotarySection') }}</div>
-        <p class="text-caption text-grey mb-3">{{ $t('plugins.nxt.panels.calibration.rotaryHint') }}</p>
-        <v-row density="compact">
-          <v-col cols="12" md="4">
-            <v-btn block color="primary" variant="outlined" :disabled="uiFrozen" @click="runRotary(cmdM4912ProbeYFlatness())">
-              {{ $t('plugins.nxt.panels.calibration.runM4912') }}
-            </v-btn>
-          </v-col>
-          <v-col cols="12" md="4">
-            <v-btn block color="primary" variant="outlined" :disabled="uiFrozen" @click="runRotary(cmdM4910ProbeYCenter())">
-              {{ $t('plugins.nxt.panels.calibration.runM4910') }}
-            </v-btn>
-          </v-col>
-          <v-col cols="12" md="4">
-            <v-select
-              v-model="rotaryWcs"
-              :items="wcsOptions"
-              item-title="text"
-              item-value="value"
-              density="compact"
-              variant="outlined"
-              hide-details
-              :label="$t('plugins.nxt.panels.calibration.rotaryWcs')"
-              class="mb-2"
-            />
-            <v-btn block color="primary" variant="outlined" :disabled="uiFrozen" @click="runRotary(cmdM4807ApplyY0(rotaryWcs))">
-              {{ $t('plugins.nxt.panels.calibration.runM4807') }}
-            </v-btn>
-          </v-col>
-        </v-row>
-        <v-divider class="my-3" />
-        <v-row density="compact">
-          <v-col cols="6" md="3">
-            <v-text-field v-model.number="aCommanded" type="number" step="0.001" density="compact" variant="outlined"
-              :label="$t('plugins.nxt.panels.calibration.commanded')" hide-details />
-          </v-col>
-          <v-col cols="6" md="3">
-            <v-text-field v-model.number="aActual" type="number" step="0.001" density="compact" variant="outlined"
-              :label="$t('plugins.nxt.panels.calibration.actual')" hide-details />
-          </v-col>
-          <v-col cols="12" md="3" class="d-flex align-center">
-            <span class="text-caption">{{ aStepsPreview }}</span>
-          </v-col>
-          <v-col cols="12" md="3">
-            <v-btn block color="primary" :disabled="uiFrozen || aProposed == null" @click="applyASteps">
-              {{ $t('plugins.nxt.panels.calibration.applyM4806') }}
-            </v-btn>
-          </v-col>
-        </v-row>
-      </v-card>
-
-      <!-- Probe mode: deflection gate + G9000 -->
-      <template v-if="calMode === 'probe'">
-        <v-alert type="info" density="compact" variant="tonal" class="mb-3">
-          {{ $t('plugins.nxt.panels.calibration.probeCapabilityHint') }}
-        </v-alert>
-        <v-alert
-          v-if="selectedAxis === 'A'"
-          type="warning"
-          density="compact"
-          variant="outlined"
-          class="mb-3"
-        >
-          {{ $t('plugins.nxt.panels.calibration.axisANoLinearCal') }}
-        </v-alert>
-        <v-alert
-          v-if="!probeDeflectionReady"
-          type="info"
-          density="compact"
-          variant="outlined"
-          class="mb-3"
-        >
-          {{ $t('plugins.nxt.panels.calibration.deflectionGateHint') }}
-        </v-alert>
-        <v-alert
-          v-if="needsDeflectionRecheck"
-          type="warning"
-          density="compact"
-          variant="outlined"
-          class="mb-3"
-        >
-          {{ $t('plugins.nxt.panels.calibration.deflectionRecheckHint') }}
-        </v-alert>
-
-        <v-card variant="outlined" class="mb-4 pa-3">
-          <div class="text-subtitle-2 mb-2">{{ $t('plugins.nxt.panels.calibration.probeModeTitle') }}</div>
-          <p class="text-caption text-grey mb-3">{{ $t('plugins.nxt.panels.calibration.probeModeHint') }}</p>
-          <v-row density="compact" class="mb-2">
-            <v-col cols="12" md="4">
-              <v-btn
-                block
-                color="primary"
-                variant="outlined"
-                :disabled="uiFrozen || !isConnected || selectedAxis === 'A'"
-                @click="openPhase = '1'"
-              >
-                {{ $t('plugins.nxt.panels.calibration.gotoDeflection') }}
-              </v-btn>
-            </v-col>
-            <v-col cols="12" md="4">
-              <v-btn
-                block
-                variant="tonal"
-                :disabled="!canConfirmExistingDeflection"
-                @click="confirmExistingDeflection"
-              >
-                {{ $t('plugins.nxt.panels.calibration.confirmDeflection') }}
-              </v-btn>
-            </v-col>
-            <v-col cols="12" md="4">
-              <v-btn
-                block
-                color="primary"
-                :disabled="!canRunG9000"
-                :loading="g9000Busy"
-                @click="runG9000"
-              >
-                {{ $t('plugins.nxt.panels.calibration.runG9000') }}
-              </v-btn>
-            </v-col>
-          </v-row>
-
-          <cal-travel-results
-            :legs="travelLegs"
-            :classification="travelClassification"
-            :apply-disabled="travelClassification == null || travelClassification.proposedBacklash == null || uiFrozen"
-            @apply-backlash="applyTravelBacklash"
-          />
-        </v-card>
-      </template>
-
-      <v-expansion-panels
-        v-if="calMode === 'manual' || calMode === 'probe'"
-        v-model="openPhase"
-        variant="accordion"
-        class="mb-2"
-      >
-        <!-- Phase 1 — deflection (required when touch probe enabled) -->
-        <v-expansion-panel value="1">
-          <v-expansion-panel-title>{{ $t('plugins.nxt.panels.calibration.phase4Title') }}</v-expansion-panel-title>
+      <v-expansion-panels v-model="session.openStep" variant="accordion" class="mb-2">
+        <!-- 0. Setup (#131's checks, unchanged) -->
+        <v-expansion-panel value="0">
+          <v-expansion-panel-title>
+            <span class="mr-2">{{ t('step0.title') }}</span>
+            <v-chip size="x-small" variant="tonal" :color="stepChip('0').color">{{ stepChip('0').text }}</v-chip>
+          </v-expansion-panel-title>
           <v-expansion-panel-text>
-            <p class="text-caption mb-2">{{ $t('plugins.nxt.panels.calibration.phase4Hint') }}</p>
-            <p class="text-caption text-grey mb-2">{{ $t('plugins.nxt.panels.calibration.phase4RequiredHint') }}</p>
-
-            <v-alert density="compact" variant="outlined" class="mb-3" type="info">
-              {{ $t('plugins.nxt.panels.calibration.zDeflectionUnusedHint') }}
-            </v-alert>
-
-            <!-- Probe mode: XY dual span + dive -->
-            <template v-if="calMode === 'probe'">
-              <v-alert
-                type="warning"
-                variant="tonal"
-                density="compact"
-                icon="mdi-cube-outline"
-                class="mb-3 font-weight-bold"
-              >
-                {{ $t('plugins.nxt.panels.calibration.phase4ProbeHint') }}
-              </v-alert>
-              <v-row density="compact">
-                <v-col cols="12" md="4">
-                  <v-select
-                    v-model="p4DiveMm"
-                    :items="p4DiveItems"
-                    item-title="title"
-                    item-value="value"
-                    :label="$t('plugins.nxt.panels.calibration.zDiveDepth')"
-                    density="compact"
-                    variant="outlined"
-                    hide-details
-                  />
-                </v-col>
-                <v-col cols="12" md="4">
-                  <v-btn
-                    block
-                    variant="outlined"
-                    color="primary"
-                    :disabled="!canRunM5017"
-                    :loading="p4ProbeBusy"
-                    @click="runProbeDeflectionSpan"
-                  >
-                    {{ $t('plugins.nxt.panels.calibration.runXyDeflectionSpans') }}
-                  </v-btn>
-                </v-col>
-                <v-col cols="12" md="4">
-                  <v-btn
-                    block
-                    color="primary"
-                    :disabled="!canApplyXyDeflection"
-                    @click="applyXyDeflection"
-                  >
-                    {{ $t('plugins.nxt.panels.calibration.applyDeflection') }}
-                  </v-btn>
-                </v-col>
-              </v-row>
-              <v-row density="compact" class="mt-2">
-                <v-col cols="6" md="3">
-                  <v-text-field
-                    :model-value="defMeasuredX != null ? defMeasuredX.toFixed(4) : ''"
-                    density="compact"
-                    variant="outlined"
-                    :label="$t('plugins.nxt.panels.calibration.measuredSpanX')"
-                    hide-details
-                    readonly
-                  />
-                </v-col>
-                <v-col cols="6" md="3">
-                  <v-text-field
-                    :model-value="defMeasuredY != null ? defMeasuredY.toFixed(4) : ''"
-                    density="compact"
-                    variant="outlined"
-                    :label="$t('plugins.nxt.panels.calibration.measuredSpanY')"
-                    hide-details
-                    readonly
-                  />
-                </v-col>
-                <v-col cols="12" md="6" class="d-flex align-center">
-                  <span class="text-caption">{{ xyDefPreview }}</span>
-                </v-col>
-              </v-row>
-              <p v-if="probeTipRadiusDisplay" class="text-caption text-grey mt-1 mb-0">
-                {{ $t('plugins.nxt.panels.calibration.tipRadiusUsed') }}:
-                {{ probeTipRadiusDisplay }}
-                <span v-if="xyShortfallDisplay"> — {{ xyShortfallDisplay }}</span>
-              </p>
-              <v-alert
-                v-if="xyDeflectionImplausible"
-                type="warning"
-                density="compact"
-                variant="outlined"
-                class="mt-2"
-              >
-                {{ $t('plugins.nxt.panels.calibration.implausibleDeflectionHint') }}
-              </v-alert>
-              <v-alert
-                v-if="xyDeflectionWarnings.length"
-                type="warning"
-                density="compact"
-                variant="outlined"
-                class="mt-2"
-              >
-                <div v-for="(w, i) in xyDeflectionWarnings" :key="i">{{ w }}</div>
-              </v-alert>
-            </template>
-
-            <!-- Manual mode: single-axis entry (advanced) -->
+            <p v-if="!showProbeSetupReadiness" class="text-caption mb-0">{{ t('step0.nothing') }}</p>
             <template v-else>
+              <p v-if="needsProbeDatumSetup" class="text-caption text-medium-emphasis mb-3">{{ phase0HintText }}</p>
+              <p v-else class="text-caption text-medium-emphasis mb-3">{{ t('readyHint') }}</p>
+              <div class="mb-3">
+                <div class="text-caption font-weight-medium mb-1">{{ t('readyListTitle') }}</div>
+                <v-list density="compact" class="py-0 bg-transparent">
+                  <v-list-item
+                    v-for="row in probeSetupReadinessRows"
+                    :key="row.id"
+                    class="px-0 min-height-0"
+                    density="compact"
+                  >
+                    <template #prepend>
+                      <v-icon
+                        size="small"
+                        :color="row.ok ? 'success' : row.severity === 'error' ? 'error' : 'warning'"
+                        class="mr-2"
+                      >
+                        {{ row.ok ? 'mdi-check-circle' : row.severity === 'error' ? 'mdi-close-circle' : 'mdi-alert' }}
+                      </v-icon>
+                    </template>
+                    <v-list-item-title class="text-caption text-wrap">{{ row.label }}</v-list-item-title>
+                  </v-list-item>
+                </v-list>
+              </div>
+              <div v-if="needsProbeDatumSetup" class="d-flex flex-wrap ga-2 mb-3">
+                <v-chip size="small" :color="toolSetterPosSet ? 'success' : 'warning'" variant="outlined">
+                  {{ t('chipToolSetter') }}: {{ toolSetterPosDisplay }}
+                </v-chip>
+                <v-chip v-if="toolSetterV2" size="small" color="info" variant="outlined">
+                  {{ t('chipRefSide') }}: {{ toolSetterRefSideDisplay }}
+                </v-chip>
+                <v-chip v-if="toolSetterV2 && toolSetterRefPadPreview" size="small" color="info" variant="tonal">
+                  {{ toolSetterRefPadPreview }}
+                </v-chip>
+                <v-chip size="small" :color="touchProbeRefPosSet ? 'success' : 'warning'" variant="outlined">
+                  {{ t('chipRefPos') }}: {{ touchProbeRefPosDisplay }}
+                </v-chip>
+                <v-chip size="small" :color="deltaMachineSet ? 'success' : 'warning'" variant="outlined">
+                  {{ t('chipDelta') }}: {{ deltaMachineDisplay }}
+                </v-chip>
+              </div>
               <v-row density="compact">
                 <v-col cols="12" md="4">
-                  <v-select
-                    v-model="blockDeflectFace"
-                    :items="blockFaceItems"
-                    item-title="title"
-                    item-value="value"
-                    :label="$t('plugins.nxt.panels.calibration.blockFace')"
-                    density="compact"
+                  <v-btn
+                    block
+                    color="primary"
+                    :disabled="uiFrozen || !isConnected || !canRunM5016"
+                    :loading="datumBusy"
+                    @click="runDatumSetup"
+                  >
+                    {{ t('runM5016') }}
+                  </v-btn>
+                </v-col>
+                <v-col cols="12" md="4">
+                  <v-btn
+                    block
+                    color="secondary"
                     variant="outlined"
-                    hide-details
-                  />
+                    :disabled="uiFrozen || !isConnected || !canEnableProbeFromPhase0"
+                    :loading="probeLoadBusy"
+                    @click="parkAndLoadProbe"
+                  >
+                    {{ t('enableProbe') }}
+                  </v-btn>
                 </v-col>
-                <v-col cols="6" md="3">
-                  <v-text-field
-                    :model-value="defActual"
-                    type="number"
-                    step="0.001"
-                    density="compact"
-                    variant="outlined"
-                    :label="$t('plugins.nxt.panels.calibration.actualDim')"
-                    hide-details
-                    readonly
-                  />
-                </v-col>
-                <v-col cols="6" md="3">
-                  <v-text-field
-                    v-model.number="defMeasured"
-                    type="number"
-                    step="0.001"
-                    density="compact"
-                    variant="outlined"
-                    :label="$t('plugins.nxt.panels.calibration.measuredSpan')"
-                    hide-details
-                  />
-                </v-col>
-                <v-col cols="12" md="2" class="d-flex align-center">
-                  <span class="text-caption">{{ defPreview }}</span>
-                </v-col>
-                <v-col cols="12" md="3">
-                  <v-btn block color="primary" :disabled="defProposed == null" @click="applyDeflection">
-                    {{ $t('plugins.nxt.panels.calibration.applyDeflection') }}
+                <v-col cols="12" md="4">
+                  <v-btn
+                    block
+                    variant="tonal"
+                    :disabled="uiFrozen || !isConnected || !deltaMachineSet"
+                    :loading="saving"
+                    @click="saveCalibration"
+                  >
+                    {{ t('saveDatum') }}
                   </v-btn>
                 </v-col>
               </v-row>
+              <v-alert v-if="!canRunM5016 && isConnected" type="error" density="compact" variant="tonal" class="mt-3 mb-0">
+                {{ t('readyBlockM5016') }}
+              </v-alert>
               <v-alert
-                v-if="defWarnings.length"
+                v-else-if="!canEnableProbeFromPhase0 && isConnected"
                 type="warning"
                 density="compact"
-                variant="outlined"
-                class="mt-2"
+                variant="tonal"
+                class="mt-3 mb-0"
               >
-                <div v-for="(w, i) in defWarnings" :key="i">{{ w }}</div>
+                <div>{{ t('readyBlockEnableProbe') }}</div>
+                <ul v-if="enableProbeBlockerLabels.length" class="text-caption mt-2 mb-0 pl-4">
+                  <li v-for="(line, i) in enableProbeBlockerLabels" :key="i">{{ line }}</li>
+                </ul>
+              </v-alert>
+              <v-alert v-if="needsProbeDatumSetup" type="warning" density="compact" variant="outlined" class="mt-3 mb-0">
+                {{ t('phase0BlocksProbe') }}
               </v-alert>
             </template>
           </v-expansion-panel-text>
         </v-expansion-panel>
 
-        <!-- Phase 2 (manual only) — zero / away 8-16-24 / return -->
-        <v-expansion-panel v-if="calMode === 'manual'" value="2" :disabled="touchProbeBlocksLaterPhases">
-          <v-expansion-panel-title>{{ $t('plugins.nxt.panels.calibration.phase1Title') }}</v-expansion-panel-title>
+        <!-- 1. Backlash with a dial indicator -->
+        <v-expansion-panel value="1">
+          <v-expansion-panel-title>
+            <span class="mr-2">{{ t('backlash.title') }}</span>
+            <v-chip size="x-small" variant="tonal" :color="stepChip('1').color">{{ stepChip('1').text }}</v-chip>
+          </v-expansion-panel-title>
           <v-expansion-panel-text>
-            <p class="text-caption mb-2">{{ $t('plugins.nxt.panels.calibration.phase1Hint') }}</p>
-            <p class="text-caption text-grey mb-2">{{ $t('plugins.nxt.panels.calibration.residualSignHint') }}</p>
+            <p class="text-caption mb-2">{{ t('backlash.hint') }}</p>
+            <p class="text-caption mb-3">
+              {{ session.backlashAxis === 'Z' ? t('backlash.setupZ') : t('backlash.setup') }}
+            </p>
+            <div class="d-flex flex-wrap align-center ga-4 mb-3">
+              <div>
+                <div class="text-caption mb-1">{{ t('backlash.axis') }}</div>
+                <v-btn-toggle
+                  v-model="session.backlashAxis"
+                  mandatory
+                  density="compact"
+                  color="primary"
+                  divided
+                  :disabled="busy != null"
+                >
+                  <v-btn value="X">X</v-btn>
+                  <v-btn value="Y">Y</v-btn>
+                  <v-btn value="Z">Z</v-btn>
+                </v-btn-toggle>
+              </div>
+              <div v-if="session.backlashAxis !== 'Z'">
+                <div class="text-caption mb-1">{{ t('backlash.side') }}</div>
+                <v-btn-toggle
+                  v-model="session.dialSide"
+                  mandatory
+                  density="compact"
+                  color="primary"
+                  divided
+                  :disabled="busy != null"
+                >
+                  <v-btn :value="1">{{ t('backlash.sidePlus', { axis: session.backlashAxis }) }}</v-btn>
+                  <v-btn :value="-1">{{ t('backlash.sideMinus', { axis: session.backlashAxis }) }}</v-btn>
+                </v-btn-toggle>
+              </div>
+            </div>
+            <v-btn
+              color="primary"
+              class="mb-1"
+              :loading="busy === 'backlash'"
+              :disabled="!canRunMacro"
+              @click="runBacklash(false)"
+            >
+              {{ t('backlash.run', { axis: session.backlashAxis }) }}
+            </v-btn>
+            <p class="text-caption text-medium-emphasis mb-3">{{ t('backlash.runHint', { axis: session.backlashAxis }) }}</p>
+
+            <template v-if="backlashResult != null">
+              <p class="text-body-2 mb-2">
+                {{
+                  t('backlash.result', {
+                    axis: session.backlashAxis,
+                    value: fmt(backlashResult.backlash, 3),
+                    pairs: backlashResult.pairs,
+                    min: fmt(backlashResult.min, 3),
+                    max: fmt(backlashResult.max, 3),
+                    now: fmt(liveBacklash[session.backlashAxis], 3)
+                  })
+                }}
+              </p>
+              <cal-change-card
+                v-if="!backlashApplied"
+                :rows="backlashRows"
+                :warnings="backlashWarnings"
+                :busy="busy === 'apply'"
+                :disabled="!canApplyNow"
+                class="mb-3"
+                @apply="applyBacklashValue(session.backlashAxis, backlashProposed)"
+                @cancel="cancelBacklash"
+              />
+              <v-alert v-else type="success" density="compact" variant="tonal" class="mb-3">
+                {{ t('chip.applied') }}: {{ t('card.rowBacklash', { axis: session.backlashAxis }) }}
+                {{ fmt(liveBacklash[session.backlashAxis], 3) }} mm
+              </v-alert>
+
+              <p class="text-caption mb-2">{{ t('backlash.check') }}</p>
+              <v-btn
+                variant="outlined"
+                color="primary"
+                class="mb-2"
+                :loading="busy === 'backlashCheck'"
+                :disabled="!canRunMacro"
+                @click="runBacklash(true)"
+              >
+                {{ t('backlash.runCheck', { axis: session.backlashAxis }) }}
+              </v-btn>
+              <template v-if="backlashVerdict != null">
+                <v-alert
+                  v-if="backlashVerdict.verdict === 'pass'"
+                  type="success"
+                  density="compact"
+                  variant="tonal"
+                  class="mb-2"
+                >
+                  {{ t('backlash.checkPass', { value: fmt(backlashCheckSpread, 3) }) }}
+                </v-alert>
+                <v-alert
+                  v-else-if="backlashVerdict.verdict === 'unknown'"
+                  type="warning"
+                  density="compact"
+                  variant="tonal"
+                  class="mb-2"
+                >
+                  {{ t('backlash.checkUnknown', { axis: session.backlashAxis }) }}
+                </v-alert>
+                <v-alert v-else type="warning" density="compact" variant="tonal" class="mb-2">
+                  <div class="d-flex flex-wrap align-center justify-space-between ga-2">
+                    <span>
+                      {{
+                        t(backlashVerdict.verdict === 'tooSmall' ? 'backlash.checkTooSmall' : 'backlash.checkTooLarge', {
+                          value: fmt(Math.abs(backlashCheckM), 3),
+                          proposed: fmt(backlashVerdict.proposed, 3)
+                        })
+                      }}
+                    </span>
+                    <v-btn
+                      size="small"
+                      color="primary"
+                      :loading="busy === 'apply'"
+                      :disabled="!canApplyNow || backlashVerdict.proposed == null"
+                      @click="applyBacklashValue(session.backlashAxis, round(backlashVerdict.proposed ?? 0, 3))"
+                    >
+                      {{ t('backlash.applyValue', { value: fmt(backlashVerdict.proposed, 3) }) }}
+                    </v-btn>
+                  </div>
+                </v-alert>
+              </template>
+            </template>
+          </v-expansion-panel-text>
+        </v-expansion-panel>
+
+        <!-- 2. The 1-2-3 block in two positions -->
+        <v-expansion-panel value="2">
+          <v-expansion-panel-title>
+            <span class="mr-2">{{ t('block.title') }}</span>
+            <v-chip size="x-small" variant="tonal" :color="stepChip('2').color">{{ stepChip('2').text }}</v-chip>
+          </v-expansion-panel-title>
+          <v-expansion-panel-text>
+            <p class="text-caption mb-3">{{ t('block.hint') }}</p>
+            <v-alert v-if="!touchProbeReady" type="info" density="compact" variant="outlined" class="mb-3">
+              {{ t('needProbe') }}
+            </v-alert>
+            <v-row density="compact">
+              <v-col v-for="pos in [1, 2]" :key="'pos' + pos" cols="12" md="6">
+                <v-card variant="outlined" class="pa-3 h-100">
+                  <div class="text-subtitle-2 mb-1">{{ t(`block.pos${pos}Title`) }}</div>
+                  <div class="d-flex flex-wrap ga-3">
+                    <cal-block-diagram
+                      :pos="pos === 1 ? 1 : 2"
+                      :label="t(`block.pos${pos}Title`)"
+                      :side-note="t('block.sideNote')"
+                    />
+                    <p class="text-caption flex-1-1" style="min-width: 160px">{{ t(`block.pos${pos}`) }}</p>
+                  </div>
+                  <div class="d-flex flex-wrap align-center ga-2 mt-2">
+                    <v-btn
+                      color="primary"
+                      size="small"
+                      :loading="busy === (pos === 1 ? 'p1' : 'p2')"
+                      :disabled="!canProbe || (pos === 2 && session.blockP1 == null)"
+                      @click="runBlock(pos === 1 ? 1 : 2)"
+                    >
+                      {{ t(`block.pos${pos}Button`) }}
+                    </v-btn>
+                    <template v-if="blockRunFor(pos) != null">
+                      <v-chip size="x-small" variant="tonal" color="success">{{ t('chip.measured') }}</v-chip>
+                      <span class="text-caption">
+                        {{ t('block.sizes', { x: fmt(blockRunFor(pos)!.x, 3), y: fmt(blockRunFor(pos)!.y, 3) }) }}
+                      </span>
+                    </template>
+                  </div>
+                </v-card>
+              </v-col>
+            </v-row>
+            <cal-change-card
+              v-if="session.blockP1 != null"
+              class="mt-3"
+              :title="t('block.proposed')"
+              tickable
+              :rows="blockRows"
+              :warnings="blockWarnings"
+              :error="blockError"
+              :footer="t('block.footer')"
+              :apply-label="t('card.applySelected')"
+              :busy="busy === 'apply'"
+              :disabled="!canApplyNow"
+              @toggle="toggleBlockTick"
+              @apply="applyBlock"
+              @cancel="cancelBlock"
+            />
+          </v-expansion-panel-text>
+        </v-expansion-panel>
+
+        <!-- 3. Z steps/mm -->
+        <v-expansion-panel value="3">
+          <v-expansion-panel-title>
+            <span class="mr-2">{{ t('z.title') }}</span>
+            <v-chip size="x-small" variant="tonal" :color="stepChip('3').color">{{ stepChip('3').text }}</v-chip>
+          </v-expansion-panel-title>
+          <v-expansion-panel-text>
+            <p class="text-caption mb-2">{{ t('z.hint') }}</p>
+            <p class="text-caption text-medium-emphasis mb-3">{{ t('z.probeClear') }}</p>
+            <v-alert v-if="!touchProbeReady" type="info" density="compact" variant="outlined" class="mb-3">
+              {{ t('needProbe') }}
+            </v-alert>
+            <v-btn color="primary" class="mb-3" :loading="busy === 'z'" :disabled="!canProbe" @click="runZ">
+              {{ t('z.run') }}
+            </v-btn>
+            <template v-if="session.zMeas != null && zResult != null">
+              <p class="text-body-2 mb-2">
+                {{ t('z.result', { d: fmt(zTopMinusBed, 3), h: fmt(blockSizes.inch2, 2) }) }}
+              </p>
+              <cal-change-card
+                tickable
+                :rows="zRows"
+                :warnings="zWarnings"
+                :error="zError"
+                :apply-label="zSmall ? t('z.applyAnyway') : t('card.apply')"
+                :busy="busy === 'apply'"
+                :disabled="!canApplyNow"
+                @toggle="zTicked = $event.ticked"
+                @apply="applyZ"
+                @cancel="session.zMeas = null"
+              />
+            </template>
+          </v-expansion-panel-text>
+        </v-expansion-panel>
+
+        <!-- 4. Check and save -->
+        <v-expansion-panel value="4">
+          <v-expansion-panel-title>
+            <span class="mr-2">{{ t('check.title') }}</span>
+            <v-chip size="x-small" variant="tonal" :color="stepChip('4').color">{{ stepChip('4').text }}</v-chip>
+          </v-expansion-panel-title>
+          <v-expansion-panel-text>
+            <ol class="cal-check-list text-body-2">
+              <li class="mb-3">
+                <p class="mb-1">
+                  {{ t('check.recheck', { long: fmt(blockSizes.inch3, 2), short: fmt(blockSizes.inch1, 2) }) }}
+                </p>
+                <div class="d-flex flex-wrap align-center ga-2">
+                  <v-btn size="small" color="primary" :loading="busy === 'check'" :disabled="!canProbe" @click="runCheck('check')">
+                    {{ t('check.measure') }}
+                  </v-btn>
+                  <template v-if="recheck != null && session.blockCheck != null">
+                    <span class="text-caption">
+                      {{ t('block.sizes', { x: fmt(session.blockCheck.x, 3), y: fmt(session.blockCheck.y, 3) }) }}
+                    </span>
+                    <v-chip size="x-small" variant="tonal" :color="recheck.ok ? 'success' : 'warning'">
+                      {{ recheck.ok ? t('check.passed') : t('chip.toDo') }}
+                    </v-chip>
+                  </template>
+                </div>
+                <template v-if="recheck != null && !recheck.ok">
+                  <v-alert
+                    v-for="off in recheckOff"
+                    :key="'off' + off.axis"
+                    type="warning"
+                    density="compact"
+                    variant="tonal"
+                    class="mt-2"
+                  >
+                    {{ t('check.off', { axis: off.axis, d: signed(off.d, 3) }) }}
+                  </v-alert>
+                </template>
+              </li>
+              <li class="mb-3">
+                <p class="mb-1">{{ t('check.far') }}</p>
+                <div class="d-flex flex-wrap align-center ga-2">
+                  <v-btn
+                    size="small"
+                    variant="outlined"
+                    color="primary"
+                    :loading="busy === 'far'"
+                    :disabled="!canProbe || session.blockCheck == null"
+                    @click="runCheck('far')"
+                  >
+                    {{ t('check.measure') }}
+                  </v-btn>
+                  <span v-if="session.blockCheck == null" class="text-caption text-medium-emphasis">
+                    {{ t('check.farNeedsFirst') }}
+                  </span>
+                  <template v-else-if="far != null">
+                    <span class="text-caption">{{ t('check.farResult', { dx: signed(far.dX, 3), dy: signed(far.dY, 3) }) }}</span>
+                    <v-chip v-if="far.differs.length === 0" size="x-small" variant="tonal" color="success">
+                      {{ t('check.farEven') }}
+                    </v-chip>
+                  </template>
+                </div>
+                <template v-if="far != null">
+                  <v-alert
+                    v-for="axis in far.differs"
+                    :key="'far' + axis"
+                    type="info"
+                    density="compact"
+                    variant="tonal"
+                    class="mt-2"
+                  >
+                    {{ t('check.farDiffers', { axis, d: fmt(Math.abs(axis === 'X' ? far.dX : far.dY), 3) }) }}
+                  </v-alert>
+                </template>
+              </li>
+              <li class="mb-3">
+                <p class="mb-1">{{ t('check.repeat') }}</p>
+                <v-btn
+                  size="small"
+                  variant="outlined"
+                  color="primary"
+                  :loading="busy === 'm6523'"
+                  :disabled="!canProbe"
+                  @click="runRepeatability"
+                >
+                  {{ t('runM6523') }}
+                </v-btn>
+              </li>
+              <li>
+                <p class="mb-1">{{ t('check.save') }}</p>
+                <ul v-if="notSavedItems.length" class="text-caption mb-2">
+                  <li v-for="item in notSavedItems" :key="item">{{ item }}</li>
+                </ul>
+                <p v-else class="text-caption text-medium-emphasis mb-2">{{ t('check.nothingToSave') }}</p>
+                <v-alert v-if="basisState === 'stale'" type="warning" density="compact" variant="tonal" class="mb-2">
+                  {{ t('saveBlockedStale') }}
+                </v-alert>
+                <v-btn
+                  color="primary"
+                  :loading="saving"
+                  :disabled="uiFrozen || !isConnected || !canSaveCalibration || busy != null"
+                  @click="saveCalibration"
+                >
+                  {{ t('save') }}
+                </v-btn>
+              </li>
+            </ol>
+          </v-expansion-panel-text>
+        </v-expansion-panel>
+
+        <!-- A axis (MosFourthAxis), unchanged -->
+        <v-expansion-panel v-if="rotaryAvailable" value="A">
+          <v-expansion-panel-title>{{ t('rotarySection') }}</v-expansion-panel-title>
+          <v-expansion-panel-text>
+            <p class="text-caption text-medium-emphasis mb-3">{{ t('rotaryHint') }}</p>
             <v-row density="compact">
               <v-col cols="12" md="4">
+                <v-btn block color="primary" variant="outlined" :disabled="uiFrozen" @click="runRotary(cmdM4912ProbeYFlatness())">
+                  {{ t('runM4912') }}
+                </v-btn>
+              </v-col>
+              <v-col cols="12" md="4">
+                <v-btn block color="primary" variant="outlined" :disabled="uiFrozen" @click="runRotary(cmdM4910ProbeYCenter())">
+                  {{ t('runM4910') }}
+                </v-btn>
+              </v-col>
+              <v-col cols="12" md="4">
                 <v-select
-                  v-model="p1FaceAway"
-                  :items="p1FaceAwayItems"
-                  item-title="title"
+                  v-model="session.rotaryWcs"
+                  :items="wcsOptions"
+                  item-title="text"
                   item-value="value"
-                  :label="$t('plugins.nxt.panels.calibration.blockFaceAway')"
                   density="compact"
                   variant="outlined"
                   hide-details
-                  :disabled="selectedAxis === 'A'"
+                  :label="t('rotaryWcs')"
+                  class="mb-2"
                 />
-              </v-col>
-              <v-col cols="12" md="4" class="d-flex align-center">
-                <v-checkbox
-                  v-model="p1Repeat3x"
-                  density="compact"
-                  hide-details
-                  :label="$t('plugins.nxt.panels.calibration.repeat3x')"
-                />
-              </v-col>
-              <v-col cols="12" md="4">
                 <v-btn
                   block
                   color="primary"
-                  :disabled="!canRunP1Motion || uiFrozen"
-                  :loading="p1MotionBusy"
-                  @click="runPhase1MotionTest"
+                  variant="outlined"
+                  :disabled="uiFrozen"
+                  @click="runRotary(cmdM4807ApplyY0(session.rotaryWcs))"
                 >
-                  {{ $t('plugins.nxt.panels.calibration.runMotionTest') }}
+                  {{ t('runM4807') }}
                 </v-btn>
               </v-col>
             </v-row>
-            <p class="text-caption text-grey mt-2 mb-2">{{ $t('plugins.nxt.panels.calibration.runMotionTestHint') }}</p>
-
-            <cal-travel-results
-              v-if="calMode === 'manual'"
-              :legs="travelLegs"
-              :classification="travelClassification"
-              :apply-disabled="travelClassification == null || travelClassification.proposedBacklash == null || uiFrozen || selectedAxis === 'A'"
-              @apply-backlash="applyTravelBacklash"
-            />
-            <div class="d-flex justify-end mt-3">
-              <v-btn variant="text" size="small" @click="skipPhase('2')">
-                {{ $t('plugins.nxt.panels.calibration.skipPhase') }}
-              </v-btn>
-            </div>
-          </v-expansion-panel-text>
-        </v-expansion-panel>
-
-        <!-- Phase 3 — dual-dimension steps (manual + probe; not A) -->
-        <v-expansion-panel
-          value="3"
-          :disabled="touchProbeBlocksLaterPhases || selectedAxis === 'A'"
-        >
-          <v-expansion-panel-title>{{ $t('plugins.nxt.panels.calibration.phase2Title') }}</v-expansion-panel-title>
-          <v-expansion-panel-text>
-            <v-alert
-              v-if="selectedAxis === 'A'"
-              type="warning"
-              density="compact"
-              variant="outlined"
-              class="mb-2"
-            >
-              {{ $t('plugins.nxt.panels.calibration.axisANoLinearCal') }}
-            </v-alert>
-            <p class="text-caption mb-2">{{ $t('plugins.nxt.panels.calibration.phase2Hint') }}</p>
-            <v-row density="compact">
-              <v-col cols="12" md="4">
-                <v-select
-                  v-model="blockFacePair"
-                  :items="blockFacePairItems"
-                  item-title="title"
-                  item-value="value"
-                  :label="$t('plugins.nxt.panels.calibration.blockFacePair')"
-                  density="compact"
-                  variant="outlined"
-                  hide-details
-                />
-              </v-col>
-              <v-col cols="6" md="4" class="d-flex align-center">
-                <v-chip size="small" variant="outlined" class="mr-2">
-                  {{ $t('plugins.nxt.panels.calibration.actual1') }}: {{ refDim1.toFixed(1) }} mm
-                </v-chip>
-                <v-chip size="small" variant="outlined">
-                  {{ $t('plugins.nxt.panels.calibration.actual2') }}: {{ refDim2.toFixed(1) }} mm
-                </v-chip>
-              </v-col>
-            </v-row>
-            <v-row density="compact" class="mt-2">
-              <v-col cols="6" md="3">
-                <v-text-field
-                  :model-value="p2Face1Left"
-                  type="number"
-                  step="0.001"
-                  density="compact"
-                  variant="outlined"
-                  :label="$t('plugins.nxt.panels.calibration.face1Left')"
-                  hide-details
-                  readonly
-                />
-              </v-col>
-              <v-col cols="6" md="3">
-                <v-text-field
-                  :model-value="p2Face1Right"
-                  type="number"
-                  step="0.001"
-                  density="compact"
-                  variant="outlined"
-                  :label="$t('plugins.nxt.panels.calibration.face1Right')"
-                  hide-details
-                  readonly
-                />
-              </v-col>
-              <v-col cols="6" md="3">
-                <v-text-field
-                  :model-value="p2Face2Left"
-                  type="number"
-                  step="0.001"
-                  density="compact"
-                  variant="outlined"
-                  :label="$t('plugins.nxt.panels.calibration.face2Left')"
-                  hide-details
-                  readonly
-                />
-              </v-col>
-              <v-col cols="6" md="3">
-                <v-text-field
-                  :model-value="p2Face2Right"
-                  type="number"
-                  step="0.001"
-                  density="compact"
-                  variant="outlined"
-                  :label="$t('plugins.nxt.panels.calibration.face2Right')"
-                  hide-details
-                  readonly
-                />
-              </v-col>
-            </v-row>
-            <v-row density="compact" class="mt-1">
-              <v-col cols="6" md="3">
-                <v-text-field
-                  :model-value="effectiveP2Measured1"
-                  type="number"
-                  step="0.001"
-                  density="compact"
-                  variant="outlined"
-                  :label="$t('plugins.nxt.panels.calibration.measured1')"
-                  hide-details
-                  readonly
-                />
-              </v-col>
-              <v-col cols="6" md="3">
-                <v-text-field
-                  :model-value="effectiveP2Measured2"
-                  type="number"
-                  step="0.001"
-                  density="compact"
-                  variant="outlined"
-                  :label="$t('plugins.nxt.panels.calibration.measured2')"
-                  hide-details
-                  readonly
-                />
-              </v-col>
-              <v-col v-if="calMode === 'manual'" cols="12" md="6" class="d-flex align-center">
-                <v-checkbox
-                  v-model="p2UseManualSpans"
-                  density="compact"
-                  hide-details
-                  :label="$t('plugins.nxt.panels.calibration.manualSpanOverride')"
-                />
-              </v-col>
-            </v-row>
-            <v-row v-if="calMode === 'manual' && p2UseManualSpans" density="compact" class="mt-1">
-              <v-col cols="6" md="3">
-                <v-text-field v-model.number="p2Measured1" type="number" step="0.001" density="compact" variant="outlined"
-                  :label="$t('plugins.nxt.panels.calibration.manualSpan1')" hide-details />
-              </v-col>
-              <v-col cols="6" md="3">
-                <v-text-field v-model.number="p2Measured2" type="number" step="0.001" density="compact" variant="outlined"
-                  :label="$t('plugins.nxt.panels.calibration.manualSpan2')" hide-details />
-              </v-col>
-            </v-row>
-            <v-row v-if="calMode === 'manual'" density="compact" class="mt-2">
-              <v-col cols="12" md="4">
-                <v-text-field v-model.number="probeTarget" type="number" step="0.001" density="compact" variant="outlined"
-                  :label="$t('plugins.nxt.panels.calibration.probeTarget')" hide-details
-                  :disabled="!touchProbeReady" />
-              </v-col>
-              <v-col cols="6" md="4">
-                <v-btn
-                  block
-                  variant="outlined"
-                  :disabled="!touchProbeReady || uiFrozen || touchProbeBlocksLaterPhases || !probeToolLoaded"
-                  @click="sendG6512"
-                >
-                  {{ $t('plugins.nxt.panels.calibration.runG6512Jog') }}
-                </v-btn>
-              </v-col>
-            </v-row>
-            <v-row density="compact" class="mt-1">
-              <v-col cols="6" md="3">
-                <v-btn
-                  block
-                  variant="outlined"
-                  size="small"
-                  :disabled="!canProbeCaptureFace"
-                  :loading="p2CaptureBusy === 'l1'"
-                  @click="onCaptureFace('l1')"
-                >
-                  {{ calMode === 'probe'
-                    ? $t('plugins.nxt.panels.calibration.probeCaptureL1')
-                    : $t('plugins.nxt.panels.calibration.captureL1') }}
-                </v-btn>
-              </v-col>
-              <v-col cols="6" md="3">
-                <v-btn
-                  block
-                  variant="outlined"
-                  size="small"
-                  :disabled="!canProbeCaptureFace"
-                  :loading="p2CaptureBusy === 'r1'"
-                  @click="onCaptureFace('r1')"
-                >
-                  {{ calMode === 'probe'
-                    ? $t('plugins.nxt.panels.calibration.probeCaptureR1')
-                    : $t('plugins.nxt.panels.calibration.captureR1') }}
-                </v-btn>
-              </v-col>
-              <v-col cols="6" md="3">
-                <v-btn
-                  block
-                  variant="outlined"
-                  size="small"
-                  :disabled="!canProbeCaptureFace"
-                  :loading="p2CaptureBusy === 'l2'"
-                  @click="onCaptureFace('l2')"
-                >
-                  {{ calMode === 'probe'
-                    ? $t('plugins.nxt.panels.calibration.probeCaptureL2')
-                    : $t('plugins.nxt.panels.calibration.captureL2') }}
-                </v-btn>
-              </v-col>
-              <v-col cols="6" md="3">
-                <v-btn
-                  block
-                  variant="outlined"
-                  size="small"
-                  :disabled="!canProbeCaptureFace"
-                  :loading="p2CaptureBusy === 'r2'"
-                  @click="onCaptureFace('r2')"
-                >
-                  {{ calMode === 'probe'
-                    ? $t('plugins.nxt.panels.calibration.probeCaptureR2')
-                    : $t('plugins.nxt.panels.calibration.captureR2') }}
-                </v-btn>
-              </v-col>
-            </v-row>
-            <p v-if="calMode === 'probe'" class="text-caption text-grey mt-1">
-              {{ $t('plugins.nxt.panels.calibration.phase2ProbeCaptureHint') }}
-            </p>
-            <p v-if="calMode === 'manual'" class="text-caption text-grey mt-1">{{ $t('plugins.nxt.panels.calibration.runG6512JogHint') }}</p>
-            <div class="d-flex align-center justify-space-between mt-3">
-              <span class="text-caption">{{ p2Preview }}</span>
-              <v-btn color="primary" :disabled="!canApplyP2" @click="applySteps(p2Proposed, 'p2')">
-                {{ $t('plugins.nxt.panels.calibration.applySteps') }}
-              </v-btn>
-            </div>
-            <div class="d-flex justify-end mt-3">
-              <v-btn variant="text" size="small" @click="skipPhase('3')">
-                {{ $t('plugins.nxt.panels.calibration.skipPhase') }}
-              </v-btn>
-            </div>
-          </v-expansion-panel-text>
-        </v-expansion-panel>
-
-        <!-- Phase 4 — backlash refine (probe samples or typed means; both modes) -->
-        <v-expansion-panel
-          value="4"
-          :disabled="touchProbeBlocksLaterPhases || selectedAxis === 'A'"
-        >
-          <v-expansion-panel-title>{{ $t('plugins.nxt.panels.calibration.phase3Title') }}</v-expansion-panel-title>
-          <v-expansion-panel-text>
-            <p class="text-caption mb-2">{{ $t('plugins.nxt.panels.calibration.phase3Hint') }}</p>
-            <p v-if="calMode === 'probe'" class="text-caption text-grey mb-2">
-              {{ $t('plugins.nxt.panels.calibration.phase3ProbeHint') }}
-            </p>
-            <v-alert
-              v-if="selectedAxis === 'A'"
-              type="warning"
-              density="compact"
-              variant="outlined"
-              class="mb-2"
-            >
-              {{ $t('plugins.nxt.panels.calibration.axisANoLinearCal') }}
-            </v-alert>
+            <v-divider class="my-3" />
             <v-row density="compact">
               <v-col cols="6" md="3">
-                <v-text-field v-model.number="blMeanPos" type="number" step="0.001" density="compact" variant="outlined"
-                  :label="$t('plugins.nxt.panels.calibration.meanPositive')" hide-details
-                  :disabled="selectedAxis === 'A'" />
+                <v-text-field
+                  v-model.number="session.aCommanded"
+                  type="number"
+                  step="0.001"
+                  density="compact"
+                  variant="outlined"
+                  :label="t('commanded')"
+                  hide-details
+                />
               </v-col>
               <v-col cols="6" md="3">
-                <v-text-field v-model.number="blMeanNeg" type="number" step="0.001" density="compact" variant="outlined"
-                  :label="$t('plugins.nxt.panels.calibration.meanNegative')" hide-details
-                  :disabled="selectedAxis === 'A'" />
+                <v-text-field
+                  v-model.number="session.aActual"
+                  type="number"
+                  step="0.001"
+                  density="compact"
+                  variant="outlined"
+                  :label="t('actual')"
+                  hide-details
+                />
               </v-col>
               <v-col cols="12" md="3" class="d-flex align-center">
-                <span class="text-caption">{{ blPreview }}</span>
+                <span class="text-caption">{{ aStepsPreview }}</span>
               </v-col>
               <v-col cols="12" md="3">
-                <v-btn
-                  block
-                  color="primary"
-                  :disabled="blProposed == null || selectedAxis === 'A' || uiFrozen"
-                  @click="applyBacklash"
-                >
-                  {{ $t('plugins.nxt.panels.calibration.applyBacklash') }}
+                <v-btn block color="primary" :disabled="uiFrozen || aProposed == null" @click="applyASteps">
+                  {{ t('applyM4806') }}
                 </v-btn>
               </v-col>
             </v-row>
-            <v-row density="compact" class="mt-2">
-              <v-col cols="12" md="4">
-                <v-btn
-                  block
-                  variant="outlined"
-                  size="small"
-                  :disabled="!canAddBacklashSample"
-                  @click="addBacklashSample('pos')"
-                >
-                  {{ $t('plugins.nxt.panels.calibration.addSamplePos') }}
-                </v-btn>
-              </v-col>
-              <v-col cols="12" md="4">
-                <v-btn
-                  block
-                  variant="outlined"
-                  size="small"
-                  :disabled="!canAddBacklashSample"
-                  @click="addBacklashSample('neg')"
-                >
-                  {{ $t('plugins.nxt.panels.calibration.addSampleNeg') }}
-                </v-btn>
-              </v-col>
-              <v-col cols="12" md="4">
-                <v-switch
-                  v-model="showScatter"
-                  density="compact"
-                  hide-details
-                  :label="$t('plugins.nxt.panels.calibration.showScatter')"
-                />
-              </v-col>
-            </v-row>
-            <svg
-              v-if="showScatter && scatterPoints.length"
-              class="mt-3"
-              viewBox="0 0 320 120"
-              width="100%"
-              height="120"
-              style="background: rgba(0,0,0,0.04); border-radius: 4px;"
-            >
-              <circle
-                v-for="(pt, i) in scatterPoints"
-                :key="'sc' + i"
-                :cx="pt.x"
-                :cy="pt.y"
-                r="4"
-                :fill="pt.dir === 'pos' ? '#1976D2' : '#E65100'"
-              />
-            </svg>
-            <div class="d-flex justify-end mt-3">
-              <v-btn variant="text" size="small" @click="skipPhase('4')">
-                {{ $t('plugins.nxt.panels.calibration.skipPhase') }}
-              </v-btn>
-            </div>
           </v-expansion-panel-text>
         </v-expansion-panel>
 
-        <!-- Phase 5 -->
-        <v-expansion-panel value="5">
-          <v-expansion-panel-title>{{ $t('plugins.nxt.panels.calibration.phase5Title') }}</v-expansion-panel-title>
+        <!-- Advanced: the block's measured sizes -->
+        <v-expansion-panel value="adv">
+          <v-expansion-panel-title>
+            <span class="mr-2">{{ t('advanced.title') }}</span>
+            <span class="text-caption text-medium-emphasis">
+              {{
+                t(blockSizesMeasured ? 'advanced.sizesMeasured' : 'advanced.sizesNominal', {
+                  long: fmt(blockSizes.inch3, 3),
+                  mid: fmt(blockSizes.inch2, 3),
+                  short: fmt(blockSizes.inch1, 3)
+                })
+              }}
+            </span>
+          </v-expansion-panel-title>
           <v-expansion-panel-text>
-            <p class="text-caption mb-2">{{ $t('plugins.nxt.panels.calibration.phase5Hint') }}</p>
-            <v-btn variant="outlined" class="mb-2" :disabled="!isConnected" @click="sendCode('M6523 B0 C10')">
-              {{ $t('plugins.nxt.panels.calibration.runM6523') }}
-            </v-btn>
-            <ul class="text-caption">
-              <li>{{ $t('plugins.nxt.panels.calibration.verifyDim') }}</li>
-              <li>{{ $t('plugins.nxt.panels.calibration.verifyBl') }}</li>
-              <li>{{ $t('plugins.nxt.panels.calibration.verifyRep') }}</li>
-            </ul>
-            <v-alert v-if="statusMsg" :type="statusType" density="compact" variant="outlined" class="mt-3">
-              {{ statusMsg }}
-            </v-alert>
+            <p class="text-caption mb-3">{{ t('advanced.blockSizes') }}</p>
+            <v-row density="compact">
+              <v-col v-for="(key, i) in ['inch1', 'inch2', 'inch3']" :key="key" cols="12" sm="4">
+                <v-text-field
+                  v-model="sizeText[i]"
+                  type="number"
+                  step="0.001"
+                  density="compact"
+                  variant="outlined"
+                  :label="t(`advanced.${key}`)"
+                  hide-details
+                />
+              </v-col>
+            </v-row>
+            <v-alert v-if="sizeError" type="error" density="compact" variant="tonal" class="mt-2">{{ sizeError }}</v-alert>
+            <div class="d-flex flex-wrap ga-2 mt-3">
+              <v-btn
+                size="small"
+                color="primary"
+                :loading="busy === 'sizes'"
+                :disabled="!isConnected || busy != null || sizeValues == null"
+                @click="applyBlockSizes(sizeValues)"
+              >
+                {{ t('advanced.apply') }}
+              </v-btn>
+              <v-btn
+                size="small"
+                variant="text"
+                :disabled="!isConnected || busy != null || !blockSizesMeasured"
+                @click="applyBlockSizes(null)"
+              >
+                {{ t('advanced.nominal') }}
+              </v-btn>
+            </div>
           </v-expansion-panel-text>
         </v-expansion-panel>
       </v-expansion-panels>
+
+      <v-alert v-if="statusMsg" :type="statusType" density="compact" variant="outlined" class="mt-3">
+        {{ statusMsg }}
+      </v-alert>
     </v-card-text>
   </v-card>
 </template>
@@ -946,30 +698,34 @@ import { defineNxtComponent } from '../base/BaseComponent.vue'
 import { readFirmwareGlobal } from '../../utils/nxtToolChangerOm'
 import {
   roughStepsCorrection,
-  dualDimensionStepsCorrection,
-  backlashFromMeans,
-  deflectionFromSpan,
-  spanFromFaces,
-  meanOf,
-  classifyTravelCalibration,
-  travelCommandedLegs,
-  externalSpanShortfall,
-  implausibleExternalDeflection,
-  negativeDeflectionHint,
-  suspectTipDiameterAsRadius,
-  probeTipDiameterMm,
-  NXT_123_FACE_PAIRS,
-  NXT_123_FACES,
   NXT_123_BLOCK_MM,
-  NXT_123_AXIS_DEFAULTS,
-  nxt123DefaultsForAxis,
   mergeCalAxisVector,
   formatCalAxisVector,
+  formatCalNumberVector,
   customCalPendingKeys,
-  type Nxt123FacePairId,
-  type Nxt123FaceId,
-  type TravelClassification,
-  type TravelLeg
+  readCalAxisVector,
+  readBlockSizesMm,
+  readDeflectionBasisVector,
+  deflectionBasisFromVector,
+  deflectionBasisToVector,
+  deflectionBasisState,
+  liveDeflectionBasis,
+  nominalStepsForPlatform,
+  blockCalibration,
+  zCalibration,
+  dialBacklashFromSummary,
+  backlashCheckVerdict,
+  typedValueChange,
+  blockRecheck,
+  farCornerVerdict,
+  type NxtBlockResult,
+  type NxtBlockSizes,
+  type NxtCalNotice,
+  type NxtDeflectionBasis,
+  type NxtDialResult,
+  type NxtBacklashVerdict,
+  type NxtTypedChange,
+  type NxtZResult
 } from '../../utils/nxtCalibrationMath'
 import {
   isRotaryCalibrationAvailable,
@@ -995,171 +751,168 @@ import {
   type NxtOperatorFaceLabels
 } from '../../utils/nxtOperatorFaces'
 import { persistNxtUserConfig } from '../../utils/nxtUserConfigPersist'
-import { ensureSetFirmwareGlobal, formatOmRhs } from '../../utils/nxtOmEnsureSet'
+import { ensureSetFirmwareGlobal } from '../../utils/nxtOmEnsureSet'
 import {
-  applyCalSessionToPanel,
-  clearWizardProgressKeepConfirm,
-  pickCalSessionFromPanel,
+  blockPosition,
+  clearBlockPositions,
+  clearSessionAfterSave,
+  emptyNxtCalSession,
+  macroReplyError,
+  parseBacklashMeas,
+  parseBlockMeas,
   readNxtCalSession,
-  reconcileDeflectionConfirm,
   writeNxtCalSession,
-  type NxtCalSessionPanelFields
+  type NxtCalBacklashRun,
+  type NxtCalBlockRun,
+  type NxtCalLinearAxis,
+  type NxtCalSession,
+  type NxtCalStep
 } from '../../utils/nxtCalSession'
-import {
-  enableNxtProbeTool,
-  isNxtProbeToolLoaded,
-  resolveNxtProbeToolId
-} from '../../utils/nxtEnableProbe'
+import { enableNxtProbeTool, isNxtProbeToolLoaded, resolveNxtProbeToolId } from '../../utils/nxtEnableProbe'
 import { formatToolLabelFromTools } from '../../utils/nxtLoadedToolStatus'
-import {
-  assessNxtProbeSetupReadiness,
-  type NxtProbeReadinessItem
-} from '../../utils/nxtProbeSetupReadiness'
-import CalTravelResults from './CalTravelResults.vue'
+import { assessNxtProbeSetupReadiness, type NxtProbeReadinessItem } from '../../utils/nxtProbeSetupReadiness'
+import CalStatusTable, {
+  type NxtCalCellKind,
+  type NxtCalStatusCell,
+  type NxtCalStatusRow
+} from './calibration/CalStatusTable.vue'
+import CalChangeCard, { type NxtCalChangeRow } from './calibration/CalChangeCard.vue'
+import CalBlockDiagram from './calibration/CalBlockDiagram.vue'
 
-type AxisLetter = 'X' | 'Y' | 'Z' | 'A'
+type Axis3 = 'X' | 'Y' | 'Z'
+type BusyKind =
+  | 'backlash'
+  | 'backlashCheck'
+  | 'p1'
+  | 'p2'
+  | 'z'
+  | 'check'
+  | 'far'
+  | 'm6523'
+  | 'apply'
+  | 'typed'
+  | 'sizes'
+type BlockTickId = 'stepsX' | 'stepsY' | 'dX' | 'dY'
+
+const AXES3: Axis3[] = ['X', 'Y', 'Z']
+const AXIS_INDEX: Record<Axis3, number> = { X: 0, Y: 1, Z: 2 }
+
+/** The value open in direct entry. */
+type NxtTypedEdit = { kind: NxtCalCellKind; axis: Axis3 }
+/** M5014 is always run with 3 pairs (R3); the panel tells the user so. */
+const BACKLASH_PAIRS = 3
+
+function round(v: number, decimals: number): number {
+  const f = Math.pow(10, decimals)
+  return Math.round(v * f) / f
+}
 
 export default defineNxtComponent({
   name: 'CalibrationPanel',
-  components: { CalTravelResults },
+  components: { CalStatusTable, CalChangeCard, CalBlockDiagram },
   data() {
     return {
-      selectedAxis: 'X' as AxisLetter,
-      openPhase: '1' as string | null,
-      calMode: 'manual' as 'manual' | 'probe',
+      session: emptyNxtCalSession() as NxtCalSession,
+      calSessionHydrating: false,
+      calSessionPersistTimer: null as ReturnType<typeof setTimeout> | null,
       saving: false,
       datumBusy: false,
       probeLoadBusy: false,
-      g9000Busy: false,
+      busy: null as BusyKind | null,
       statusMsg: '',
       statusType: 'info' as 'info' | 'success' | 'error' | 'warning',
-      sessionDeflectionOk: false,
-      needsDeflectionRecheck: false,
-      /** Last confirmed/applied D fingerprint for session restore */
-      confirmedDeflection: null as number[] | null,
-      /** Skip axis/mode watchers while hydrating from nxtCalSession */
-      calSessionHydrating: false,
-      calSessionPersistTimer: null as ReturnType<typeof setTimeout> | null,
-      travelLegs: [] as TravelLeg[],
-      travelClassification: null as TravelClassification | null,
-      // Phase 1 — zero / 8-16-24 / return (face away dir + optional 3×)
-      p1FaceAway: 1 as 1 | -1,
-      p1Repeat3x: false,
-      p1MotionBusy: false,
-      p4ProbeBusy: false,
-      p4DiveMm: 10 as number,
-      defMeasuredX: null as number | null,
-      defMeasuredY: null as number | null,
-      p2CaptureBusy: null as null | 'l1' | 'r1' | 'l2' | 'r2',
-      // Kept for axis-default sync / A rotary commanded elsewhere
-      p1Commanded: NXT_123_AXIS_DEFAULTS.X.p1Commanded as number | null,
-      // Phase 3 — X default pair 2″+3″ (3″ side along X)
-      blockFacePair: NXT_123_AXIS_DEFAULTS.X.facePair as Nxt123FacePairId,
-      p2Face1Left: null as number | null,
-      p2Face1Right: null as number | null,
-      p2Face2Left: null as number | null,
-      p2Face2Right: null as number | null,
-      p2Measured1: null as number | null,
-      p2Measured2: null as number | null,
-      p2UseManualSpans: false,
-      probeTarget: null as number | null,
-      // Phase 3
-      blMeanPos: null as number | null,
-      blMeanNeg: null as number | null,
-      blSamplesPos: [] as number[],
-      blSamplesNeg: [] as number[],
-      showScatter: false,
-      // Phase 4 — X default: 3″ face
-      blockDeflectFace: NXT_123_AXIS_DEFAULTS.X.primaryFace as Nxt123FaceId,
-      defMeasured: null as number | null,
-      // Undo
-      prevSteps: null as number | null,
-      prevBacklash: null as number | null,
-      prevDeflection: null as number[] | null,
-      // Pending for save
-      pendingSteps: {} as Partial<Record<AxisLetter, number>>,
-      pendingBacklash: {} as Partial<Record<AxisLetter, number>>,
-      pendingDeflection: null as number[] | null,
-      // Rotary
-      rotaryWcs: 54,
-      aCommanded: 90 as number | null,
-      aActual: null as number | null,
+      /** Block result tick boxes; null = the row's default. */
+      blockTicks: { stepsX: null, stepsY: null, dX: null, dY: null } as Record<BlockTickId, boolean | null>,
+      /** Z result tick box; null = ticked unless under 0.02%. */
+      zTicked: null as boolean | null,
+      /** Direct entry: the value being typed. */
+      typedEdit: null as NxtTypedEdit | null,
+      typedText: '' as string,
+      /** Advanced: the block sizes being typed {1 in, 2 in, 3 in}. */
+      sizeText: ['', '', ''] as string[],
+      /** Block sizes changed since the last Save (they're saved with the calibration). */
+      blockSizesChanged: false,
       cmdM4912ProbeYFlatness,
       cmdM4910ProbeYCenter,
       cmdM4807ApplyY0
     }
   },
   computed: {
-    rotaryAvailable(): boolean {
-      const model = this.$store.state.machine.model
-      return isRotaryCalibrationAvailable({
-        modelPlugins: model?.plugins as any,
-        settingsPlugins: this.$store.state.settings?.plugins as any,
-        axes: model?.move?.axes as any
-      })
+    globalOm(): unknown {
+      return this.$store.state.machine.model.global
     },
-    axisSelectItems(): Array<{ value: AxisLetter; title: string }> {
-      const items: Array<{ value: AxisLetter; title: string }> = [
-        { value: 'X', title: 'X' },
-        { value: 'Y', title: 'Y' },
-        { value: 'Z', title: 'Z' }
-      ]
-      if (this.rotaryAvailable) {
-        items.push({ value: 'A', title: 'A (rotary)' })
-      }
-      return items
-    },
-    axisIndex(): number {
-      const map: Record<AxisLetter, number> = { X: 0, Y: 1, Z: 2, A: 3 }
-      const axis = this.selectedAxis as AxisLetter
-      return map[axis] ?? 0
-    },
-    currentAxisOm(): { stepsPerMm?: number; backlash?: number } | null {
+    axesOm(): Array<{ stepsPerMm?: number; backlash?: number }> {
       const axes = this.$store.state.machine.model.move?.axes
-      if (!Array.isArray(axes)) return null
-      return axes[this.axisIndex] ?? null
+      return Array.isArray(axes) ? (axes as Array<{ stepsPerMm?: number; backlash?: number }>) : []
     },
-    currentSteps(): number {
-      if (this.selectedAxis === 'A') {
-        const g = this.$store.state.machine.model.global
-        const r = readFirmwareGlobal(g, 'rotaryAStepsPerMm')
-        if (typeof r === 'number' && r > 0) return r
+    liveSteps(): Record<Axis3, number | null> {
+      const out = {} as Record<Axis3, number | null>
+      for (const a of AXES3) {
+        const s = this.axesOm[AXIS_INDEX[a]]?.stepsPerMm
+        out[a] = typeof s === 'number' && s > 0 ? s : null
       }
-      const s = this.currentAxisOm?.stepsPerMm
-      return typeof s === 'number' && s > 0 ? s : 0
+      return out
     },
-    currentBacklash(): number {
-      const b = this.currentAxisOm?.backlash
-      return typeof b === 'number' ? b : 0
+    liveBacklash(): Record<Axis3, number> {
+      const out = {} as Record<Axis3, number>
+      for (const a of AXES3) {
+        const b = this.axesOm[AXIS_INDEX[a]]?.backlash
+        out[a] = typeof b === 'number' && Number.isFinite(b) ? b : 0
+      }
+      return out
     },
-    currentDeflection(): number[] | null {
-      return readConfigDeflectionXY(
-        readFirmwareGlobal(this.$store.state.machine.model.global, 'nxtProbeDeflection')
-      )
+    liveDeflection(): number[] | null {
+      return readConfigDeflectionXY(readFirmwareGlobal(this.globalOm, 'nxtProbeDeflection'))
     },
-    currentStepsDisplay(): string {
-      return this.currentSteps > 0 ? this.currentSteps.toFixed(4) : '—'
+    deflectionSet(): boolean {
+      const d = this.liveDeflection
+      return d != null && !isFactoryZeroDeflection(d)
     },
-    currentBacklashDisplay(): string {
-      return this.currentBacklash.toFixed(4)
+    storedBasis(): NxtDeflectionBasis | null {
+      return deflectionBasisFromVector(readDeflectionBasisVector(readFirmwareGlobal(this.globalOm, 'nxtProbeDeflectionBasis')))
     },
-    deflectionDisplay(): string {
-      const v = this.currentDeflection
-      if (v == null) return '—'
-      const z = v.length >= 3 ? v[2] : v[0]
-      return `X ${v[0].toFixed(4)} / Y ${v[1].toFixed(4)} / Z ${z.toFixed(4)}`
+    liveBasis(): NxtDeflectionBasis | null {
+      return liveDeflectionBasis(this.axesOm)
     },
+    /** The deflection against what it was measured with. */
+    basisState(): 'notMeasured' | 'notRecorded' | 'current' | 'stale' {
+      if (!this.deflectionSet) return 'notMeasured'
+      if (this.liveBasis == null) return 'current'
+      return deflectionBasisState(this.storedBasis, this.liveBasis)
+    },
+    platform(): string | null {
+      const p = readFirmwareGlobal(this.globalOm, 'nxtPlatformProfile')
+      return typeof p === 'string' ? p : null
+    },
+    isCustomPlatform(): boolean {
+      return this.platform === 'custom'
+    },
+    nominal(): Record<Axis3, number> | null {
+      return nominalStepsForPlatform(this.platform)
+    },
+    blockSizesMm(): number[] | null {
+      return readBlockSizesMm(readFirmwareGlobal(this.globalOm, 'nxtCalBlockMm'))
+    },
+    blockSizesMeasured(): boolean {
+      return this.blockSizesMm != null
+    },
+    /** The block's sizes in use: measured (Advanced) or nominal. */
+    blockSizes(): { inch1: number; inch2: number; inch3: number } {
+      const m = this.blockSizesMm
+      return m ? { inch1: m[0], inch2: m[1], inch3: m[2] } : { ...NXT_123_BLOCK_MM }
+    },
+    calSizes(): NxtBlockSizes {
+      return { long: this.blockSizes.inch3, short: this.blockSizes.inch1 }
+    },
+
+    // --- probe and setup (from #131) ---
     touchProbeReady(): boolean {
-      const g = this.$store.state.machine.model.global
-      return (
-        readFirmwareGlobal(g, 'nxtFeatureTouchProbe') === true &&
-        typeof readFirmwareGlobal(g, 'nxtTouchProbeID') === 'number'
-      )
+      const g = this.globalOm
+      return readFirmwareGlobal(g, 'nxtFeatureTouchProbe') === true && typeof readFirmwareGlobal(g, 'nxtTouchProbeID') === 'number'
     },
     probeToolIdResolved(): number {
-      return resolveNxtProbeToolId(this.$store.state.machine.model.global)
+      return resolveNxtProbeToolId(this.globalOm)
     },
-    /** M4000 S human name with T# for Enable Probe copy (`T{n} — {name}`). */
     probeToolLabel(): string {
       const id = this.probeToolIdResolved
       const label = formatToolLabelFromTools(this.$store.state.machine.model.tools, id)
@@ -1171,266 +924,6 @@ export default defineNxtComponent({
       const toolNumRaw = this.currentTool?.number
       const toolNum = typeof toolNumRaw === 'number' ? toolNumRaw : null
       return isNxtProbeToolLoaded(idx, this.probeToolIdResolved, toolNum)
-    },
-    touchProbeId(): number | null {
-      const v = readFirmwareGlobal(this.$store.state.machine.model.global, 'nxtTouchProbeID')
-      return typeof v === 'number' ? v : null
-    },
-    p1FaceAwayItems(): Array<{ value: 1 | -1; title: string }> {
-      const ax = this.selectedAxis
-      return [
-        {
-          value: 1,
-          title: this.$t('plugins.nxt.panels.calibration.faceAwayPlus', [ax]).toString()
-        },
-        {
-          value: -1,
-          title: this.$t('plugins.nxt.panels.calibration.faceAwayMinus', [ax]).toString()
-        }
-      ]
-    },
-    canRunP1Motion(): boolean {
-      if (!this.isConnected || this.uiFrozen) return false
-      if (this.selectedAxis === 'A') return false
-      if (this.touchProbeBlocksLaterPhases) return false
-      return this.p1FaceAway === 1 || this.p1FaceAway === -1
-    },
-    blockFacePairItems(): Array<{ value: Nxt123FacePairId; title: string }> {
-      return (Object.keys(NXT_123_FACE_PAIRS) as Nxt123FacePairId[]).map((id) => ({
-        value: id,
-        title: this.$t(`plugins.nxt.panels.calibration.${NXT_123_FACE_PAIRS[id].labelKey}`).toString()
-      }))
-    },
-    blockFaceItems(): Array<{ value: Nxt123FaceId; title: string }> {
-      return (Object.keys(NXT_123_FACES) as Nxt123FaceId[]).map((id) => ({
-        value: id,
-        title: this.$t(`plugins.nxt.panels.calibration.${NXT_123_FACES[id].labelKey}`).toString()
-      }))
-    },
-    refDim1(): number {
-      return NXT_123_FACE_PAIRS[this.blockFacePair as Nxt123FacePairId].dim1
-    },
-    refDim2(): number {
-      return NXT_123_FACE_PAIRS[this.blockFacePair as Nxt123FacePairId].dim2
-    },
-    defActual(): number {
-      return NXT_123_FACES[this.blockDeflectFace as Nxt123FaceId].mm
-    },
-    effectiveP2Measured1(): number | null {
-      if (
-        !this.p2UseManualSpans &&
-        this.p2Face1Left != null &&
-        this.p2Face1Right != null
-      ) {
-        return spanFromFaces(this.p2Face1Left, this.p2Face1Right)
-      }
-      return this.p2Measured1
-    },
-    effectiveP2Measured2(): number | null {
-      if (
-        !this.p2UseManualSpans &&
-        this.p2Face2Left != null &&
-        this.p2Face2Right != null
-      ) {
-        return spanFromFaces(this.p2Face2Left, this.p2Face2Right)
-      }
-      return this.p2Measured2
-    },
-    p2Proposed(): number | null {
-      if (this.effectiveP2Measured1 == null || this.effectiveP2Measured2 == null) return null
-      return (
-        dualDimensionStepsCorrection(
-          this.currentSteps,
-          this.refDim1,
-          this.refDim2,
-          this.effectiveP2Measured1,
-          this.effectiveP2Measured2
-        ).result?.newSteps ?? null
-      )
-    },
-    p2Preview(): string {
-      const r = dualDimensionStepsCorrection(
-        this.currentSteps,
-        this.refDim1,
-        this.refDim2,
-        this.effectiveP2Measured1 ?? 0,
-        this.effectiveP2Measured2 ?? 0
-      )
-      if (r.errors.length) return r.errors[0]
-      if (!r.result) return ''
-      const w = r.warnings[0] ? ` — ${r.warnings[0]}` : ''
-      return `→ ${r.result.newSteps.toFixed(4)}${w}`
-    },
-    canApplyP2(): boolean {
-      return (
-        this.p2Proposed != null &&
-        this.selectedAxis !== 'A' &&
-        !this.uiFrozen &&
-        !this.touchProbeBlocksLaterPhases
-      )
-    },
-    blProposed(): number | null {
-      if (this.blMeanPos == null || this.blMeanNeg == null) return null
-      return backlashFromMeans(this.blMeanPos, this.blMeanNeg)
-    },
-    blPreview(): string {
-      if (this.blProposed == null) return ''
-      return `→ ${this.blProposed.toFixed(4)} mm`
-    },
-    currentAxisDeflection(): number {
-      const v = this.currentDeflection
-      if (v == null) return 0
-      if (this.selectedAxis === 'Y') return v.length >= 2 ? v[1] : 0
-      if (this.selectedAxis === 'Z') return v.length >= 3 ? v[2] : v.length >= 1 ? v[0] : 0
-      return v.length >= 1 ? v[0] : 0
-    },
-    defProposed(): number | null {
-      if (this.defActual == null || this.defMeasured == null) return null
-      if (this.selectedAxis === 'A') return null
-      return (
-        deflectionFromSpan(this.defMeasured, this.defActual, this.currentAxisDeflection).result
-      )
-    },
-    defPreview(): string {
-      if (this.defProposed == null) return ''
-      return `→ ${this.defProposed.toFixed(4)} mm`
-    },
-    p4DiveItems(): Array<{ value: number; title: string }> {
-      return [
-        { value: 5, title: '5 mm' },
-        { value: 8, title: '8 mm' },
-        { value: 10, title: '10 mm' },
-        { value: 12.7, title: '12.7 mm (½″)' }
-      ]
-    },
-    defProposedX(): number | null {
-      if (this.defMeasuredX == null) return null
-      const cur = this.currentDeflection
-      const curX = cur != null && cur.length >= 1 ? cur[0] : 0
-      return deflectionFromSpan(this.defMeasuredX, NXT_123_BLOCK_MM.inch3, curX).result
-    },
-    defProposedY(): number | null {
-      if (this.defMeasuredY == null) return null
-      const cur = this.currentDeflection
-      const curY = cur != null && cur.length >= 2 ? cur[1] : 0
-      return deflectionFromSpan(this.defMeasuredY, NXT_123_BLOCK_MM.inch2, curY).result
-    },
-    xyDefPreview(): string {
-      const dx = this.defProposedX
-      const dy = this.defProposedY
-      if (dx == null && dy == null) return ''
-      const xs = dx != null ? dx.toFixed(4) : '—'
-      const ys = dy != null ? dy.toFixed(4) : '—'
-      return `→ {${xs}, ${ys}, 0}`
-    },
-    probeTipRadiusFromOm(): number | null {
-      return readConfigNumber(readFirmwareGlobal(this.globalOm, 'nxtProbeTipRadius'))
-    },
-    probeTipRadiusDisplay(): string {
-      const r = this.probeTipRadiusFromOm
-      if (r == null || !Number.isFinite(r)) return ''
-      const dia = probeTipDiameterMm(r)
-      return `${r.toFixed(3)} mm (ball ⌀ ${dia.toFixed(3)} mm)`
-    },
-    xyShortfallDisplay(): string {
-      if (this.defMeasuredX == null || this.defMeasuredY == null) return ''
-      const sx = externalSpanShortfall(this.defMeasuredX, NXT_123_BLOCK_MM.inch3)
-      const sy = externalSpanShortfall(this.defMeasuredY, NXT_123_BLOCK_MM.inch2)
-      return `Short of the block size by X ${sx.toFixed(3)} / Y ${sy.toFixed(3)} mm`
-    },
-    xyDeflectionImplausible(): boolean {
-      const tip = this.probeTipRadiusFromOm
-      const tipSuspect = tip != null && suspectTipDiameterAsRadius(tip)
-      const dxBad =
-        this.defProposedX != null && implausibleExternalDeflection(this.defProposedX)
-      const dyBad =
-        this.defProposedY != null && implausibleExternalDeflection(this.defProposedY)
-      return tipSuspect || dxBad || dyBad
-    },
-    xyDeflectionWarnings(): string[] {
-      const out: string[] = []
-      const cur = this.currentDeflection
-      if (this.defMeasuredX != null) {
-        const curX = cur != null && cur.length >= 1 ? cur[0] : 0
-        out.push(...deflectionFromSpan(this.defMeasuredX, NXT_123_BLOCK_MM.inch3, curX).warnings)
-      }
-      if (this.defMeasuredY != null) {
-        const curY = cur != null && cur.length >= 2 ? cur[1] : 0
-        out.push(...deflectionFromSpan(this.defMeasuredY, NXT_123_BLOCK_MM.inch2, curY).warnings)
-      }
-      const hint = negativeDeflectionHint(this.defProposedX, this.defProposedY)
-      if (hint) out.push(hint)
-      return Array.from(new Set(out))
-    },
-    defWarnings(): string[] {
-      if (this.defActual == null || this.defMeasured == null) return []
-      if (this.selectedAxis === 'A') return []
-      const out: string[] = [
-        ...deflectionFromSpan(this.defMeasured, this.defActual, this.currentAxisDeflection).warnings
-      ]
-      const d = this.defProposed
-      if (d != null) {
-        const hint =
-          this.selectedAxis === 'X'
-            ? negativeDeflectionHint(d, null)
-            : this.selectedAxis === 'Y'
-              ? negativeDeflectionHint(null, d)
-              : null
-        if (hint) out.push(hint)
-      }
-      return Array.from(new Set(out))
-    },
-    canApplyXyDeflection(): boolean {
-      return (
-        this.defProposedX != null &&
-        this.defProposedY != null &&
-        !this.uiFrozen &&
-        this.selectedAxis !== 'A'
-      )
-    },
-    aProposed(): number | null {
-      if (this.aCommanded == null || this.aActual == null) return null
-      return roughStepsCorrection(this.currentSteps, this.aCommanded, this.aActual).result?.newSteps ?? null
-    },
-    aStepsPreview(): string {
-      if (this.aProposed == null) return ''
-      return `→ ${this.aProposed.toFixed(4)}`
-    },
-    wcsOptions(): Array<{ text: string; value: number }> {
-      return [
-        { text: 'G54', value: 54 },
-        { text: 'G55', value: 55 },
-        { text: 'G56', value: 56 },
-        { text: 'G57', value: 57 },
-        { text: 'G58', value: 58 },
-        { text: 'G59', value: 59 },
-        { text: 'G59.1', value: 591 },
-        { text: 'G59.2', value: 592 },
-        { text: 'G59.3', value: 593 }
-      ]
-    },
-    scatterPoints(): Array<{ x: number; y: number; dir: 'pos' | 'neg' }> {
-      const all = [
-        ...this.blSamplesPos.map((v: number) => ({ v, dir: 'pos' as const })),
-        ...this.blSamplesNeg.map((v: number) => ({ v, dir: 'neg' as const }))
-      ]
-      if (!all.length) return []
-      const vals = all.map((a: { v: number; dir: 'pos' | 'neg' }) => a.v)
-      const min = Math.min(...vals)
-      const max = Math.max(...vals)
-      const span = max - min || 1
-      return all.map((a: { v: number; dir: 'pos' | 'neg' }, i: number) => ({
-        x: 20 + (i / Math.max(all.length - 1, 1)) * 280,
-        y: 100 - ((a.v - min) / span) * 80,
-        dir: a.dir
-      }))
-    },
-    isCustomPlatform(): boolean {
-      const p = readFirmwareGlobal(this.$store.state.machine.model.global, 'nxtPlatformProfile')
-      return p === 'custom'
-    },
-    globalOm(): unknown {
-      return this.$store.state.machine.model.global
     },
     toolSetterPosVec(): number[] | null {
       const v = readConfigVector(readFirmwareGlobal(this.globalOm, 'nxtToolSetterPos'))
@@ -1453,10 +946,7 @@ export default defineNxtComponent({
       return readConfigBool(readFirmwareGlobal(this.globalOm, 'nxtToolSetterV2'))
     },
     phase0HintText(): string {
-      if (this.toolSetterV2) {
-        return this.$t('plugins.nxt.panels.calibration.phase0HintV2').toString()
-      }
-      return this.$t('plugins.nxt.panels.calibration.phase0Hint').toString()
+      return this.t(this.toolSetterV2 ? 'phase0HintV2' : 'phase0Hint')
     },
     toolSetterPosDisplay(): string {
       const v = this.toolSetterPosVec
@@ -1475,21 +965,13 @@ export default defineNxtComponent({
       return formatRefDirLabel(refDir, this.operatorFaceLabels)
     },
     toolSetterRefPadPreview(): string {
-      if (!this.toolSetterV2) {
-        return ''
-      }
+      if (!this.toolSetterV2) return ''
       const pos = this.toolSetterPosVec
-      if (!pos || !Number.isFinite(pos[0]) || !Number.isFinite(pos[1])) {
-        return ''
-      }
+      if (!pos || !Number.isFinite(pos[0]) || !Number.isFinite(pos[1])) return ''
       const refDir = readConfigNumber(readFirmwareGlobal(this.globalOm, 'nxtToolSetterRefDir'))
       const xy = computeV2RefPadXY(pos[0], pos[1], refDir)
       const zStr = Number.isFinite(pos[2]) ? computeV2RefPadZ(pos[2]).toFixed(3) : '—'
-      return this.$t('plugins.nxt.panels.calibration.chipRefPadPreview', [
-        xy.x.toFixed(3),
-        xy.y.toFixed(3),
-        zStr
-      ]).toString()
+      return this.t('chipRefPadPreview', [xy.x.toFixed(3), xy.y.toFixed(3), zStr])
     },
     touchProbeRefPosDisplay(): string {
       const v = this.touchProbeRefPosVec
@@ -1510,10 +992,7 @@ export default defineNxtComponent({
     },
     showProbeSetupReadiness(): boolean {
       const g = this.globalOm
-      return (
-        readConfigBool(readFirmwareGlobal(g, 'nxtFeatureTouchProbe')) ||
-        readConfigBool(readFirmwareGlobal(g, 'nxtFeatureToolSetter'))
-      )
+      return readConfigBool(readFirmwareGlobal(g, 'nxtFeatureTouchProbe')) || readConfigBool(readFirmwareGlobal(g, 'nxtFeatureToolSetter'))
     },
     probeSetupReadiness(): ReturnType<typeof assessNxtProbeSetupReadiness> {
       const model = this.$store.state.machine.model as {
@@ -1528,17 +1007,12 @@ export default defineNxtComponent({
         axes: model.move?.axes
       })
     },
-    probeSetupReadinessRows(): Array<{
-      id: string
-      ok: boolean
-      severity: string
-      label: string
-    }> {
+    probeSetupReadinessRows(): Array<{ id: string; ok: boolean; severity: string; label: string }> {
       return this.probeSetupReadiness.items.map((it: NxtProbeReadinessItem) => ({
         id: it.id,
         ok: it.ok,
         severity: it.severity,
-        label: this.$t(`plugins.nxt.panels.calibration.${it.messageKey}`).toString()
+        label: this.t(it.messageKey)
       }))
     },
     canRunM5016(): boolean {
@@ -1548,152 +1022,481 @@ export default defineNxtComponent({
       return this.isConnected && !this.probeSetupReadiness.blockEnableProbe
     },
     enableProbeBlockerLabels(): string[] {
-      return this.probeSetupReadiness.blockEnableProbeReasons.map((key: string) =>
-        this.$t(`plugins.nxt.panels.calibration.${key}`).toString()
-      )
+      return this.probeSetupReadiness.blockEnableProbeReasons.map((key: string) => this.t(key))
     },
     needsProbeDatumSetup(): boolean {
       if (!this.probeAndToolsetterConfigured) return false
       return !this.touchProbeRefPosSet || !this.deltaMachineSet
     },
-    probeModeSelectable(): boolean {
-      return this.touchProbeReady
+
+    // --- what can run ---
+    canRunMacro(): boolean {
+      return this.isConnected && !this.uiFrozen && this.busy == null
     },
-    rawDeflectionValue(): number[] | null {
-      return readConfigDeflectionXY(readFirmwareGlobal(this.globalOm, 'nxtProbeDeflection'))
+    /** Steps 2–4: the touch probe on, its datum set and the probe loaded. */
+    canProbe(): boolean {
+      return this.canRunMacro && this.touchProbeReady && this.probeToolLoaded && !this.needsProbeDatumSetup
     },
-    probeDeflectionReady(): boolean {
-      if (this.sessionDeflectionOk) return true
-      if (this.pendingDeflection != null) {
-        const p = this.pendingDeflection
-        if (
-          p.length >= 3 &&
-          (p[0] !== 0 || p[1] !== 0 || p[2] !== 0)
-        ) {
-          return true
-        }
+    canApplyNow(): boolean {
+      return this.isConnected && !this.uiFrozen && (this.busy == null || this.busy === 'apply')
+    },
+
+    // --- status table ---
+    statusRows(): NxtCalStatusRow[] {
+      return AXES3.map((axis: Axis3) => ({
+        axis,
+        steps: this.stepsCell(axis),
+        backlash: this.backlashCell(axis),
+        deflection: axis === 'Z' ? null : this.deflectionCell(axis)
+      }))
+    },
+    notSavedItems(): string[] {
+      const out: string[] = []
+      for (const a of ['X', 'Y', 'Z', 'A'] as const) {
+        if (this.session.pendingSteps[a] != null) out.push(this.t('list.steps', { axis: a }))
       }
-      return false
-    },
-    /** Touch probe on and D not session-ready — block P1–P3 / G9000 / Save. */
-    touchProbeBlocksLaterPhases(): boolean {
-      return this.touchProbeReady && (!this.probeDeflectionReady || this.needsDeflectionRecheck)
+      for (const a of AXES3) {
+        if (this.session.pendingBacklash[a] != null) out.push(this.t('list.backlash', { axis: a }))
+      }
+      if (this.session.pendingDeflection != null) out.push(this.t('list.deflection'))
+      if (this.blockSizesChanged) out.push(this.t('list.blockSizes'))
+      return out
     },
     canSaveCalibration(): boolean {
       if (this.touchProbeReady) {
-        return this.probeDeflectionReady && !this.needsDeflectionRecheck
+        if (!this.deflectionSet) return false
+        if (this.basisState === 'stale') return false
       }
       return true
     },
-    canConfirmExistingDeflection(): boolean {
-      const v = this.rawDeflectionValue
-      if (v == null || v.length < 2) return false
-      if (!Number.isFinite(v[0]) || !Number.isFinite(v[1])) return false
-      return !isFactoryZeroDeflection([v[0], v[1], 0])
+
+    // --- direct entry ---
+    typedValue(): number | null {
+      const s = String(this.typedText ?? '').trim()
+      if (s === '') return null
+      const n = Number(s)
+      return Number.isFinite(n) ? n : null
     },
-    canRunG9000(): boolean {
-      const xyReady =
-        (this.selectedAxis === 'X' || this.selectedAxis === 'Y') && this.p4DiveMm > 0
-      const zOk = this.selectedAxis === 'Z'
-      return (
-        this.calMode === 'probe' &&
-        this.probeToolLoaded &&
-        this.probeDeflectionReady &&
-        !this.needsDeflectionRecheck &&
-        this.isConnected &&
-        !this.uiFrozen &&
-        this.selectedAxis !== 'A' &&
-        this.touchProbeReady &&
-        (xyReady || zOk)
-      )
+    typedOld(): number | null {
+      const e: NxtTypedEdit | null = this.typedEdit
+      if (e == null) return null
+      if (e.kind === 'steps') return this.liveSteps[e.axis]
+      if (e.kind === 'backlash') return this.liveBacklash[e.axis]
+      const d = this.liveDeflection
+      return d == null ? null : d[AXIS_INDEX[e.axis]]
     },
-    canRunM5017(): boolean {
-      return (
-        this.calMode === 'probe' &&
-        this.touchProbeReady &&
-        this.probeToolLoaded &&
-        this.isConnected &&
-        !this.uiFrozen &&
-        this.p4DiveMm > 0
-      )
+    typedChange(): NxtTypedChange | null {
+      const e: NxtTypedEdit | null = this.typedEdit
+      if (e == null || this.typedValue == null) return null
+      const nominal = e.kind === 'steps' ? (this.nominal?.[e.axis] ?? null) : null
+      return typedValueChange(e.kind, e.axis, this.typedOld, this.typedValue, nominal)
     },
-    canProbeCaptureFace(): boolean {
-      if (!this.isConnected) return false
-      if (this.touchProbeBlocksLaterPhases) return false
-      if (this.calMode !== 'probe') return true
-      // Phase 3 approach assist (M5018) is XY-only; Z fine span remains deferred
-      if (this.selectedAxis !== 'X' && this.selectedAxis !== 'Y') return false
-      return (
-        this.touchProbeReady &&
-        this.probeToolLoaded &&
-        !this.uiFrozen &&
-        this.p4DiveMm > 0
-      )
+    typedNowHint(): string {
+      const e: NxtTypedEdit | null = this.typedEdit
+      if (e == null) return ''
+      const now = this.typedOld == null ? '—' : this.fmt(this.typedOld, e.kind === 'steps' ? 2 : 3)
+      const nom = e.kind === 'steps' && this.nominal ? `, ${this.t('card.nominal', { value: this.nominal[e.axis] })}` : ''
+      return `${this.t('card.colNow')}: ${now}${nom}`
     },
-    canAddBacklashSample(): boolean {
-      return (
-        this.isConnected &&
-        !this.uiFrozen &&
-        this.selectedAxis !== 'A' &&
-        !this.touchProbeBlocksLaterPhases
-      )
+    typedRows(): NxtCalChangeRow[] {
+      const e: NxtTypedEdit | null = this.typedEdit
+      const c = this.typedChange
+      if (e == null || c == null || c.refusal != null || this.typedValue == null) return []
+      const label =
+        e.kind === 'steps'
+          ? this.t('card.rowSteps', { axis: e.axis })
+          : e.kind === 'backlash'
+            ? this.t('card.rowBacklash', { axis: e.axis })
+            : this.t('card.rowDeflection', { axis: e.axis })
+      return [
+        {
+          id: 'typed',
+          label,
+          now: this.typedOld == null ? '—' : this.fmt(this.typedOld, 3),
+          next: this.fmt(this.typedValue, 3),
+          change: c.percentChange != null ? this.pct(c.percentChange) : c.delta != null ? this.signed(c.delta, 3) : '',
+          note: e.kind === 'steps' && this.nominal ? this.t('card.nominal', { value: this.nominal[e.axis] }) : undefined,
+          ticked: true
+        }
+      ]
     },
-    /** Deep-watched blob for debounced nxtCalSession persist */
-    calSessionSnapshot(): NxtCalSessionPanelFields {
-      return pickCalSessionFromPanel(this as unknown as NxtCalSessionPanelFields)
+    typedError(): string | null {
+      const c = this.typedChange
+      return c?.refusal ? this.noticeText(c.refusal) : null
+    },
+    typedWarnings(): string[] {
+      const e: NxtTypedEdit | null = this.typedEdit
+      const c = this.typedChange
+      if (e == null || c == null || c.refusal) return []
+      const out = c.warnings.map((n: NxtCalNotice) => this.noticeText(n))
+      if (e.kind !== 'deflection' && e.axis !== 'Z' && this.deflectionSet) out.push(this.t('typed.marksStale'))
+      if (e.kind === 'deflection') out.push(this.t('typed.recordsBasis'))
+      return out
+    },
+
+    // --- step 1: backlash ---
+    backlashRun(): NxtCalBacklashRun | null {
+      return this.session.backlashMeas[this.session.backlashAxis] ?? null
+    },
+    backlashResult(): NxtDialResult | null {
+      const r = this.backlashRun
+      return r ? dialBacklashFromSummary(r, false) : null
+    },
+    /** The proposal, to the 3 decimals RRF reports. */
+    backlashProposed(): number {
+      return round(this.backlashResult?.backlash ?? 0, 3)
+    },
+    backlashApplied(): boolean {
+      return this.backlashResult != null && Math.abs(this.liveBacklash[this.session.backlashAxis] - this.backlashProposed) < 0.0005
+    },
+    backlashRows(): NxtCalChangeRow[] {
+      if (this.backlashResult == null) return []
+      const axis = this.session.backlashAxis
+      const now = this.liveBacklash[axis]
+      return [
+        {
+          id: 'backlash',
+          label: this.t('card.rowBacklash', { axis }),
+          now: `${this.fmt(now, 3)} mm`,
+          next: `${this.fmt(this.backlashProposed, 3)} mm`,
+          change: this.signed(this.backlashProposed - now, 3),
+          ticked: true
+        }
+      ]
+    },
+    backlashWarnings(): string[] {
+      const r = this.backlashResult
+      if (r == null) return []
+      const out: string[] = []
+      if (r.large) out.push(this.t('notice.backlashLarge'))
+      if (r.mixedSign) out.push(this.t('backlash.mixedSign'))
+      else if (r.scattered) out.push(this.t('backlash.scattered', { value: this.fmt(r.spread, 3) }))
+      return out
+    },
+    backlashCheckRun(): NxtCalBacklashRun | null {
+      return this.session.backlashCheck[this.session.backlashAxis] ?? null
+    },
+    backlashCheckM(): number {
+      return this.backlashCheckRun?.m ?? 0
+    },
+    backlashCheckSpread(): number {
+      const c = this.backlashCheckRun
+      return c ? Math.max(Math.abs(c.min), Math.abs(c.max)) : 0
+    },
+    backlashVerdict(): NxtBacklashVerdict | null {
+      const run = this.backlashRun
+      const check = this.backlashCheckRun
+      if (run == null || check == null) return null
+      return backlashCheckVerdict(run.m, check.m, check.inEffect)
+    },
+
+    // --- step 2: the block ---
+    blockResult(): NxtBlockResult | null {
+      const p1 = this.session.blockP1
+      if (p1 == null) return null
+      const p2 = this.session.blockP2
+      const t = this.blockTicks
+      const opt = (v: boolean | null) => (v == null ? undefined : v)
+      return blockCalibration(blockPosition(p1), p2 ? blockPosition(p2) : null, this.calSizes, {
+        nominal: this.nominal ? { x: this.nominal.X, y: this.nominal.Y } : null,
+        applySteps: { x: opt(t.stepsX), y: opt(t.stepsY) },
+        applyDeflection: { x: opt(t.dX), y: opt(t.dY) }
+      })
+    },
+    blockRows(): NxtCalChangeRow[] {
+      const r = this.blockResult
+      if (r == null || r.refusal != null) return []
+      const rows: NxtCalChangeRow[] = []
+      for (const [axis, res] of [
+        ['X', r.x],
+        ['Y', r.y]
+      ] as Array<['X' | 'Y', NxtBlockResult['x']]>) {
+        if (res == null || res.newSteps == null || res.percentChange == null) continue
+        const nom = this.nominal ? this.t('card.nominal', { value: this.nominal[axis] }) : ''
+        rows.push({
+          id: `steps${axis}`,
+          label: this.t('card.rowSteps', { axis }),
+          now: this.fmt(res.basisSteps, 3),
+          next: this.fmt(res.newSteps, 3),
+          change: this.pct(res.percentChange),
+          note: res.smallChange ? this.t('notice.smallChange') : nom || undefined,
+          ticked: res.applySteps
+        })
+      }
+      for (const [axis, res] of [
+        ['X', r.x],
+        ['Y', r.y]
+      ] as Array<['X' | 'Y', NxtBlockResult['x']]>) {
+        if (res == null) continue
+        const ticked = this.blockTicks[axis === 'X' ? 'dX' : 'dY'] ?? true
+        rows.push({
+          id: `d${axis}`,
+          label: this.t('card.rowDeflection', { axis }),
+          now: `${this.fmt(res.basisD, 3)} mm`,
+          next: `${this.fmt(res.newD, 3)} mm`,
+          change: this.signed(res.newD - res.basisD, 3),
+          note: !r.positionOneOnly && !res.applySteps ? this.t('notice.keepsSteps', { axis }) : undefined,
+          ticked
+        })
+      }
+      return rows
+    },
+    blockError(): string | null {
+      const r = this.blockResult
+      if (r?.refusal == null || r.refusal.code === 'missingPosition1') return null
+      return this.noticeText(r.refusal)
+    },
+    blockWarnings(): string[] {
+      const r = this.blockResult
+      if (r == null || r.refusal != null) return []
+      const out = r.warnings.map((n: NxtCalNotice) => this.noticeText(n))
+      for (const axis of r.deflectionLeftOut) out.push(this.t('notice.deflectionLeftOut', { axis }))
+      return out
+    },
+
+    // --- step 3: Z ---
+    zTopMinusBed(): number {
+      const z = this.session.zMeas
+      return z && z.top != null && z.bed != null ? z.top - z.bed : 0
+    },
+    zResult(): NxtZResult | null {
+      const z = this.session.zMeas
+      if (z == null || z.top == null || z.bed == null) return null
+      return zCalibration({ top: z.top, bed: z.bed }, this.blockSizes.inch2, z.stepsZ, this.nominal?.Z ?? null)
+    },
+    zSmall(): boolean {
+      return this.zResult?.smallChange === true
+    },
+    zRows(): NxtCalChangeRow[] {
+      const r = this.zResult
+      if (r == null || r.refusal != null || r.newSteps == null || r.percentChange == null) return []
+      return [
+        {
+          id: 'stepsZ',
+          label: this.t('card.rowSteps', { axis: 'Z' }),
+          now: this.fmt(r.basisSteps, 3),
+          next: this.fmt(r.newSteps, 3),
+          change: this.pct(r.percentChange),
+          note: r.smallChange ? this.t('z.noChange') : this.nominal ? this.t('card.nominal', { value: this.nominal.Z }) : undefined,
+          ticked: this.zTicked ?? !r.smallChange
+        }
+      ]
+    },
+    zError(): string | null {
+      const r = this.zResult
+      return r?.refusal ? this.noticeText(r.refusal) : null
+    },
+    zWarnings(): string[] {
+      const r = this.zResult
+      return r == null || r.refusal ? [] : r.warnings.map((n: NxtCalNotice) => this.noticeText(n))
+    },
+
+    // --- step 4 ---
+    recheck(): { dX: number; dY: number; ok: boolean } | null {
+      const c = this.session.blockCheck
+      return c ? blockRecheck(c, this.calSizes) : null
+    },
+    recheckOff(): Array<{ axis: 'X' | 'Y'; d: number }> {
+      const r = this.recheck
+      if (r == null) return []
+      const out: Array<{ axis: 'X' | 'Y'; d: number }> = []
+      if (Math.abs(r.dX) > 0.01) out.push({ axis: 'X', d: r.dX })
+      if (Math.abs(r.dY) > 0.01) out.push({ axis: 'Y', d: r.dY })
+      return out
+    },
+    far(): { dX: number; dY: number; differs: Array<'X' | 'Y'> } | null {
+      const c = this.session.blockCheck
+      const f = this.session.blockFar
+      return c && f ? farCornerVerdict(c, f) : null
+    },
+
+    // --- Advanced ---
+    sizeValues(): number[] | null {
+      const nominal = [NXT_123_BLOCK_MM.inch1, NXT_123_BLOCK_MM.inch2, NXT_123_BLOCK_MM.inch3]
+      const vals = this.sizeText.map((s: string) => Number(String(s ?? '').trim()))
+      if (this.sizeText.some((s: string) => String(s ?? '').trim() === '')) return null
+      if (!vals.every((v: number, i: number) => Number.isFinite(v) && Math.abs(v - nominal[i]) <= 0.5)) return null
+      return vals
+    },
+    sizeError(): string | null {
+      if (this.sizeText.every((s: string) => String(s ?? '').trim() === '')) return null
+      return this.sizeValues == null ? this.t('advanced.invalid') : null
+    },
+
+    // --- A axis (unchanged) ---
+    rotaryAvailable(): boolean {
+      const model = this.$store.state.machine.model
+      return isRotaryCalibrationAvailable({
+        modelPlugins: model?.plugins as any,
+        settingsPlugins: this.$store.state.settings?.plugins as any,
+        axes: model?.move?.axes as any
+      })
+    },
+    aCurrentSteps(): number {
+      const r = readFirmwareGlobal(this.globalOm, 'rotaryAStepsPerMm')
+      if (typeof r === 'number' && r > 0) return r
+      const s = (this.axesOm[3] as { stepsPerMm?: number } | undefined)?.stepsPerMm
+      return typeof s === 'number' && s > 0 ? s : 0
+    },
+    aProposed(): number | null {
+      if (this.session.aCommanded == null || this.session.aActual == null) return null
+      return roughStepsCorrection(this.aCurrentSteps, this.session.aCommanded, this.session.aActual).result?.newSteps ?? null
+    },
+    aStepsPreview(): string {
+      return this.aProposed == null ? '' : `→ ${this.aProposed.toFixed(4)}`
+    },
+    wcsOptions(): Array<{ text: string; value: number }> {
+      return [
+        { text: 'G54', value: 54 },
+        { text: 'G55', value: 55 },
+        { text: 'G56', value: 56 },
+        { text: 'G57', value: 57 },
+        { text: 'G58', value: 58 },
+        { text: 'G59', value: 59 },
+        { text: 'G59.1', value: 591 },
+        { text: 'G59.2', value: 592 },
+        { text: 'G59.3', value: 593 }
+      ]
     }
   },
   watch: {
-    selectedAxis(axis: AxisLetter) {
-      if (this.calSessionHydrating) return
-      this.apply123DefaultsForAxis(axis)
-      this.schedulePersistCalSession()
-    },
-    probeModeSelectable(ready: boolean) {
-      if (!ready && this.calMode === 'probe') {
-        this.calMode = 'manual'
-      }
-    },
-    calMode(mode: string) {
-      if (this.calSessionHydrating) return
-      if (mode === 'probe') {
-        this.p2UseManualSpans = false
-        this.openPhase = this.probeDeflectionReady && !this.needsDeflectionRecheck ? null : '1'
-        void this.enforceDeflectionJobGate()
-      } else if (mode === 'manual') {
-        this.openPhase =
-          this.touchProbeReady && (!this.probeDeflectionReady || this.needsDeflectionRecheck)
-            ? '1'
-            : '2'
-      }
-      this.schedulePersistCalSession()
-    },
-    calSessionSnapshot: {
+    session: {
       deep: true,
-      handler(this: {
-        calSessionHydrating: boolean
-        schedulePersistCalSession: () => void
-      }) {
+      handler(this: { calSessionHydrating: boolean; schedulePersistCalSession: () => void }) {
         if (this.calSessionHydrating) return
         this.schedulePersistCalSession()
+      }
+    },
+    'session.blockP1'() {
+      this.resetBlockTicks()
+    },
+    'session.blockP2'() {
+      this.resetBlockTicks()
+    },
+    blockSizesMm: {
+      immediate: true,
+      handler(this: { sizeText: string[]; blockSizesMm: number[] | null }, v: number[] | null) {
+        this.sizeText = v ? v.map((n: number) => String(n)) : ['', '', '']
       }
     }
   },
   mounted() {
     this.hydrateCalSession()
-    if (this.touchProbeReady && (!this.probeDeflectionReady || this.needsDeflectionRecheck)) {
-      this.openPhase = '1'
-    }
   },
   beforeUnmount() {
     this.flushPersistCalSession()
   },
   methods: {
+    t(key: string, params?: Record<string, unknown> | unknown[]): string {
+      const k = `plugins.nxt.panels.calibration.${key}`
+      return (params == null ? this.$t(k) : this.$t(k, params as any)).toString()
+    },
+    fmt(v: number | null | undefined, decimals: number): string {
+      if (v == null || !Number.isFinite(v)) return '—'
+      return v.toFixed(decimals).replace(/^-/, '−')
+    },
+    signed(v: number, decimals: number): string {
+      const s = Math.abs(v).toFixed(decimals)
+      return Number(s) === 0 ? s : `${v < 0 ? '−' : '+'}${s}`
+    },
+    pct(v: number): string {
+      return `${this.signed(v, 3)}%`
+    },
+    round(v: number, decimals: number): number {
+      return round(v, decimals)
+    },
+    show(msg: string, type: 'info' | 'success' | 'error' | 'warning' = 'info') {
+      this.statusMsg = msg
+      this.statusType = type
+      this.$store.dispatch('machine/showMessage', { type, message: msg })
+    },
+    noticeText(n: NxtCalNotice): string {
+      let value: string | number | undefined = n.value
+      if (n.value != null) {
+        if (n.code === 'kLarge' || n.code === 'kTooLarge') value = this.signed(n.value, 2)
+        else if (n.code === 'deflectionNegative' || n.code === 'deflectionLarge') value = this.fmt(n.value, 3)
+      }
+      return this.t(`notice.${n.code}`, { axis: n.axis ?? '', value: value ?? '' })
+    },
+    stepChip(step: NxtCalStep): { text: string; color: string } {
+      const s = this.session
+      switch (step) {
+        case '0':
+          if (!this.showProbeSetupReadiness) return { text: this.t('chip.done'), color: 'grey' }
+          return this.needsProbeDatumSetup || (this.touchProbeReady && !this.probeToolLoaded)
+            ? { text: this.t('chip.toDo'), color: 'warning' }
+            : { text: this.t('chip.done'), color: 'success' }
+        case '1':
+          if (AXES3.some((a: Axis3) => s.pendingBacklash[a] != null)) return { text: this.t('chip.applied'), color: 'warning' }
+          if (Object.keys(s.backlashMeas).length) return { text: this.t('chip.measured'), color: 'info' }
+          return { text: this.t('chip.optional'), color: 'grey' }
+        case '2':
+          if (s.blockP1 != null) return { text: this.t('chip.measured'), color: 'info' }
+          if (s.pendingDeflection != null) return { text: this.t('chip.applied'), color: 'warning' }
+          return this.deflectionSet && this.basisState !== 'stale'
+            ? { text: this.t('chip.done'), color: 'success' }
+            : { text: this.t('chip.toDo'), color: 'warning' }
+        case '3':
+          if (s.pendingSteps.Z != null) return { text: this.t('chip.applied'), color: 'warning' }
+          if (s.zMeas != null) return { text: this.t('chip.measured'), color: 'info' }
+          return { text: this.t('chip.optional'), color: 'grey' }
+        case '4':
+          if (this.notSavedItems.length) return { text: this.t('chip.notSaved'), color: 'warning' }
+          return { text: this.t('chip.saved'), color: 'grey' }
+        default:
+          return { text: '', color: 'grey' }
+      }
+    },
+    blockRunFor(pos: number): NxtCalBlockRun | null {
+      return pos === 1 ? this.session.blockP1 : this.session.blockP2
+    },
+    savedCal(kind: 'Steps' | 'Backlash', axis: Axis3): number | null {
+      if (this.isCustomPlatform) return readConfigNumber(readFirmwareGlobal(this.globalOm, `nxtCustom${axis}${kind}`))
+      const vec = readCalAxisVector(readFirmwareGlobal(this.globalOm, kind === 'Steps' ? 'nxtCalSteps' : 'nxtCalBacklash'))
+      return vec?.[AXIS_INDEX[axis]] ?? null
+    },
+    stepsCell(axis: Axis3): NxtCalStatusCell {
+      const v = this.liveSteps[axis]
+      const saved = this.savedCal('Steps', axis)
+      const state =
+        this.session.pendingSteps[axis] != null
+          ? 'applied'
+          : saved != null && v != null && Math.abs(saved - v) <= 0.005
+            ? 'saved'
+            : 'config'
+      return {
+        text: this.fmt(v, 2),
+        sub: this.nominal ? this.t('status.nominal', { value: this.nominal[axis] }) : undefined,
+        state,
+        editable: v != null
+      }
+    },
+    backlashCell(axis: Axis3): NxtCalStatusCell {
+      const v = this.liveBacklash[axis]
+      const saved = this.savedCal('Backlash', axis)
+      const state =
+        this.session.pendingBacklash[axis] != null
+          ? 'applied'
+          : saved != null && Math.abs(saved - v) <= 0.0005
+            ? 'saved'
+            : 'config'
+      return { text: `${this.fmt(v, 3)} mm`, state, editable: true }
+    },
+    deflectionCell(axis: 'X' | 'Y'): NxtCalStatusCell {
+      const d = this.liveDeflection
+      const v = d == null ? null : d[AXIS_INDEX[axis]]
+      let state: NxtCalStatusCell['state']
+      if (!this.deflectionSet) state = 'notMeasured'
+      else if (this.basisState === 'stale') state = 'stale'
+      else if (this.session.pendingDeflection != null) state = 'applied'
+      else state = 'saved'
+      return { text: v == null ? '—' : `${this.fmt(v, 3)} mm`, state, editable: true }
+    },
+
+    // --- session ---
     schedulePersistCalSession() {
       if (this.calSessionHydrating) return
-      if (this.calSessionPersistTimer != null) {
-        clearTimeout(this.calSessionPersistTimer)
-      }
+      if (this.calSessionPersistTimer != null) clearTimeout(this.calSessionPersistTimer)
       this.calSessionPersistTimer = setTimeout(() => {
         this.calSessionPersistTimer = null
         this.flushPersistCalSession()
@@ -1706,7 +1509,7 @@ export default defineNxtComponent({
       }
       if (this.calSessionHydrating) return
       try {
-        writeNxtCalSession(pickCalSessionFromPanel(this as unknown as NxtCalSessionPanelFields))
+        writeNxtCalSession(this.session)
       } catch {
         /* settings store may be unavailable during teardown */
       }
@@ -1715,55 +1518,345 @@ export default defineNxtComponent({
       this.calSessionHydrating = true
       try {
         const snap = readNxtCalSession(this.$store.state.settings?.plugins)
-        if (snap != null) {
-          applyCalSessionToPanel(this as unknown as NxtCalSessionPanelFields, snap)
-        }
-        const live = this.rawDeflectionValue
-        const gate = reconcileDeflectionConfirm({
-          liveOm: live,
-          confirmedDeflection: this.confirmedDeflection,
-          sessionDeflectionOk: this.sessionDeflectionOk,
-          needsDeflectionRecheck: this.needsDeflectionRecheck
-        })
-        this.sessionDeflectionOk = gate.sessionDeflectionOk
-        this.needsDeflectionRecheck = gate.needsDeflectionRecheck
-        if (this.travelLegs.length === 0) {
-          const travelAxis = readFirmwareGlobal(this.globalOm, 'nxtCalTravelAxis')
-          const axisStr =
-            travelAxis != null && travelAxis !== '' ? String(travelAxis).toUpperCase() : ''
-          if (axisStr === this.selectedAxis) {
-            const cmd = this.readTravelVector('nxtCalTravelCmd')
-            const meas = this.readTravelVector('nxtCalTravelMeas')
-            if (this.travelVectorsReady(cmd, meas)) {
-              this.applyTravelLegsFromVectors(cmd, meas)
-            }
-          }
-        }
+        if (snap != null) this.session = snap
       } finally {
-        this.calSessionHydrating = false
+        this.$nextTick(() => {
+          this.calSessionHydrating = false
+        })
       }
     },
-    markDeflectionConfirmed(vector: number[]) {
-      this.confirmedDeflection = vector.slice(0, 3)
-      this.sessionDeflectionOk = true
-      this.needsDeflectionRecheck = false
-      this.schedulePersistCalSession()
+    resetBlockTicks() {
+      this.blockTicks = { stepsX: null, stepsY: null, dX: null, dY: null }
     },
-    apply123DefaultsForAxis(axis: AxisLetter) {
-      const d = nxt123DefaultsForAxis(axis)
-      this.blockFacePair = d.facePair
-      this.blockDeflectFace = d.primaryFace
-      if (axis === 'A') {
-        this.aCommanded = d.p1Commanded
-      } else {
-        this.p1Commanded = d.p1Commanded
+
+    // --- machine calls ---
+    async waitFor(cond: () => boolean, ms: number): Promise<boolean> {
+      const end = Date.now() + ms
+      while (!cond()) {
+        if (Date.now() > end) return false
+        await new Promise((resolve: (v: void) => void) => setTimeout(resolve, 100))
+      }
+      return true
+    },
+    /**
+     * Run a measuring macro and read the global it fills. The global is cleared first and the
+     * panel waits to see it cleared, so a result left from an earlier run can't be read as new.
+     */
+    async runForResult(global: string, code: string): Promise<{ error: string | null; value: unknown }> {
+      const send = (c: string) => this.sendCode(c)
+      await ensureSetFirmwareGlobal(global, 'null', send)
+      await this.waitFor(() => readFirmwareGlobal(this.globalOm, global) == null, 5000)
+      const reply = await this.sendCode(code)
+      const error = macroReplyError(reply)
+      if (error) return { error, value: null }
+      const ok = await this.waitFor(() => readFirmwareGlobal(this.globalOm, global) != null, 10000)
+      return { error: ok ? null : this.t('resultMissing'), value: readFirmwareGlobal(this.globalOm, global) }
+    },
+    /** Send a code that changes a setting; a reply with an error throws. */
+    async sendSetting(code: string): Promise<void> {
+      const error = macroReplyError(await this.sendCode(code))
+      if (error) throw new Error(`${code}: ${error}`)
+    },
+    async runBacklash(verify: boolean) {
+      const axis = this.session.backlashAxis
+      const side: 1 | -1 = axis === 'Z' ? 1 : this.session.dialSide
+      const savedM425 = this.liveBacklash[axis]
+      this.busy = verify ? 'backlashCheck' : 'backlash'
+      try {
+        const code = `M5014 ${axis}0 D${side} L2 R${BACKLASH_PAIRS} F300${verify ? ' V1' : ''}`
+        const { error, value } = await this.runForResult('nxtCalBacklashMeas', code)
+        const parsed = error ? null : parseBacklashMeas(value, { savedM425, side, pairs: BACKLASH_PAIRS })
+        if (parsed == null || parsed.axis !== axis || parsed.verify !== verify) {
+          // M5014 puts M425 back itself; re-send it in case it stopped some other way.
+          await this.sendCode(`M425 ${axis}${savedM425}`)
+          this.show(
+            `${this.t('failed', { what: this.t('backlash.run', { axis }), error: error ?? this.t('resultMissing') })} ${this.t('backlash.restored', { value: this.fmt(savedM425, 3) })}`,
+            'error'
+          )
+          return
+        }
+        if (verify) {
+          this.session.backlashCheck[axis] = parsed.run
+        } else {
+          this.session.backlashMeas[axis] = parsed.run
+          delete this.session.backlashCheck[axis]
+        }
+      } catch (e: any) {
+        this.show(e?.message ?? 'M5014 failed', 'error')
+      } finally {
+        this.busy = null
       }
     },
-    show(msg: string, type: 'info' | 'success' | 'error' | 'warning' = 'info') {
-      this.statusMsg = msg
-      this.statusType = type
-      this.$store.dispatch('machine/showMessage', { type, message: msg })
+    async applyBacklashValue(axis: Axis3, value: number) {
+      if (!(value >= 0)) return
+      this.busy = 'apply'
+      try {
+        await this.sendSetting(`M425 ${axis}${value}`)
+        this.session.pendingBacklash[axis] = value
+        this.show(`${this.t('chip.applied')}: ${this.t('card.rowBacklash', { axis })} ${this.fmt(value, 3)} mm`, 'success')
+      } catch (e: any) {
+        this.show(e?.message ?? 'M425 failed', 'error')
+      } finally {
+        this.busy = null
+      }
     },
+    cancelBacklash() {
+      const axis = this.session.backlashAxis
+      delete this.session.backlashMeas[axis]
+      delete this.session.backlashCheck[axis]
+    },
+    async runBlock(pos: 1 | 2) {
+      this.busy = pos === 1 ? 'p1' : 'p2'
+      try {
+        const { error, value } = await this.runForResult('nxtCalBlockMeas', `M5017 P${pos}`)
+        const parsed = error ? null : parseBlockMeas(value)
+        if (parsed == null || parsed.pos !== pos) {
+          this.show(this.t('failed', { what: this.t('block.what', { n: pos }), error: error ?? this.t('resultMissing') }), 'error')
+          return
+        }
+        if (pos === 1) this.session.blockP1 = parsed.run
+        else this.session.blockP2 = parsed.run
+      } catch (e: any) {
+        this.show(e?.message ?? 'M5017 failed', 'error')
+      } finally {
+        this.busy = null
+      }
+    },
+    toggleBlockTick(ev: { id: string; ticked: boolean }) {
+      if (ev.id === 'stepsX' || ev.id === 'stepsY' || ev.id === 'dX' || ev.id === 'dY') {
+        this.blockTicks[ev.id] = ev.ticked
+      }
+    },
+    cancelBlock() {
+      clearBlockPositions(this.session)
+    },
+    /**
+     * The ticked rows: M92 for steps/mm, then the deflection and what it was measured with. An
+     * axis whose deflection isn't applied keeps its old basis, so it shows out of date if its
+     * steps/mm changed.
+     */
+    async applyBlock() {
+      const r = this.blockResult
+      const p1 = this.session.blockP1
+      if (r == null || r.refusal != null || p1 == null || r.x == null || r.y == null) return
+      const res = { X: r.x, Y: r.y }
+      const steps: Partial<Record<'X' | 'Y', number>> = {}
+      for (const a of ['X', 'Y'] as const) {
+        const s = res[a]
+        if (s.applySteps && s.newSteps != null) steps[a] = round(s.newSteps, 3)
+      }
+      const dTick = { X: this.blockTicks.dX ?? true, Y: this.blockTicks.dY ?? true }
+      const old = this.liveDeflection ?? [0, 0, 0]
+      const prev = this.storedBasis
+      this.busy = 'apply'
+      try {
+        const m92 = (Object.keys(steps) as Array<'X' | 'Y'>).map((a) => `${a}${steps[a]}`).join(' ')
+        if (m92) await this.sendSetting(`M92 ${m92}`)
+        for (const a of Object.keys(steps) as Array<'X' | 'Y'>) this.session.pendingSteps[a] = steps[a]
+        if (dTick.X || dTick.Y) {
+          const d = [
+            dTick.X ? round(res.X.newD, 4) : old[0],
+            dTick.Y ? round(res.Y.newD, 4) : old[1],
+            0
+          ]
+          const basisFor = (a: 'X' | 'Y'): [number, number] => {
+            if (dTick[a]) {
+              return [steps[a] ?? (a === 'X' ? p1.basis.stepsX : p1.basis.stepsY), a === 'X' ? p1.basis.backlashX : p1.basis.backlashY]
+            }
+            if (prev) return a === 'X' ? [prev.stepsX, prev.backlashX] : [prev.stepsY, prev.backlashY]
+            return a === 'X' ? [p1.basis.stepsX, p1.basis.backlashX] : [p1.basis.stepsY, p1.basis.backlashY]
+          }
+          const [sx, bx] = basisFor('X')
+          const [sy, by] = basisFor('Y')
+          const send = (c: string) => this.sendCode(c)
+          await ensureSetFirmwareGlobal('nxtProbeDeflection', formatCalNumberVector(d), send)
+          await ensureSetFirmwareGlobal(
+            'nxtProbeDeflectionBasis',
+            formatCalNumberVector(deflectionBasisToVector({ stepsX: sx, stepsY: sy, backlashX: bx, backlashY: by })),
+            send
+          )
+          this.session.pendingDeflection = d
+        }
+        clearBlockPositions(this.session)
+        this.show(this.t('chip.applied'), 'success')
+      } catch (e: any) {
+        this.show(e?.message ?? 'Apply failed', 'error')
+      } finally {
+        this.busy = null
+      }
+    },
+    async runZ() {
+      this.busy = 'z'
+      try {
+        const { error, value } = await this.runForResult('nxtCalBlockMeas', 'M5017 P1 Z1')
+        const parsed = error ? null : parseBlockMeas(value)
+        if (parsed == null || parsed.pos !== 1 || parsed.run.top == null) {
+          this.show(this.t('failed', { what: this.t('z.what'), error: error ?? this.t('resultMissing') }), 'error')
+          return
+        }
+        this.zTicked = null
+        this.session.zMeas = parsed.run
+      } catch (e: any) {
+        this.show(e?.message ?? 'M5017 failed', 'error')
+      } finally {
+        this.busy = null
+      }
+    },
+    async applyZ() {
+      const r = this.zResult
+      const ticked = this.zTicked ?? !this.zSmall
+      if (r == null || r.refusal != null || r.newSteps == null || !ticked) return
+      const v = round(r.newSteps, 3)
+      this.busy = 'apply'
+      try {
+        await this.sendSetting(`M92 Z${v}`)
+        this.session.pendingSteps.Z = v
+        this.session.zMeas = null
+        this.show(`${this.t('chip.applied')}: ${this.t('card.rowSteps', { axis: 'Z' })} ${this.fmt(v, 3)}`, 'success')
+      } catch (e: any) {
+        this.show(e?.message ?? 'M92 failed', 'error')
+      } finally {
+        this.busy = null
+      }
+    },
+    async runCheck(kind: 'check' | 'far') {
+      this.busy = kind
+      try {
+        const { error, value } = await this.runForResult('nxtCalBlockMeas', 'M5017 P1')
+        const parsed = error ? null : parseBlockMeas(value)
+        if (parsed == null || parsed.pos !== 1) {
+          this.show(this.t('failed', { what: this.t('check.what'), error: error ?? this.t('resultMissing') }), 'error')
+          return
+        }
+        if (kind === 'check') this.session.blockCheck = parsed.run
+        else this.session.blockFar = parsed.run
+      } catch (e: any) {
+        this.show(e?.message ?? 'M5017 failed', 'error')
+      } finally {
+        this.busy = null
+      }
+    },
+    async runRepeatability() {
+      this.busy = 'm6523'
+      try {
+        const error = macroReplyError(await this.sendCode('M6523 B0 C10'))
+        if (error) this.show(error, 'error')
+      } catch (e: any) {
+        this.show(e?.message ?? 'M6523 failed', 'error')
+      } finally {
+        this.busy = null
+      }
+    },
+
+    // --- direct entry ---
+    openTyped(ev: { kind: NxtCalCellKind; axis: string }) {
+      const axis = ev.axis as Axis3
+      if (ev.kind === 'deflection' && axis === 'Z') return
+      this.typedEdit = { kind: ev.kind, axis }
+      const old = this.typedOld
+      this.typedText = old == null ? '' : String(old)
+    },
+    closeTyped() {
+      this.typedEdit = null
+      this.typedText = ''
+    },
+    async applyTyped() {
+      const e: NxtTypedEdit | null = this.typedEdit
+      const v = this.typedValue
+      const c = this.typedChange
+      if (e == null || v == null || c == null || c.refusal != null) return
+      this.busy = 'typed'
+      try {
+        if (e.kind === 'steps') {
+          await this.sendSetting(`M92 ${e.axis}${v}`)
+          this.session.pendingSteps[e.axis] = v
+        } else if (e.kind === 'backlash') {
+          await this.sendSetting(`M425 ${e.axis}${v}`)
+          this.session.pendingBacklash[e.axis] = v
+        } else {
+          // A typed deflection is right for the machine as it is now: that axis's basis is the
+          // live steps/mm and backlash; the other axis keeps its own.
+          const live = this.liveBasis
+          const old = this.liveDeflection ?? [0, 0, 0]
+          const d = [old[0], old[1], 0]
+          d[AXIS_INDEX[e.axis]] = v
+          const prev = this.storedBasis ?? live
+          const send = (code: string) => this.sendCode(code)
+          await ensureSetFirmwareGlobal('nxtProbeDeflection', formatCalNumberVector(d), send)
+          if (live != null && prev != null) {
+            const b: NxtDeflectionBasis =
+              e.axis === 'X'
+                ? { ...prev, stepsX: live.stepsX, backlashX: live.backlashX }
+                : { ...prev, stepsY: live.stepsY, backlashY: live.backlashY }
+            await ensureSetFirmwareGlobal('nxtProbeDeflectionBasis', formatCalNumberVector(deflectionBasisToVector(b)), send)
+          }
+          this.session.pendingDeflection = d
+        }
+        this.closeTyped()
+      } catch (err: any) {
+        this.show(err?.message ?? 'Apply failed', 'error')
+      } finally {
+        this.busy = null
+      }
+    },
+
+    // --- Advanced ---
+    async applyBlockSizes(sizes: number[] | null) {
+      this.busy = 'sizes'
+      try {
+        await ensureSetFirmwareGlobal(
+          'nxtCalBlockMm',
+          sizes == null ? 'null' : formatCalNumberVector(sizes),
+          (c: string) => this.sendCode(c)
+        )
+        this.blockSizesChanged = true
+      } catch (e: any) {
+        this.show(e?.message ?? 'Failed to set the block sizes', 'error')
+      } finally {
+        this.busy = null
+      }
+    },
+
+    // --- step 0 (from #131) ---
+    async runDatumSetup() {
+      if (!this.canRunM5016) {
+        this.show(this.t('readyBlockM5016'), 'error')
+        return
+      }
+      this.datumBusy = true
+      try {
+        await this.sendCode('M5016')
+        const g = this.$store.state.machine.model.global
+        const pos = readConfigVector(readFirmwareGlobal(g, 'nxtToolSetterPos'))
+        const virt = readConfigNumber(readFirmwareGlobal(g, 'nxtProbeVirtualTsZ'))
+        const zOk =
+          (pos != null && pos.length >= 3 && typeof pos[2] === 'number' && Number.isFinite(pos[2])) ||
+          (virt != null && Number.isFinite(virt))
+        this.show(this.t(zOk ? 'datumSetupDone' : 'datumSetupIncomplete'), zOk ? 'success' : 'warning')
+      } catch (e: any) {
+        this.show(e?.message ?? 'Datum setup (M5016) failed', 'error')
+      } finally {
+        this.datumBusy = false
+      }
+    },
+    async parkAndLoadProbe() {
+      if (!this.canEnableProbeFromPhase0) {
+        const detail = this.enableProbeBlockerLabels.length > 0 ? `: ${this.enableProbeBlockerLabels.join('; ')}` : ''
+        this.show(this.t('readyBlockEnableProbe') + detail, 'warning')
+        return
+      }
+      this.probeLoadBusy = true
+      try {
+        await enableNxtProbeTool((c: string) => this.sendCode(c), this.probeToolIdResolved)
+        this.show(this.t('enableProbeDone', [this.probeToolLabel]), 'success')
+      } catch (e: any) {
+        this.show(e?.message ?? 'Enable Probe failed', 'error')
+      } finally {
+        this.probeLoadBusy = false
+      }
+    },
+
+    // --- A axis (unchanged) ---
     async runRotary(code: string) {
       try {
         await this.sendCode(code)
@@ -1775,480 +1868,31 @@ export default defineNxtComponent({
     async applyASteps() {
       if (this.aProposed == null) return
       if (!window.confirm(`Set A steps/mm to ${this.aProposed.toFixed(4)} (M4806)?`)) return
-      this.prevSteps = this.currentSteps
       try {
         await this.sendCode(cmdM4806SetSteps(this.aProposed))
-        this.pendingSteps.A = this.aProposed
+        this.session.pendingSteps.A = this.aProposed
         this.show('A steps applied (M4806)', 'success')
       } catch (e: any) {
         this.show(e?.message ?? 'Setting A steps/mm (M4806) failed', 'error')
       }
     },
-    async applySteps(proposed: number | null, _src: string) {
-      if (proposed == null || this.selectedAxis === 'A') return
-      const axis = this.selectedAxis
-      if (!window.confirm(`Apply M92 ${axis}${proposed.toFixed(4)}?`)) return
-      this.prevSteps = this.currentSteps
-      try {
-        await this.sendCode(`M92 ${axis}${proposed}`)
-        this.pendingSteps[axis] = proposed
-        this.show(`Steps applied for ${axis}`, 'success')
-        if (this.calMode === 'probe') {
-          this.needsDeflectionRecheck = true
-          this.sessionDeflectionOk = false
-          this.openPhase = '1'
-          this.show(this.$t('plugins.nxt.panels.calibration.deflectionRecheckHint').toString(), 'warning')
-        }
-      } catch (e: any) {
-        this.show(e?.message ?? 'Setting steps/mm (M92) failed', 'error')
-      }
-    },
-    async applyBacklash() {
-      if (this.blProposed == null) return
-      const axis = this.selectedAxis
-      if (!window.confirm(`Set ${axis} backlash to ${this.blProposed.toFixed(4)} mm (M425)?`)) return
-      this.prevBacklash = this.currentBacklash
-      const axes = this.$store.state.machine.model.move?.axes ?? []
-      const parts: string[] = []
-      for (let i = 0; i < Math.min(axes.length, 4); i++) {
-        const letter = (axes[i]?.letter ?? ['X', 'Y', 'Z', 'A'][i]) as string
-        const val = letter === axis ? this.blProposed : (axes[i]?.backlash ?? 0)
-        parts.push(`${letter}${val}`)
-      }
-      try {
-        await this.sendCode(`M425 ${parts.join(' ')}`)
-        this.pendingBacklash[axis] = this.blProposed
-        this.show(`Backlash applied for ${axis}`, 'success')
-      } catch (e: any) {
-        this.show(e?.message ?? 'Setting backlash (M425) failed', 'error')
-      }
-    },
-    async applyDeflection() {
-      if (this.defProposed == null) return
-      const axis = this.selectedAxis
-      if (axis === 'A') {
-        this.show("Probe deflection doesn't apply to the A axis", 'warning')
-        return
-      }
-      if (axis === 'Z') {
-        this.show(this.$t('plugins.nxt.panels.calibration.zDeflectionUnusedHint').toString(), 'warning')
-        return
-      }
-      const cur = this.currentDeflection ?? [0, 0, 0]
-      const next: number[] = [
-        cur.length >= 1 ? cur[0] : 0,
-        cur.length >= 2 ? cur[1] : 0,
-        0
-      ]
-      if (axis === 'X') next[0] = this.defProposed
-      else if (axis === 'Y') next[1] = this.defProposed
-      const label = `X ${next[0].toFixed(4)} / Y ${next[1].toFixed(4)} mm`
-      let confirmMsg = `Set probe deflection to ${label}?`
-      const negHint =
-        axis === 'X'
-          ? negativeDeflectionHint(this.defProposed, null)
-          : negativeDeflectionHint(null, this.defProposed)
-      if (negHint) confirmMsg = negHint + '\n\n' + confirmMsg
-      if (!window.confirm(confirmMsg)) return
-      this.prevDeflection = cur
-      try {
-        await ensureSetFirmwareGlobal('nxtProbeDeflection', formatOmRhs(next), (c) => this.sendCode(c))
-        this.pendingDeflection = next
-        this.markDeflectionConfirmed(next)
-        this.show(`Probe deflection set to ${label}`, 'success')
-      } catch (e: any) {
-        this.show(e?.message ?? 'Failed to set deflection', 'error')
-      }
-    },
-    confirmExistingDeflection() {
-      const v = this.rawDeflectionValue
-      if (v == null) return
-      const normalized: number[] = [
-        v.length >= 1 ? v[0] : 0,
-        v.length >= 2 ? v[1] : 0,
-        0
-      ]
-      if (isFactoryZeroDeflection(normalized)) {
-        this.show(this.$t('plugins.nxt.panels.calibration.confirmZeroDeflection').toString(), 'error')
-        this.openPhase = '1'
-        return
-      }
-      this.markDeflectionConfirmed(normalized)
-      this.show(
-        `Using deflection X ${normalized[0].toFixed(4)} / Y ${normalized[1].toFixed(4)} / Z 0 mm`,
-        'success'
-      )
-    },
-    skipPhase(phase: string) {
-      if (phase === '1' || phase === '0') return
-      const order =
-        this.calMode === 'probe' ? ['1', '3', '4', '5'] : ['1', '2', '3', '4', '5']
-      const i = order.indexOf(phase)
-      if (i < 0 || i >= order.length - 1) {
-        this.openPhase = '5'
-        return
-      }
-      this.openPhase = order[i + 1]
-    },
-    async enforceDeflectionJobGate() {
-      if (!this.touchProbeReady || !this.isConnected) return
-      try {
-        await this.sendCode('M4006')
-      } catch (e: any) {
-        this.openPhase = '1'
-        this.show(
-          e?.message ?? this.$t('plugins.nxt.panels.calibration.deflectionGateHint').toString(),
-          'warning'
-        )
-      }
-    },
-    async runDatumSetup() {
-      if (!this.canRunM5016) {
-        this.show(this.$t('plugins.nxt.panels.calibration.readyBlockM5016').toString(), 'error')
-        return
-      }
-      this.datumBusy = true
-      try {
-        await this.sendCode('M5016')
-        // OM may lag one tick after macro return — re-read globals
-        const g = this.$store.state.machine.model.global
-        const pos = readConfigVector(readFirmwareGlobal(g, 'nxtToolSetterPos'))
-        const virt = readConfigNumber(readFirmwareGlobal(g, 'nxtProbeVirtualTsZ'))
-        const zOk =
-          (pos != null && pos.length >= 3 && typeof pos[2] === 'number' && Number.isFinite(pos[2])) ||
-          (virt != null && Number.isFinite(virt))
-        if (zOk) {
-          this.show(
-            this.$t('plugins.nxt.panels.calibration.datumSetupDone').toString(),
-            'success'
-          )
-        } else {
-          this.show(
-            this.$t('plugins.nxt.panels.calibration.datumSetupIncomplete').toString(),
-            'warning'
-          )
-        }
-      } catch (e: any) {
-        this.show(e?.message ?? 'Datum setup (M5016) failed', 'error')
-      } finally {
-        this.datumBusy = false
-      }
-    },
-    async parkAndLoadProbe() {
-      if (!this.canEnableProbeFromPhase0) {
-        const detail =
-          this.enableProbeBlockerLabels.length > 0
-            ? `: ${this.enableProbeBlockerLabels.join('; ')}`
-            : ''
-        this.show(
-          this.$t('plugins.nxt.panels.calibration.readyBlockEnableProbe').toString() + detail,
-          'warning'
-        )
-        return
-      }
-      const toolId = this.probeToolIdResolved
-      this.probeLoadBusy = true
-      try {
-        await enableNxtProbeTool(
-          (c: string) => this.sendCode(c),
-          toolId
-        )
-        this.show(
-          this.$t('plugins.nxt.panels.calibration.enableProbeDone', [this.probeToolLabel]).toString(),
-          'success'
-        )
-      } catch (e: any) {
-        this.show(e?.message ?? 'Enable Probe failed', 'error')
-      } finally {
-        this.probeLoadBusy = false
-      }
-    },
-    readTravelVector(key: string): number[] {
-      const v = readConfigVector(readFirmwareGlobal(this.globalOm, key))
-      if (!v || v.length < 3) return []
-      const out = v.slice(0, 3).map((n: number) => Number(n))
-      return out.every((n: number) => Number.isFinite(n)) ? out : []
-    },
-    travelVectorsReady(cmd: number[], meas: number[]): boolean {
-      if (cmd.length < 3 || meas.length < 3) return false
-      const expected = travelCommandedLegs()
-      // Initial macro seed is {0,0,0}; wait until the longest slot is written.
-      if (cmd[0] === expected[0] && cmd[1] === expected[1] && cmd[2] === expected[2]) {
-        if (meas[0] === 0 && meas[1] === 0 && meas[2] === 0) return false
-      }
-      return true
-    },
-    applyTravelLegsFromVectors(cmd: number[], meas: number[]): void {
-      this.travelLegs = [0, 1, 2].map((i: number) => ({
-        commanded: cmd[i],
-        measured: meas[i]
-      }))
-      this.travelClassification = classifyTravelCalibration(this.travelLegs, this.currentSteps)
-      const eLong = meas[2] - cmd[2]
-      this.show(
-        `${this.travelClassification.summary} (${cmd[2]} mm err ${eLong >= 0 ? '+' : ''}${eLong.toFixed(4)} mm)`,
-        'info'
-      )
-    },
-    async loadTravelResultsFromGlobals(): Promise<boolean> {
-      const maxAttempts = 12
-      for (let attempt = 0; attempt < maxAttempts; attempt++) {
-        const cmd = this.readTravelVector('nxtCalTravelCmd')
-        const meas = this.readTravelVector('nxtCalTravelMeas')
-        if (this.travelVectorsReady(cmd, meas)) {
-          this.applyTravelLegsFromVectors(cmd, meas)
-          return true
-        }
-        await new Promise((resolve: (v: void) => void) => setTimeout(resolve, 300))
-      }
-      const cmd = this.readTravelVector('nxtCalTravelCmd')
-      const meas = this.readTravelVector('nxtCalTravelMeas')
-      if (cmd.length >= 3 && meas.length >= 3) {
-        this.applyTravelLegsFromVectors(cmd, meas)
-        this.show('Travel test results loaded, but the longest move may show an earlier result. Check the console.', 'warning')
-        return true
-      }
-      const legs = travelCommandedLegs()
-      this.show(
-        `Travel test finished without all its results (needs ${legs.join(', ')} mm)`,
-        'warning'
-      )
-      return false
-    },
-    async runG9000() {
-      if (!this.canRunG9000) return
-      const axis = this.selectedAxis as AxisLetter
-      if (axis === 'A') return
-      if (!window.confirm(
-        this.$t('plugins.nxt.panels.calibration.runG9000Confirm', [axis]).toString()
-      )) {
-        return
-      }
-      this.g9000Busy = true
-      this.travelLegs = []
-      this.travelClassification = null
-      try {
-        if (axis === 'X' || axis === 'Y') {
-          // Save center, M5018 R0 (outside + find, stay out), G9000, return to center
-          const sizeMm = nxt123DefaultsForAxis(axis).primaryMm
-          const approachDir = -1
-          const clearance = 15
-          const toward = 1
-          const centerBefore = this.axisMachinePosition()
-          await this.sendCode(
-            `M5018 ${axis}${approachDir} O${clearance} S${sizeMm} D${this.p4DiveMm} R0`
-          )
-          await this.sendCode(`G9000 ${axis}0 J0 H${toward}`)
-          if (centerBefore != null) {
-            await this.sendCode('G90')
-            await this.sendCode(`G91 G0 Z${this.p4DiveMm}`)
-            await this.sendCode('G90')
-            await this.sendCode(`G53 G0 ${axis}${centerBefore}`)
-          }
-        } else {
-          await this.sendCode(`G9000 ${axis}0`)
-        }
-        await this.loadTravelResultsFromGlobals()
-      } catch (e: any) {
-        this.show(e?.message ?? 'Backlash measurement (G9000) failed', 'error')
-      } finally {
-        this.g9000Busy = false
-      }
-    },
-    async applyTravelBacklash() {
-      const proposed = this.travelClassification?.proposedBacklash
-      if (proposed == null) return
-      const axis = this.selectedAxis
-      if (axis === 'A') return
-      if (!window.confirm(`Set ${axis} backlash to ${proposed.toFixed(4)} mm (M425) from the travel test?`)) return
-      this.prevBacklash = this.currentBacklash
-      const axes = this.$store.state.machine.model.move?.axes ?? []
-      const parts: string[] = []
-      for (let i = 0; i < Math.min(axes.length, 4); i++) {
-        const letter = (axes[i]?.letter ?? ['X', 'Y', 'Z', 'A'][i]) as string
-        const val = letter === axis ? proposed : (axes[i]?.backlash ?? 0)
-        parts.push(`${letter}${val}`)
-      }
-      try {
-        await this.sendCode(`M425 ${parts.join(' ')}`)
-        this.pendingBacklash[axis] = proposed
-        this.show(`Backlash ${proposed.toFixed(4)} mm applied for ${axis}`, 'success')
-      } catch (e: any) {
-        this.show(e?.message ?? 'Setting backlash (M425) failed', 'error')
-      }
-    },
-    async runPhase1MotionTest() {
-      if (!this.canRunP1Motion) return
-      const axis = this.selectedAxis as AxisLetter
-      if (axis === 'A') return
-      const dir = this.p1FaceAway
-      const rPart = this.p1Repeat3x ? ' R3' : ''
-      if (!window.confirm(
-        this.$t('plugins.nxt.panels.calibration.runMotionTestConfirm', [axis, String(dir)]).toString()
-      )) {
-        return
-      }
-      this.p1MotionBusy = true
-      this.travelLegs = []
-      this.travelClassification = null
-      try {
-        await this.sendCode(`M5014 ${axis}0 D${dir}${rPart}`)
-        await this.loadTravelResultsFromGlobals()
-      } catch (e: any) {
-        this.show(e?.message ?? 'Travel test (M5014) failed', 'error')
-      } finally {
-        this.p1MotionBusy = false
-      }
-    },
-    async sendG6512() {
-      if (this.probeTarget == null || this.touchProbeId == null || this.selectedAxis === 'A') return
-      const axis = this.selectedAxis as AxisLetter
-      if (axis !== 'X' && axis !== 'Y' && axis !== 'Z') return
-      const code = `M5015 ${axis}${this.probeTarget} I${this.touchProbeId}`
-      try {
-        await this.sendCode(code)
-        this.show(`Probing finished (${code}). Record the result.`, 'info')
-      } catch (e: any) {
-        this.show(e?.message ?? 'Probing the face (M5015) failed', 'error')
-      }
-    },
-    axisMachinePosition(): number | null {
-      const axes = this.$store.state.machine.model.move?.axes
-      if (!Array.isArray(axes)) return null
-      const ax = axes[this.axisIndex] as { machinePosition?: number; userPosition?: number } | undefined
-      const mp = ax?.machinePosition
-      if (typeof mp === 'number' && Number.isFinite(mp)) return mp
-      const up = ax?.userPosition
-      return typeof up === 'number' && Number.isFinite(up) ? up : null
-    },
-    async applyXyDeflection() {
-      if (!this.canApplyXyDeflection || this.defProposedX == null || this.defProposedY == null) return
-      const cur = this.currentDeflection ?? [0, 0, 0]
-      const next: number[] = [this.defProposedX, this.defProposedY, 0]
-      const label = `X ${next[0].toFixed(4)} / Y ${next[1].toFixed(4)} mm`
-      let confirmMsg = `Set probe deflection to ${label}?`
-      if (this.xyDeflectionImplausible) {
-        confirmMsg =
-          `This deflection looks too large; check that the tip radius isn't the diameter. ` +
-          `Set probe deflection to ${label} anyway?`
-      }
-      const negHint = negativeDeflectionHint(this.defProposedX, this.defProposedY)
-      if (negHint) confirmMsg = negHint + '\n\n' + confirmMsg
-      if (!window.confirm(confirmMsg)) return
-      this.prevDeflection = cur
-      try {
-        await ensureSetFirmwareGlobal('nxtProbeDeflection', formatOmRhs(next), (c) => this.sendCode(c))
-        this.pendingDeflection = next
-        this.markDeflectionConfirmed(next)
-        this.show(`Probe deflection set to ${label}`, 'success')
-      } catch (e: any) {
-        this.show(e?.message ?? 'Failed to set deflection', 'error')
-      }
-    },
-    async runProbeDeflectionSpan() {
-      if (!this.canRunM5017) return
-      if (!window.confirm(this.$t('plugins.nxt.panels.calibration.runM5017Confirm').toString())) {
-        return
-      }
-      this.p4ProbeBusy = true
-      try {
-        await this.sendCode(`M5017 D${this.p4DiveMm} O5`)
-        const sx = readConfigNumber(readFirmwareGlobal(this.globalOm, 'nxtCalDefSpanX'))
-        const sy = readConfigNumber(readFirmwareGlobal(this.globalOm, 'nxtCalDefSpanY'))
-        if (sx == null || sy == null || !Number.isFinite(sx) || !Number.isFinite(sy)) {
-          this.show('M5017 finished but nxtCalDefSpanX/Y missing', 'warning')
-          return
-        }
-        this.defMeasuredX = sx
-        this.defMeasuredY = sy
-        this.show(
-          `Measured X ${sx.toFixed(4)} / Y ${sy.toFixed(4)} mm. Check them, then Apply.`,
-          'success'
-        )
-      } catch (e: any) {
-        this.show(e?.message ?? 'Deflection measurement (M5017) failed', 'error')
-      } finally {
-        this.p4ProbeBusy = false
-      }
-    },
-    async onCaptureFace(slot: 'l1' | 'r1' | 'l2' | 'r2') {
-      if (this.calMode === 'probe') {
-        await this.probeAndCaptureFace(slot)
-      } else {
-        this.captureProbeFace(slot)
-      }
-    },
-    async probeAndCaptureFace(slot: 'l1' | 'r1' | 'l2' | 'r2') {
-      if (!this.canProbeCaptureFace || this.calMode !== 'probe') return
-      const axis = this.selectedAxis as AxisLetter
-      if (axis !== 'X' && axis !== 'Y') return
-      if (this.touchProbeId == null) return
-      const sizeMm = slot === 'l1' || slot === 'r1' ? this.refDim1 : this.refDim2
-      const dir = slot === 'r1' || slot === 'r2' ? 1 : -1
-      const clearance = 15
-      this.p2CaptureBusy = slot
-      try {
-        // Raise→outside→dive→G6512 find→return to center (M5018 default)
-        await this.sendCode(
-          `M5018 ${axis}${dir} O${clearance} S${sizeMm} D${this.p4DiveMm}`
-        )
-        this.captureProbeFace(slot)
-      } catch (e: any) {
-        this.show(e?.message ?? 'Probing the face failed', 'error')
-      } finally {
-        this.p2CaptureBusy = null
-      }
-    },
-    lastProbeResult(): number | null {
-      const v = readFirmwareGlobal(this.$store.state.machine.model.global, 'nxtLastProbeResult')
-      return typeof v === 'number' ? v : null
-    },
-    captureProbeFace(slot: 'l1' | 'r1' | 'l2' | 'r2') {
-      const v = this.lastProbeResult()
-      if (v == null) {
-        this.show('No nxtLastProbeResult yet', 'warning')
-        return
-      }
-      if (slot === 'l1') this.p2Face1Left = v
-      else if (slot === 'r1') this.p2Face1Right = v
-      else if (slot === 'l2') this.p2Face2Left = v
-      else this.p2Face2Right = v
-      const where = { l1: 'size 1 left', r1: 'size 1 right', l2: 'size 2 left', r2: 'size 2 right' }[slot]
-      this.show(`Recorded ${where}: ${v}`, 'success')
-    },
-    addBacklashSample(dir: 'pos' | 'neg') {
-      const v = this.lastProbeResult()
-      if (v == null) {
-        this.show('No nxtLastProbeResult yet', 'warning')
-        return
-      }
-      if (dir === 'pos') {
-        this.blSamplesPos.push(v)
-        this.blMeanPos = meanOf(this.blSamplesPos)
-      } else {
-        this.blSamplesNeg.push(v)
-        this.blMeanNeg = meanOf(this.blSamplesNeg)
-      }
-    },
+
+    // --- Save ---
     mergePendingIntoDraft(draft: NxtUserConfigDraft): void {
       // Custom: nxtCustom*Steps / *Backlash feed the generated pack overlays (steps.g, drives-overlay.g).
       // Other platforms: nxtCalSteps / nxtCalBacklash {X, Y, Z, A}, which nxt-cal-apply.g re-applies
       // near the end of nxt.g, after config.g and the machine pack (#70).
       if (this.isCustomPlatform) {
-        for (const [key, value] of customCalPendingKeys(this.pendingSteps, this.pendingBacklash)) {
+        for (const [key, value] of customCalPendingKeys(this.session.pendingSteps, this.session.pendingBacklash)) {
           draft[key] = value
         }
       } else {
-        draft.nxtCalSteps = mergeCalAxisVector(draft.nxtCalSteps, this.pendingSteps)
-        draft.nxtCalBacklash = mergeCalAxisVector(draft.nxtCalBacklash, this.pendingBacklash)
+        draft.nxtCalSteps = mergeCalAxisVector(draft.nxtCalSteps, this.session.pendingSteps)
+        draft.nxtCalBacklash = mergeCalAxisVector(draft.nxtCalBacklash, this.session.pendingBacklash)
       }
-      if (this.pendingDeflection != null) {
-        const p = this.pendingDeflection
-        draft.nxtProbeDeflection = [
-          p.length >= 1 ? p[0] : 0,
-          p.length >= 2 ? p[1] : 0,
-          0
-        ]
+      if (this.session.pendingDeflection != null) {
+        const p = this.session.pendingDeflection
+        draft.nxtProbeDeflection = [p[0], p[1], 0]
       }
     },
     /**
@@ -2261,7 +1905,7 @@ export default defineNxtComponent({
       const send = (c: string) => this.sendCode(c)
       try {
         if (this.isCustomPlatform) {
-          for (const [key, value] of customCalPendingKeys(this.pendingSteps, this.pendingBacklash)) {
+          for (const [key, value] of customCalPendingKeys(this.session.pendingSteps, this.session.pendingBacklash)) {
             await ensureSetFirmwareGlobal(key, formatPersistedNumber(value), send)
           }
           return
@@ -2278,38 +1922,25 @@ export default defineNxtComponent({
     },
     async saveCalibration() {
       if (!this.canSaveCalibration) {
-        this.show(this.$t('plugins.nxt.panels.calibration.saveBlockedDeflection').toString(), 'error')
-        this.openPhase = '1'
+        this.show(this.t(this.basisState === 'stale' ? 'saveBlockedStale' : 'saveBlockedDeflection'), 'error')
+        this.session.openStep = '2'
         return
       }
       this.saving = true
       try {
+        // The deflection's basis and the block sizes come with the OM snapshot.
         const draft = snapshotConfigFromOm(this.$store.state.machine.model.global)
         this.mergePendingIntoDraft(draft)
-        if (
-          this.touchProbeReady &&
-          (draft.nxtProbeDeflection == null || isFactoryZeroDeflection(draft.nxtProbeDeflection))
-        ) {
-          this.show(this.$t('plugins.nxt.panels.calibration.saveBlockedDeflection').toString(), 'error')
-          this.openPhase = '1'
-          return
-        }
         const result = await persistNxtUserConfig(draft, {
           sendCode: (c) => this.sendCode(c),
           isConnected: this.isConnected,
           deployCustomPack: this.isCustomPlatform
         })
         await this.setSavedCalibrationLive(draft)
-        const calSaved =
-          !this.isCustomPlatform && (draft.nxtCalSteps != null || draft.nxtCalBacklash != null)
-        clearWizardProgressKeepConfirm(this as unknown as NxtCalSessionPanelFields)
+        clearSessionAfterSave(this.session)
+        this.blockSizesChanged = false
         this.flushPersistCalSession()
-        this.show(
-          'Calibration saved to nxt-user-vars.g' +
-            (result.customDeployed.length > 0 ? ' + custom overlays' : '') +
-            (calSaved ? '. Steps/mm and backlash now apply at every boot, replacing the values in config.g.' : ''),
-          'success'
-        )
+        this.show(this.t(result.customDeployed.length > 0 ? 'savedCustom' : 'saved'), 'success')
       } catch (e: any) {
         this.show(e?.message ?? 'Save failed', 'error')
       } finally {
@@ -2319,3 +1950,9 @@ export default defineNxtComponent({
   }
 })
 </script>
+
+<style scoped>
+.cal-check-list {
+  padding-left: 1.25rem;
+}
+</style>
