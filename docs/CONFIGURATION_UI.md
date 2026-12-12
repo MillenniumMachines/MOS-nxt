@@ -44,11 +44,11 @@ Configure your touch probe settings:
 | Touch probe sensor | RRF probe index | `0` |
 | Invert pin (active low) | Pin polarity (`!` in `M558 C"…"`); see [Pin polarity at boot](#pin-polarity-at-boot) | on |
 | Probe tip radius | Radius of probe tip for horizontal compensation | `1.5` mm |
-| Deflection X / Y | Measured in Calibration, Phase 1 (mm). Z isn't used and stays 0, so it has no field | `0.025` / `0.025` |
+| Deflection X / Y | Measured in Calibration with the 1-2-3 block (mm). Z isn't used and stays 0, so it has no field | `0.025` / `0.025` |
 
 **Additional Features:**
-- **Go to Calibration** button: opens the Calibration tab, where Phase 1 measures the deflection
-- Manual input supported for pre-calculated deflection values
+- **Go to Calibration** button: opens the Calibration tab, where step 2 measures the deflection
+- Manual input supported for pre-calculated deflection values. A deflection typed here and saved is recorded as right for the steps/mm and backlash in use at Save
 
 ### 4. Toolsetter Configuration
 

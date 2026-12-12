@@ -6,7 +6,7 @@
  *
  * Pinned:
  *   - The removed files don't exist.
- *   - No file under the scanned folders names any of them.
+ *   - Nothing in macros/, ui/src/, docs/, GCODE.md or README.md names any of them.
  *
  * Usage (from repo root): node dist/check-cal-removed.mjs
  * Exit 0 = pass, 1 = violations.
@@ -33,7 +33,7 @@ const REMOVED_NAMES =
 	/\bG9000\b|\bM5015\b|\bM5018\b|nxtCalTravel|nxtCalDefSpan|nxt-cal-probe-face|nxt-cal-travel-seed|CalTravelResults/;
 
 /** Folders and files to scan. */
-const SCAN = ["macros", "ui/src"];
+const SCAN = ["macros", "ui/src", "docs", "GCODE.md", "README.md"];
 const TEXT_EXT = new Set([".g", ".ts", ".vue", ".json", ".md", ".mjs", ".js"]);
 
 for (const rel of REMOVED_FILES) {
