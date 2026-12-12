@@ -139,6 +139,9 @@ jobs:
       - name: Check M5017 probes the block on its side with protected moves
         run: node dist/check-m5017-block.mjs
 
+      - name: Check the deflection basis (M4006 warns, import clears, typed D records it)
+        run: node dist/check-deflection-basis.mjs
+
   rotation-skew-math:
     name: Rotation skew math
     runs-on: ubuntu-latest

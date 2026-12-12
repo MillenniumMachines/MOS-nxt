@@ -15,6 +15,7 @@ import {
   runNxtUserVarsPersistenceSelfTest,
   snapshotConfigFromOm
 } from './nxtUserVarsPersistence'
+import { liveDeflectionBasis } from './nxtCalibrationMath'
 
 export function runAllNxtUserVarsPersistenceTests(): void {
   runNxtUserVarsPersistenceSelfTest()
@@ -266,6 +267,111 @@ export function runAllNxtUserVarsPersistenceTests(): void {
   }
 
   runEnclosureFanTests()
+  runDeflectionBasisTests()
+}
+
+/**
+ * #22: the steps/mm and backlash the deflection was measured with, and the block's measured
+ * sizes. Declared in nxt-vars.g; written to user-vars only when set (OM size).
+ */
+function runDeflectionBasisTests(): void {
+  const empty = buildNxtUserVarsGcode(emptyConfigDraft())
+  if (empty.includes('nxtProbeDeflectionBasis') || empty.includes('nxtCalBlockMm')) {
+    throw new Error('empty draft must omit nxtProbeDeflectionBasis and nxtCalBlockMm')
+  }
+
+  const withBasis = buildNxtUserVarsGcode({
+    ...emptyConfigDraft(),
+    nxtProbeDeflection: [0.071, 0.064, 0],
+    nxtProbeDeflectionBasis: [800.12, 799.5, 0.05, 0.04]
+  })
+  if (
+    !withBasis.includes('    global nxtProbeDeflectionBasis = {800.12, 799.5, 0.05, 0.04}') ||
+    !withBasis.includes('    set global.nxtProbeDeflectionBasis = {800.12, 799.5, 0.05, 0.04}')
+  ) {
+    throw new Error('buildNxtUserVarsGcode should declare-or-set nxtProbeDeflectionBasis with the deflection')
+  }
+  if (withBasis.indexOf('nxtProbeDeflectionBasis') < withBasis.indexOf('set global.nxtProbeDeflection =')) {
+    throw new Error('the basis belongs after the deflection it describes')
+  }
+
+  const basisNoDefl = buildNxtUserVarsGcode({
+    ...emptyConfigDraft(),
+    nxtProbeDeflection: null,
+    nxtProbeDeflectionBasis: [800, 800, 0, 0]
+  })
+  if (basisNoDefl.includes('nxtProbeDeflectionBasis')) {
+    throw new Error('a basis without a deflection must not be saved')
+  }
+
+  const blockMm = buildNxtUserVarsGcode({ ...emptyConfigDraft(), nxtCalBlockMm: [25.401, 50.799, 76.203] })
+  if (
+    !blockMm.includes('    global nxtCalBlockMm = {25.401, 50.799, 76.203}') ||
+    !blockMm.includes('    set global.nxtCalBlockMm = {25.401, 50.799, 76.203}')
+  ) {
+    throw new Error('buildNxtUserVarsGcode should declare-or-set nxtCalBlockMm when set')
+  }
+
+  const snap = snapshotConfigFromOm({
+    nxtProbeDeflection: [0.07, 0.06, 0],
+    nxtProbeDeflectionBasis: { 0: 800, 1: 799.5, 2: 0.05, 3: 0.04 },
+    nxtCalBlockMm: [25.4, 50.8, 76.2]
+  })
+  if (JSON.stringify(snap.nxtProbeDeflectionBasis) !== '[800,799.5,0.05,0.04]') {
+    throw new Error('snapshotConfigFromOm should read nxtProbeDeflectionBasis')
+  }
+  if (JSON.stringify(snap.nxtCalBlockMm) !== '[25.4,50.8,76.2]') {
+    throw new Error('snapshotConfigFromOm should read nxtCalBlockMm')
+  }
+  const bad = snapshotConfigFromOm({
+    nxtProbeDeflectionBasis: [800, null, 0.05, 0.04],
+    nxtCalBlockMm: [25.4, 0, 76.2]
+  })
+  if (bad.nxtProbeDeflectionBasis !== null || bad.nxtCalBlockMm !== null) {
+    throw new Error('a basis with a missing value, or a block size <= 0, must read as null')
+  }
+
+  // Configuration has no fields for them: its Save carries them from the OM.
+  const carry = { ...emptyConfigDraft() }
+  carryCalibrationFromOm(carry, {
+    nxtProbeDeflectionBasis: [800, 800, 0.03, 0.02],
+    nxtCalBlockMm: [25.4, 50.8, 76.2]
+  })
+  if (
+    JSON.stringify(carry.nxtProbeDeflectionBasis) !== '[800,800,0.03,0.02]' ||
+    JSON.stringify(carry.nxtCalBlockMm) !== '[25.4,50.8,76.2]'
+  ) {
+    throw new Error('carryCalibrationFromOm should take the live basis and block sizes')
+  }
+
+  // A deflection from MillenniumOS was measured on another setup: no basis.
+  const fromMos = buildInitialConfigDraft(
+    { mosTPD: [0.03, 0.04], nxtProbeDeflectionBasis: [800, 800, 0, 0] },
+    { spindles: [], probes: [] }
+  )
+  if (fromMos.nxtProbeDeflection == null || fromMos.nxtProbeDeflectionBasis !== null) {
+    throw new Error('a deflection imported from MillenniumOS must clear the basis')
+  }
+  const keepOwn = buildInitialConfigDraft(
+    { mosTPD: [0.03, 0.04], nxtProbeDeflection: [0.07, 0.06, 0], nxtProbeDeflectionBasis: [800, 800, 0, 0] },
+    { spindles: [], probes: [] }
+  )
+  if (JSON.stringify(keepOwn.nxtProbeDeflectionBasis) !== '[800,800,0,0]') {
+    throw new Error('the basis stays when the deflection is nxt\'s own (the import fills only unset fields)')
+  }
+
+  // A typed deflection records the live steps/mm and backlash as its basis.
+  const live = liveDeflectionBasis([
+    { stepsPerMm: 800.25, backlash: 0.051 },
+    { stepsPerMm: 799.75, backlash: 0.042 },
+    { stepsPerMm: 400, backlash: 0 }
+  ])
+  if (!live || JSON.stringify([live.stepsX, live.stepsY, live.backlashX, live.backlashY]) !== '[800.25,799.75,0.051,0.042]') {
+    throw new Error('liveDeflectionBasis should read X and Y steps/mm and backlash from move.axes')
+  }
+  if (liveDeflectionBasis([{ stepsPerMm: 800, backlash: 0 }]) !== null || liveDeflectionBasis(undefined) !== null) {
+    throw new Error('liveDeflectionBasis needs X and Y')
+  }
 }
 
 /** Enclosure fans (#30): declared on use, intake only with extraction, power clamped 0–100. */

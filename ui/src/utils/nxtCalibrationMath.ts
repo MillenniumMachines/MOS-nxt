@@ -968,6 +968,66 @@ export function deflectionBasisState(
   return stale ? 'stale' : 'current'
 }
 
+/** Element i of an OM vector (Array, Map or index-keyed object). */
+function omVectorAt(value: unknown, i: number): unknown {
+  if (Array.isArray(value)) return value[i]
+  if (value instanceof Map) return value.has(i) ? value.get(i) : value.get(String(i))
+  if (value != null && typeof value === 'object') return (value as Record<string, unknown>)[String(i)]
+  return undefined
+}
+
+/** The first n elements of an OM vector when all are finite numbers, else null. */
+function omFiniteVector(value: unknown, n: number): number[] | null {
+  if (value == null) return null
+  const out: number[] = []
+  for (let i = 0; i < n; i++) {
+    const v = omVectorAt(value, i)
+    if (typeof v !== 'number' || !Number.isFinite(v)) return null
+    out.push(v)
+  }
+  return out
+}
+
+/** global.nxtProbeDeflectionBasis ({stepsX, stepsY, backlashX, backlashY}) as numbers; null if unset or partial. */
+export function readDeflectionBasisVector(value: unknown): number[] | null {
+  return omFiniteVector(value, 4)
+}
+
+export function deflectionBasisFromVector(vec: number[] | null): NxtDeflectionBasis | null {
+  if (vec == null || vec.length < 4 || !vec.slice(0, 4).every((v) => Number.isFinite(v))) return null
+  return { stepsX: vec[0], stepsY: vec[1], backlashX: vec[2], backlashY: vec[3] }
+}
+
+export function deflectionBasisToVector(b: NxtDeflectionBasis): number[] {
+  return [b.stepsX, b.stepsY, b.backlashX, b.backlashY]
+}
+
+/**
+ * The live X and Y steps/mm and backlash from move.axes: the basis of a deflection set now
+ * (measured, or typed by the user as right for the machine as it is). Null without X and Y.
+ */
+export function liveDeflectionBasis(axes: unknown): NxtDeflectionBasis | null {
+  const axis = (i: number) => omVectorAt(axes, i) as { stepsPerMm?: unknown; backlash?: unknown } | undefined
+  const x = axis(0)
+  const y = axis(1)
+  const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null)
+  const sx = num(x?.stepsPerMm)
+  const sy = num(y?.stepsPerMm)
+  if (sx == null || sy == null) return null
+  return { stepsX: sx, stepsY: sy, backlashX: num(x?.backlash) ?? 0, backlashY: num(y?.backlash) ?? 0 }
+}
+
+/** global.nxtCalBlockMm: the block's measured {1 in, 2 in, 3 in} in mm; null if unset or not all > 0. */
+export function readBlockSizesMm(value: unknown): number[] | null {
+  const vec = omFiniteVector(value, 3)
+  return vec != null && vec.every((v) => v > 0) ? vec : null
+}
+
+/** A vector of finite numbers for G-code, rounded to 6 decimals: {a, b, c}. */
+export function formatCalNumberVector(vec: number[]): string {
+  return `{${vec.map((v) => String(roundCalValue(v))).join(', ')}}`
+}
+
 export type NxtTypedKind = 'steps' | 'backlash' | 'deflection'
 
 export type NxtTypedChange = {

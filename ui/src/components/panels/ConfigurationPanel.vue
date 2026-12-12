@@ -894,7 +894,7 @@
                   step="0.001"
                   :disabled="uiFrozen"
                   @update:model-value="onProbeDeflectionComponent(0, $event)"
-                  hint="Measured in Calibration, Phase 1"
+                  hint="Measured in Calibration (1-2-3 block, position 1)"
                   persistent-hint
                   :error="!probeDeflectionConfigured"
                 />
@@ -907,7 +907,7 @@
                   step="0.001"
                   :disabled="uiFrozen"
                   @update:model-value="onProbeDeflectionComponent(1, $event)"
-                  hint="Measured in Calibration, Phase 1"
+                  hint="Measured in Calibration (1-2-3 block, position 1)"
                   persistent-hint
                   :error="!probeDeflectionConfigured"
                 >
@@ -1957,7 +1957,9 @@ import {
   probeTipDiameterMm,
   suspectTipDiameterAsRadius,
   NXT_CUSTOM_CAL_KEYS,
-  syncUneditedFromLive
+  syncUneditedFromLive,
+  deflectionBasisToVector,
+  liveDeflectionBasis
 } from '../../utils/nxtCalibrationMath'
 import {
   isRgbLightHardwareConfigured,
@@ -2007,6 +2009,8 @@ export default defineNxtComponent({
       showToolSetterPosDialog: false,
       saving: false,
       loading: false,
+      /** Deflection typed here since the draft was loaded: Save records the live steps/mm and backlash as its basis. */
+      deflectionTyped: false,
       statusMessage: '',
       statusType: 'success' as 'success' | 'error' | 'warning' | 'info',
 
@@ -2959,6 +2963,7 @@ export default defineNxtComponent({
 
     syncConfigDraftFromOm() {
       this.configDraft = snapshotConfigFromOm(this.$store.state.machine.model.global)
+      this.deflectionTyped = false
       applySingletonDefaults(this.configDraft, {
         spindles: this.availableSpindles,
         probes: this.availableProbes
@@ -2974,6 +2979,7 @@ export default defineNxtComponent({
           spindles: this.availableSpindles,
           probes: this.availableProbes
         })
+        this.deflectionTyped = false
       }
       applySingletonDefaults(this.configDraft, {
         spindles: this.availableSpindles,
@@ -3301,6 +3307,7 @@ export default defineNxtComponent({
       if (v !== null && !Number.isFinite(v)) {
         return
       }
+      this.deflectionTyped = true
       const prev = this.configDraft.nxtProbeDeflection
       const next: number[] = [
         prev != null && prev.length >= 1 && Number.isFinite(prev[0]) ? prev[0] : 0,
@@ -3524,6 +3531,7 @@ export default defineNxtComponent({
             spindles: this.availableSpindles,
             probes: this.availableProbes
           })
+          this.deflectionTyped = false
           await this.runBoardStateChecks()
           this.showStatus(
             'No nxt-user-vars.g — form filled from MOS globals or empty defaults. Save to create the file.',
@@ -3908,7 +3916,7 @@ export default defineNxtComponent({
           !this.probeDeflectionConfigured
         ) {
           this.showStatus(
-            'Touch probe on. Measure the probe deflection (Calibration, Phase 1) before you save.',
+            'Touch probe on. Measure the probe deflection before you save: in Calibration, the 1-2-3 block in position 1.',
             'error'
           )
           return
@@ -3922,11 +3930,21 @@ export default defineNxtComponent({
         }
         // No fields here for Calibration's saved steps/backlash: keep what the machine has now.
         carryCalibrationFromOm(this.configDraft, this.$store.state.machine.model.global)
+        if (this.deflectionTyped) {
+          // A typed deflection is right for the machine as it is now: its basis is the live
+          // steps/mm and backlash (after the carry, which would bring back the old one).
+          const live = liveDeflectionBasis(this.$store.state.machine.model.move?.axes)
+          const basis =
+            this.configDraft.nxtProbeDeflection != null && live != null ? deflectionBasisToVector(live) : null
+          this.configDraft.nxtProbeDeflectionBasis = basis
+          await this.updateVariable('nxtProbeDeflectionBasis', basis)
+        }
         const result = await persistNxtUserConfig(this.configDraft, {
           sendCode: (c) => this.sendCode(c),
           isConnected: this.isConnected,
           deployCustomPack: this.isCustomPlatform && this.isConnected
         })
+        this.deflectionTyped = false
         if (this.isConnected) {
           await this.runBoardStateChecks()
         }

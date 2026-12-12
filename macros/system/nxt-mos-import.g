@@ -92,6 +92,9 @@ if { exists(global.mosTPD) }
         set global.nxtProbeDeflection = { global.mosTPD[0], global.mosTPD[0], global.mosTPD[0] }
     else
         set global.nxtProbeDeflection = { global.mosTPD, global.mosTPD, global.mosTPD }
+    ; Measured on another setup: the steps/mm and backlash it goes with aren't known
+    if { exists(global.nxtProbeDeflectionBasis) }
+        set global.nxtProbeDeflectionBasis = null
 if { exists(global.mosTSP) }
     set global.nxtToolSetterPos = { global.mosTSP }
 if { exists(global.mosSID) }
