@@ -57,6 +57,8 @@ global nxtCalTravelAxis = null
 ; M5017 deflection spans — session results (UI applies deflection)
 global nxtCalDefSpanX = null
 global nxtCalDefSpanY = null
+; G6503's last block size {width, height} — filled by G6503 (OM ~8KB budget)
+global nxtProbeBlockSize = null
 ; G6512 H-slot contacts — allocated on first H= write (OM ~8KB budget)
 global nxtProbeHitXY = null
 ; Face-line / corner-intersect scratch (session; not persisted)

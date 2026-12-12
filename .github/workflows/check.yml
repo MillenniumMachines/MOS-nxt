@@ -133,6 +133,9 @@ jobs:
       - name: Check M5014 restores M425 and reads the dial from both sides
         run: node dist/check-m5014-backlash.mjs
 
+      - name: Check G6503 S1 measures sizes without a result or WCS
+        run: node dist/check-g6503-block-size.mjs
+
   rotation-skew-math:
     name: Rotation skew math
     runs-on: ubuntu-latest
