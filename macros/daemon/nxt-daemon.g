@@ -31,6 +31,10 @@ if { var.nxtHookTools }
 if { exists(global.nxtCoolantPulseActive) && global.nxtCoolantPulseActive }
     M98 P"nxt-coolant-pulse-daemon.g"
 
+; Enclosure fans: switch off once the run-on after M9 has passed
+if { exists(global.nxtExtractOffAt) && global.nxtExtractOffAt > 0 }
+    M98 P"nxt-coolant-fans.g" D1
+
 ; Variable Spindle Speed Control (M7000 / M7001)
 if { exists(global.nxtVSEnabled) && global.nxtVSEnabled }
     M98 P"nxt-run-vssc.g"

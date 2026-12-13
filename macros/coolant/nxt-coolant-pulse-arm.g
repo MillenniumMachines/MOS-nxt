@@ -25,4 +25,6 @@ if { var.nxtNeedPulse }
 else
     set global.nxtCoolantPulseActive = false
 
+; Enclosure fans first, so their spin-up comes before the coolant starts
+M98 P"nxt-coolant-fans.g"
 M98 P"nxt-coolant-pulse-apply.g"

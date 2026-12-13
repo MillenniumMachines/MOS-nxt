@@ -1157,12 +1157,12 @@
           </v-expansion-panel-text>
         </v-expansion-panel>
 
-        <!-- Coolant Control Configuration -->
+        <!-- Outputs: coolant, enclosure fans, aux -->
         <v-expansion-panel>
           <v-expansion-panel-title>
             <div>
               <v-icon class="mr-2">mdi-water</v-icon>
-              <strong>Coolant Control Configuration</strong>
+              <strong>{{ $t('plugins.nxt.panels.configuration.coolant') }}</strong>
               <v-spacer />
               <v-icon v-if="coolantControlRequirementsMet" size="small" color="success" class="mr-2">mdi-check-circle</v-icon>
               <v-icon v-else size="small" color="warning" class="mr-2">mdi-alert-circle</v-icon>
@@ -1175,44 +1175,11 @@
             <v-alert v-if="coolantRelayReserved" type="info" density="compact" variant="outlined" class="mb-4">
               <div class="text-caption">{{ $t('plugins.nxt.panels.configuration.coolantRelayReserved') }}</div>
             </v-alert>
-            <v-alert v-if="boardHasAtxMotorRelay" type="info" density="compact" variant="outlined" class="mb-4">
-              <div class="text-caption">{{ $t('plugins.nxt.panels.configuration.atxMotorRelayInfo') }}</div>
-            </v-alert>
-            <v-switch
-              :model-value="configDraft.nxtFeatureMachinePower"
-              :label="$t('plugins.nxt.panels.configuration.featureMachinePower')"
-              :disabled="uiFrozen || !machinePowerRequirementsMet"
-              @update:model-value="updateFeature('nxtFeatureMachinePower', $event)"
-              :hint="machinePowerRequirementsMessage"
-              persistent-hint
-              class="mt-0 mb-4"
-            >
-              <template v-slot:prepend>
-                <v-icon :color="machinePowerRequirementsMet ? 'success' : 'warning'">
-                  {{ machinePowerRequirementsMet ? 'mdi-check-circle' : 'mdi-alert-circle' }}
-                </v-icon>
-              </template>
-            </v-switch>
             <p class="text-caption text-grey mb-2">
               {{ $t('plugins.nxt.panels.configuration.outputGpHint') }}
             </p>
 
             <v-row>
-              <v-col v-if="!boardHasAtxMotorRelay" cols="12" md="4">
-                <v-select
-                  :model-value="configDraft.nxtRelayID"
-                  :items="gpOutItemsForRole('nxtRelayID')"
-                  item-title="name"
-                  item-value="id"
-                  item-props
-                  :label="$t('plugins.nxt.panels.configuration.outputRelay')"
-                  :disabled="uiFrozen"
-                  @update:model-value="onConfigDraftSelect('nxtRelayID', $event)"
-                  :hint="$t('plugins.nxt.panels.configuration.outputGpHint')"
-                  persistent-hint
-                  clearable
-                />
-              </v-col>
               <v-col cols="12" md="4">
                 <v-select
                   :model-value="configDraft.nxtAux1ID"
@@ -1221,10 +1188,11 @@
                   item-value="id"
                   item-props
                   :label="$t('plugins.nxt.panels.configuration.outputAux0')"
+                  :hint="$t('plugins.nxt.panels.configuration.outputAuxHint', { global: 'nxtAux1ID' })"
+                  persistent-hint
                   :disabled="uiFrozen"
                   @update:model-value="onConfigDraftSelect('nxtAux1ID', $event)"
                   clearable
-                  hide-details
                 />
               </v-col>
               <v-col cols="12" md="4">
@@ -1235,10 +1203,11 @@
                   item-value="id"
                   item-props
                   :label="$t('plugins.nxt.panels.configuration.outputAux1')"
+                  :hint="$t('plugins.nxt.panels.configuration.outputAuxHint', { global: 'nxtAux2ID' })"
+                  persistent-hint
                   :disabled="uiFrozen"
                   @update:model-value="onConfigDraftSelect('nxtAux2ID', $event)"
                   clearable
-                  hide-details
                 />
               </v-col>
               <v-col cols="12" md="4">
@@ -1249,10 +1218,11 @@
                   item-value="id"
                   item-props
                   :label="$t('plugins.nxt.panels.configuration.outputAux2')"
+                  :hint="$t('plugins.nxt.panels.configuration.outputAuxHint', { global: 'nxtAux3ID' })"
+                  persistent-hint
                   :disabled="uiFrozen"
                   @update:model-value="onConfigDraftSelect('nxtAux3ID', $event)"
                   clearable
-                  hide-details
                 />
               </v-col>
               <v-col cols="12" md="4">
@@ -1265,7 +1235,7 @@
                   label="Air Blast Output"
                   :disabled="uiFrozen"
                   @update:model-value="onConfigDraftSelect('nxtCoolantAirID', $event)"
-                  hint="Select named output (clear to unassign)"
+                  hint="On with air blast (M7.1) and with mist (M7)"
                   persistent-hint
                   clearable
                 />
@@ -1280,7 +1250,7 @@
                   label="Mist Coolant Output"
                   :disabled="uiFrozen"
                   @update:model-value="onConfigDraftSelect('nxtCoolantMistID', $event)"
-                  hint="Select Mist / named output (clear to unassign)"
+                  hint="On with mist (M7)"
                   persistent-hint
                   clearable
                 />
@@ -1295,7 +1265,37 @@
                   label="Flood / Coolant Output"
                   :disabled="uiFrozen"
                   @update:model-value="onConfigDraftSelect('nxtCoolantFloodID', $event)"
-                  hint="Select Coolant / named output (clear to unassign)"
+                  hint="On with flood (M8)"
+                  persistent-hint
+                  clearable
+                />
+              </v-col>
+              <v-col cols="12" md="4">
+                <v-select
+                  :model-value="configDraft.nxtExtractFanID"
+                  :items="gpOutItemsForRole('nxtExtractFanID')"
+                  item-title="name"
+                  item-value="id"
+                  item-props
+                  :label="$t('plugins.nxt.panels.configuration.extractFan')"
+                  :disabled="uiFrozen"
+                  @update:model-value="onExtractFanSelect($event)"
+                  :hint="$t('plugins.nxt.panels.configuration.extractFanHint')"
+                  persistent-hint
+                  clearable
+                />
+              </v-col>
+              <v-col cols="12" md="4">
+                <v-select
+                  :model-value="configDraft.nxtIntakeFanID"
+                  :items="gpOutItemsForRole('nxtIntakeFanID')"
+                  item-title="name"
+                  item-value="id"
+                  item-props
+                  :label="$t('plugins.nxt.panels.configuration.intakeFan')"
+                  :disabled="uiFrozen || configDraft.nxtExtractFanID === null"
+                  @update:model-value="onConfigDraftSelect('nxtIntakeFanID', $event)"
+                  :hint="$t('plugins.nxt.panels.configuration.intakeFanHint')"
                   persistent-hint
                   clearable
                 />
@@ -1319,7 +1319,7 @@
             </v-row>
 
             <p class="text-caption font-weight-medium mb-1 mt-4">
-              Output test (hold to energize)
+              Output test
             </p>
             <p class="text-caption text-grey mb-2">
               {{ $t('plugins.nxt.panels.configuration.outputTestHint') }}
@@ -1400,6 +1400,71 @@
               </v-col>
             </v-row>
 
+            <p class="text-caption font-weight-medium mb-1 mt-4">
+              {{ $t('plugins.nxt.panels.configuration.enclosureFans') }}
+            </p>
+            <p class="text-caption text-grey mb-2">
+              {{ $t('plugins.nxt.panels.configuration.enclosureFansHint') }}
+            </p>
+            <v-row>
+              <v-col cols="12" sm="6" md="3">
+                <v-text-field
+                  :model-value="configDraft.nxtExtractFanPower"
+                  type="number"
+                  min="0"
+                  max="100"
+                  step="1"
+                  suffix="%"
+                  :label="$t('plugins.nxt.panels.configuration.extractFanPower')"
+                  :disabled="uiFrozen || configDraft.nxtExtractFanID === null"
+                  @update:model-value="onConfigDraftFanNumber('nxtExtractFanPower', $event)"
+                  hint="0–100, default 100"
+                  persistent-hint
+                />
+              </v-col>
+              <v-col cols="12" sm="6" md="3">
+                <v-text-field
+                  :model-value="configDraft.nxtIntakeFanPower"
+                  type="number"
+                  min="0"
+                  max="100"
+                  step="1"
+                  suffix="%"
+                  :label="$t('plugins.nxt.panels.configuration.intakeFanPower')"
+                  :disabled="uiFrozen || configDraft.nxtExtractFanID === null || configDraft.nxtIntakeFanID === null"
+                  @update:model-value="onConfigDraftFanNumber('nxtIntakeFanPower', $event)"
+                  hint="0–100, default 100"
+                  persistent-hint
+                />
+              </v-col>
+              <v-col cols="12" sm="6" md="3">
+                <v-text-field
+                  :model-value="configDraft.nxtExtractLeadSec"
+                  type="number"
+                  min="0"
+                  step="1"
+                  :label="$t('plugins.nxt.panels.configuration.extractLeadSec')"
+                  :disabled="uiFrozen || configDraft.nxtExtractFanID === null"
+                  @update:model-value="onConfigDraftFanNumber('nxtExtractLeadSec', $event)"
+                  :hint="$t('plugins.nxt.panels.configuration.extractLeadSecHint')"
+                  persistent-hint
+                />
+              </v-col>
+              <v-col cols="12" sm="6" md="3">
+                <v-text-field
+                  :model-value="configDraft.nxtExtractRunOnSec"
+                  type="number"
+                  min="0"
+                  step="1"
+                  :label="$t('plugins.nxt.panels.configuration.extractRunOnSec')"
+                  :disabled="uiFrozen || configDraft.nxtExtractFanID === null"
+                  @update:model-value="onConfigDraftFanNumber('nxtExtractRunOnSec', $event)"
+                  :hint="$t('plugins.nxt.panels.configuration.extractRunOnSecHint')"
+                  persistent-hint
+                />
+              </v-col>
+            </v-row>
+
             <!-- Feature Toggle -->
             <v-row class="mt-4">
               <v-col cols="12">
@@ -1421,6 +1486,59 @@
                 </v-switch>
               </v-col>
             </v-row>
+          </v-expansion-panel-text>
+        </v-expansion-panel>
+
+        <!-- Machine Power: motor / VFD contactor relay -->
+        <v-expansion-panel>
+          <v-expansion-panel-title>
+            <div>
+              <v-icon class="mr-2">mdi-power-plug-outline</v-icon>
+              <strong>{{ $t('plugins.nxt.panels.configuration.machinePowerSection') }}</strong>
+              <v-spacer />
+              <v-icon v-if="machinePowerRequirementsMet" size="small" color="success" class="mr-2">mdi-check-circle</v-icon>
+              <v-icon v-else size="small" color="warning" class="mr-2">mdi-alert-circle</v-icon>
+            </div>
+          </v-expansion-panel-title>
+          <v-expansion-panel-text>
+            <p class="text-caption text-grey mb-4">
+              {{ $t('plugins.nxt.panels.configuration.featureMachinePowerHint') }}
+            </p>
+            <v-alert v-if="boardHasAtxMotorRelay" type="info" density="compact" variant="outlined" class="mb-4">
+              <div class="text-caption">{{ $t('plugins.nxt.panels.configuration.atxMotorRelayInfo') }}</div>
+            </v-alert>
+            <v-row v-if="!boardHasAtxMotorRelay">
+              <v-col cols="12" md="4">
+                <v-select
+                  :model-value="configDraft.nxtRelayID"
+                  :items="gpOutItemsForRole('nxtRelayID')"
+                  item-title="name"
+                  item-value="id"
+                  item-props
+                  :label="$t('plugins.nxt.panels.configuration.outputRelay')"
+                  :disabled="uiFrozen"
+                  @update:model-value="onConfigDraftSelect('nxtRelayID', $event)"
+                  :hint="$t('plugins.nxt.panels.configuration.outputRelayHint')"
+                  persistent-hint
+                  clearable
+                />
+              </v-col>
+            </v-row>
+            <v-switch
+              :model-value="configDraft.nxtFeatureMachinePower"
+              :label="$t('plugins.nxt.panels.configuration.featureMachinePower')"
+              :disabled="uiFrozen || !machinePowerRequirementsMet"
+              @update:model-value="updateFeature('nxtFeatureMachinePower', $event)"
+              :hint="machinePowerRequirementsMessage"
+              persistent-hint
+              class="mt-0"
+            >
+              <template v-slot:prepend>
+                <v-icon :color="machinePowerRequirementsMet ? 'success' : 'warning'">
+                  {{ machinePowerRequirementsMet ? 'mdi-check-circle' : 'mdi-alert-circle' }}
+                </v-icon>
+              </template>
+            </v-switch>
           </v-expansion-panel-text>
         </v-expansion-panel>
 
@@ -1797,6 +1915,10 @@ import {
   applySingletonDefaults,
   buildInitialConfigDraft,
   emptyConfigDraft,
+  NXT_EXTRACT_LEAD_SEC_DEFAULT,
+  NXT_EXTRACT_RUN_ON_SEC_DEFAULT,
+  normalizeFanPower,
+  normalizeFanSeconds,
   normalizeNxtRgbOrder,
   normalizeNxtRgbType,
   normalizeNxtToolSetterRefDir,
@@ -2650,7 +2772,9 @@ export default defineNxtComponent({
         nxtAux3ID: d.nxtAux3ID,
         nxtCoolantAirID: d.nxtCoolantAirID,
         nxtCoolantMistID: d.nxtCoolantMistID,
-        nxtCoolantFloodID: d.nxtCoolantFloodID
+        nxtCoolantFloodID: d.nxtCoolantFloodID,
+        nxtExtractFanID: d.nxtExtractFanID,
+        nxtIntakeFanID: d.nxtIntakeFanID
       }
     },
 
@@ -2721,7 +2845,9 @@ export default defineNxtComponent({
         { key: 'nxtAux3ID', label: 'Aux 2', id: d.nxtAux3ID, mode: 'gpout', canTest: false },
         { key: 'nxtCoolantAirID', label: 'Air', id: d.nxtCoolantAirID, mode: 'gpout', canTest: false },
         { key: 'nxtCoolantMistID', label: 'Mist', id: d.nxtCoolantMistID, mode: 'gpout', canTest: false },
-        { key: 'nxtCoolantFloodID', label: 'Flood', id: d.nxtCoolantFloodID, mode: 'gpout', canTest: false }
+        { key: 'nxtCoolantFloodID', label: 'Flood', id: d.nxtCoolantFloodID, mode: 'gpout', canTest: false },
+        { key: 'nxtExtractFanID', label: 'Extraction fan', id: d.nxtExtractFanID, mode: 'gpout', canTest: false },
+        { key: 'nxtIntakeFanID', label: 'Intake fan', id: d.nxtIntakeFanID, mode: 'gpout', canTest: false }
       ]
       for (const row of rows) {
         row.canTest = row.id != null && row.id >= 0
@@ -3326,6 +3452,36 @@ export default defineNxtComponent({
       v = Math.max(1, Math.round(v))
       ;(this.configDraft as Record<string, unknown>)[key] = v
       await this.updateVariable(key, v)
+    },
+
+    /** Clearing the extraction fan also clears the intake fan, which only runs with it. */
+    async onExtractFanSelect(value: unknown) {
+      await this.onConfigDraftSelect('nxtExtractFanID', value)
+      const extract = this.configDraft.nxtExtractFanID
+      if (extract === null && this.configDraft.nxtIntakeFanID !== null) {
+        await this.onConfigDraftSelect('nxtIntakeFanID', null)
+      }
+    },
+
+    async onConfigDraftFanNumber(
+      key: 'nxtExtractFanPower' | 'nxtIntakeFanPower' | 'nxtExtractLeadSec' | 'nxtExtractRunOnSec',
+      raw: string | number | null
+    ) {
+      const v =
+        raw === '' || raw === null || raw === undefined ? null : typeof raw === 'number' ? raw : Number(raw)
+      if (v === null || !Number.isFinite(v)) {
+        return
+      }
+      let n: number
+      if (key === 'nxtExtractFanPower' || key === 'nxtIntakeFanPower') {
+        n = normalizeFanPower(v)
+      } else if (key === 'nxtExtractLeadSec') {
+        n = normalizeFanSeconds(v, NXT_EXTRACT_LEAD_SEC_DEFAULT)
+      } else {
+        n = normalizeFanSeconds(v, NXT_EXTRACT_RUN_ON_SEC_DEFAULT)
+      }
+      ;(this.configDraft as Record<string, unknown>)[key] = n
+      await this.updateVariable(key, n)
     },
 
     async loadConfiguration() {

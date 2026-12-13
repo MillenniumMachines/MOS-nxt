@@ -117,22 +117,24 @@ The **Platform bundle on SD** list shows deployable sys files and board `entry.g
 
 Pack loading vs homing deploy: [NXT_BOARD_CONFIG.md](NXT_BOARD_CONFIG.md).
 
-### 6. Coolant / output roles
+### 6. Outputs: Coolant and Fans
 
-Configure GPIO outputs from **named board pins** (Mist, Coolant, Aux, …). On Scylla, the board pack creates gpOut ports **aux0 → aux1 → aux2 → coolant → mist → relay** (P0–P5). The motor/VFD relay is **gpOut P5 on PD_5** — not a Configuration picker. Enable **Machine Power** (`nxtFeatureMachinePower`), then use Status or `M80.9`/`M81.9` (`M42`). Aux0–2 are 24 V rails.
+Configure GPIO outputs from **named board pins** (Mist, Coolant, Aux, …). On Scylla, the board pack creates gpOut ports **aux0 → aux1 → aux2 → coolant → mist → relay** (P0–P5). The motor/VFD relay (P5) is set up under [Machine Power](#7-machine-power). Aux0–2 are 24 V rails.
 
 | Setting | Description | Example (Scylla preferred) |
 |---------|-------------|----------------------------|
-| Motor power | Enable feature, then arm VFD contactor (gpOut P5 / PD_5) | Configuration toggle + Status / `M80.9` |
-| Aux 0 / 1 / 2 | Spare aux MOSFET outputs (24 V) | Aux0 P0 / Aux1 P1 / Aux2 P2 |
+| Aux 0 / 1 / 2 | Spare aux MOSFET outputs (24 V). nxt never switches them; each gets a test button and a global (`nxtAux1ID` / `nxtAux2ID` / `nxtAux3ID`) for your own macros | Aux0 P0 / Aux1 P1 / Aux2 P2 |
 | Air Blast | Any free named gpOut | — |
 | Mist Coolant | Prefer Mist pin | Mist P4 (`A.7`) |
 | Flood / Coolant | Prefer Coolant pin | Coolant P3 (`C.4`) |
+| Extraction fan | Enclosure fan, on with mist or flood; power 0–100 % | Aux0 P0 (clear Aux 0 first) |
+| Intake fan (optional) | Fresh-air fan, runs with the extraction fan; power 0–100 % | Aux2 P2 (clear Aux 2 first) |
+| Spin-up / Run-on | Seconds before the coolant starts / after `M9` | 0 / 30 |
 | Board pins as fans | Multi-select → `M950 F` instead of gpOut | Default Aux1 (PA_5, UEB wiring; any motor voltage) |
 | UART accessory | Single device on PD8/PD9 | Off / PanelDue / TFT / Pendant |
 
 **Usage Notes:**
-- Dropdown labels use board pin names from `pinmap.json` (not bare `Output N`)
+- Dropdown entries show the board label from `pinmap.json` and the gpOut port, e.g. `Coolant (P3)`; the port is the number `M42 P…` and the role globals use
 - Clear a field to unassign; pins used by another role or selected as fans are disabled
 - Coolant IDs drive M7 / M8 / M9 via `M42 P{id}`
 - **Output test:** hold to energize (`M42` for gpOut, `M106` for fan-mode); release turns OFF (pointer capture avoids the old mouseleave race)
@@ -140,6 +142,12 @@ Configure GPIO outputs from **named board pins** (Mist, Coolant, Aux, …). On S
 - Pulse timing requires `macros/system/daemon.g` (enabled by default via `global.nxtDaemonEnabled`)
 - When pulsing is enabled for a type, `M7`/`M8` turn that output on in cycles; `M9` stops pulsing immediately
 - Pause saves coolant **intent** (not instantaneous OFF phase) so resume restores pulsing correctly
+- Enclosure fans follow the mist / flood request, not the pulse phase. The run-on is counted by the daemon. An always-on electronics fan belongs in **Board pins as fans** instead
+- The Aux 0 / 1 / 2 roles only label a pin. To use an Aux pin for air, mist, flood or an enclosure fan, clear the Aux role first; the board pack then leaves it empty at boot instead of giving the pin back
+
+### 7. Machine Power
+
+Operator-confirmed control of the motor / VFD contactor. On Scylla the relay is **gpOut P5 on PD_5**, created by the board pack, so there is no pin to pick. On other boards, choose the **Relay** pin here. Enable **Machine Power** (`nxtFeatureMachinePower`), then arm and disarm the contactor from Status or with `M80.9` / `M81.9` (`M42`). Don't put coolant, fan or Aux roles on the relay pin.
 
 ## Configuration Actions
 
