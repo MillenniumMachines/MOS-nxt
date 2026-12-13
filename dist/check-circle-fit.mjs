@@ -20,6 +20,10 @@
  * old and new maths from off-centre starts, and pins the macro lines the copy
  * relies on.
  *
+ * Three touches always lie on one circle, so their radii from its centre can't
+ * disagree. G6500/G6501 used to abort when they did (never); now they compare the
+ * fitted diameter with D, which catches a wrong D or a touch on something else.
+ *
  * Usage (from repo root):
  *   node dist/check-circle-fit.mjs
  *
@@ -95,9 +99,11 @@ function fitNew(px, py, s, trX, trY) {
 			}
 		}
 	}
-	const radii = [0, 1, 2].map((i) => Math.hypot(qx[i] - c[0], qy[i] - c[1]));
-	return { cx: c[0], cy: c[1], dia: (2 * (radii[0] + radii[1] + radii[2])) / 3 };
+	return { cx: c[0], cy: c[1], dia: 2 * Math.hypot(qx[0] - c[0], qy[0] - c[1]) };
 }
+
+/** G6500 / G6501: the fitted diameter has to be within 25% of D. */
+const diameterOk = (dia, D) => !(Math.abs(dia - D) > D * 0.25);
 
 /** Before: G6513 single-point surfaces, compensation along the approach, then the circumcentre. */
 function fitOld(px, py, approach, trX, trY) {
@@ -174,6 +180,11 @@ function touches({ bore, C, R, start, trX, trY, clearance = 5 }) {
 					const ed = Math.abs(n.dia - 2 * R);
 					worstNew = Math.max(worstNew, e);
 					worstNewDia = Math.max(worstNewDia, ed);
+					// The diameter check passes with the right D, aborts on one 50% off, allows 20%.
+					const D = 2 * R;
+					if (!diameterOk(n.dia, D)) failures.push(`model: ${bore ? "bore" : "boss"} aborts with the right D`);
+					if (!diameterOk(n.dia, D * 1.2)) failures.push(`model: ${bore ? "bore" : "boss"} aborts with D 20% over`);
+					if (diameterOk(n.dia, D * 1.5) || diameterOk(n.dia, D / 1.5)) failures.push(`model: ${bore ? "bore" : "boss"} doesn't abort with D 50% off`);
 					if (e > 0.0005 || ed > 0.001) {
 						failures.push(
 							`model: ${bore ? "bore" : "boss"}, ${name}, start ${off} mm off: centre ${(e * 1000).toFixed(2)} µm, diameter ${(ed * 1000).toFixed(2)} µm off`
@@ -221,8 +232,10 @@ function touches({ bore, C, R, start, trX, trY, clearance = 5 }) {
 			"var rEff = { sqrt(var.trX * var.nx * var.trX * var.nx + var.trY * var.ny * var.trY * var.ny) / var.len }",
 			"set var.qx[iterations] = { param.X[iterations] + param.S * var.rEff * var.nx / var.len }",
 			"set var.qy[iterations] = { param.Y[iterations] + param.S * var.rEff * var.ny / var.len }",
-			"set global.nxtCircleFit = { var.cx, var.cy, var.dia, var.rMax - var.rMin }",
+			"var dia = { 2 * sqrt((var.qx[0] - var.cx) * (var.qx[0] - var.cx) + (var.qy[0] - var.cy) * (var.qy[0] - var.cy)) }",
+			"set global.nxtCircleFit = { var.cx, var.cy, var.dia }",
 		]);
+		if (/rMax|rMin|rSpread/.test(codeLines(text).join("\n"))) failures.push(`${rel}: no radius spread: three touches are always equidistant from their circumcentre`);
 		if (!/var pass = \{ iterations \}/.test(text)) failures.push(`${rel}: the pass loop must keep its index in var.pass`);
 	}
 }
@@ -250,8 +263,12 @@ for (const [rel, s, who] of [
 		"var calculatedCenterX = { global.nxtCircleFit[0] }",
 		"var calculatedCenterY = { global.nxtCircleFit[1] }",
 		"var avgDiameter = { global.nxtCircleFit[2] }",
-		"var rSpread = { global.nxtCircleFit[3] }",
+		"var diaLimit = { param.D * 0.25 }",
+		"if { abs(var.avgDiameter - param.D) > var.diaLimit }",
 	]);
+	const gate = lines.indexOf("if { abs(var.avgDiameter - param.D) > var.diaLimit }");
+	if (gate >= 0 && !/^abort \{/.test(lines[gate + 1] ?? "")) failures.push(`${rel}: the diameter check must abort`);
+	if (lines.some((l) => /nxtCircleFit\[3\]|rSpread/.test(l))) failures.push(`${rel}: the radius spread is always 0; compare the diameter with D instead`);
 	if (lines.some((l) => /^var d = \{ 2 \* \(/.test(l))) failures.push(`${rel}: the ${who} centre must come from nxt-probe-circle-fit.g, not its own circumcentre`);
 }
 

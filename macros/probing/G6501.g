@@ -118,10 +118,10 @@ M98 P"nxt-probe-circle-fit.g" X{var.tx} Y{var.ty} S-1
 var calculatedCenterX = { global.nxtCircleFit[0] }
 var calculatedCenterY = { global.nxtCircleFit[1] }
 var avgDiameter = { global.nxtCircleFit[2] }
-var rSpread = { global.nxtCircleFit[3] }
-var rLimit = { param.D * 0.25 }
-if { var.rSpread > var.rLimit }
-    abort { "G6501: Radii disagree — check D/O/centering (do not park at wall)" }
+; Three touches always fit a circle, so check its size against D
+var diaLimit = { param.D * 0.25 }
+if { abs(var.avgDiameter - param.D) > var.diaLimit }
+    abort { "G6501: measured diameter " ^ var.avgDiameter ^ " mm is more than 25% from D" ^ param.D ^ ": check D, and that all three touches were on the boss" }
 
 if { global.nxtProbeResults[var.pSlot] == null || #global.nxtProbeResults[var.pSlot] < 3 }
     set global.nxtProbeResults[var.pSlot] = { vector(#move.axes + 1, 0.0) }

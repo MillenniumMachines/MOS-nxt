@@ -15,7 +15,7 @@
 ; USAGE: M98 P"nxt-probe-circle-fit.g" X{x0, x1, x2} Y{y0, y1, y2} S<1|-1>
 ;   X/Y: raw touch positions (machine mm)
 ;   S:   1 = bore (the wall is outward of each touch), -1 = boss (inward)
-; Result: global.nxtCircleFit = { centreX, centreY, diameter, radius spread }
+; Result: global.nxtCircleFit = { centreX, centreY, diameter }
 
 if { !inputs[state.thisInput].active }
     M99
@@ -66,22 +66,11 @@ while { iterations < 3 }
             set var.qx[iterations] = { param.X[iterations] + param.S * var.rEff * var.nx / var.len }
             set var.qy[iterations] = { param.Y[iterations] + param.S * var.rEff * var.ny / var.len }
 
-; Radii of the compensated points from the final centre
-var rMin = 1000000.0
-var rMax = 0.0
-var rSum = 0.0
-while { iterations < 3 }
-    var rx = { var.qx[iterations] - var.cx }
-    var ry = { var.qy[iterations] - var.cy }
-    var r = { sqrt(var.rx * var.rx + var.ry * var.ry) }
-    set var.rSum = { var.rSum + var.r }
-    if { var.r < var.rMin }
-        set var.rMin = { var.r }
-    if { var.r > var.rMax }
-        set var.rMax = { var.r }
-    echo { "nxt-probe-circle-fit: r" ^ iterations ^ "=" ^ var.r }
-var dia = { 2 * var.rSum / 3 }
+; The compensated points lie on the final circle: three points always do, so
+; their radii can't disagree. G6500/G6501 compare the diameter with D instead.
+var dia = { 2 * sqrt((var.qx[0] - var.cx) * (var.qx[0] - var.cx) + (var.qy[0] - var.cy) * (var.qy[0] - var.cy)) }
+echo { "nxt-probe-circle-fit: centre X" ^ var.cx ^ " Y" ^ var.cy ^ ", diameter " ^ var.dia }
 
 if { !exists(global.nxtCircleFit) }
-    global nxtCircleFit = { vector(4, 0.0) }
-set global.nxtCircleFit = { var.cx, var.cy, var.dia, var.rMax - var.rMin }
+    global nxtCircleFit = { vector(3, 0.0) }
+set global.nxtCircleFit = { var.cx, var.cy, var.dia }
