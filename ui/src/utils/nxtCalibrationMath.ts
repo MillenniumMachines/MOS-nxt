@@ -143,7 +143,7 @@ export function syncUneditedFromLive(
 }
 
 /**
- * Per-axis defaults for the locked orientation (3″∥X, 2″∥Y, 1″∥Z).
+ * Per-axis defaults for the locked orientation (3″ along X, 2″ along Y, 1″ along Z).
  * Phase 2 pairs include the axis primary length for dual-dimension work.
  */
 export const NXT_123_AXIS_DEFAULTS: Record<
@@ -338,7 +338,7 @@ export function negativeDeflectionHint(dx: number | null, dy: number | null): st
   if (other == null) {
     return (
       `${axis} probed larger than nominal (negative deflection). ` +
-      `Check the tip radius, then M425 and M92 for ${axis}, before applying.`
+      `Check the tip radius, then the backlash (M425) and steps/mm (M92) for ${axis}, before applying.`
     )
   }
   return (
@@ -577,24 +577,24 @@ export function classifyTravelCalibration(
   if (constantLike) {
     kind = 'backlash'
     summary =
-      `Near-constant lost motion (~${constantLost.toFixed(4)} mm) → M425 backlash` +
-      ` [${legLabel} err ${errors.map((e: number) => e.toFixed(3)).join(', ')}]`
+      `About ${constantLost.toFixed(4)} mm lost on every return: backlash (M425)` +
+      ` [errors at ${legLabel} mm: ${errors.map((e: number) => e.toFixed(3)).join(', ')}]`
   } else {
     kind = 'mixed'
     const cStr = constantLost.toFixed(4)
     const dStr = distanceComponent.toFixed(4)
     summary =
-      `Constant ~${cStr} mm + distance-varying ~${dStr} mm over travel — ` +
-      `M425 uses constant only; Phase 2 for steps/mm` +
-      ` [${legLabel} err ${errors.map((e: number) => e.toFixed(3)).join(', ')}]`
+      `About ${cStr} mm of backlash plus ${dStr} mm that grows with distance. ` +
+      `Backlash (M425) uses the constant part only; use Phase 3 for steps/mm` +
+      ` [errors at ${legLabel} mm: ${errors.map((e: number) => e.toFixed(3)).join(', ')}]`
   }
 
   if (meanAbsError > (SOFT_PCT_WARN / 100) * DEFAULT_LEAD_SCREW_MM) {
-    warnings.push('Large mean travel error — verify probe/dial setup before applying M425')
+    warnings.push('Large average travel error. Check the probe or dial setup before applying backlash.')
   }
   if (distanceComponent > BACKLASH_ABS_RANGE_MM || relativeRange > 0.05) {
     warnings.push(
-      'Error grows with travel distance — constant intercept used for M425; check Phase 2 for steps/mm'
+      'The error grows with distance. Only the constant part is used for backlash; use Phase 3 for steps/mm.'
     )
   }
 

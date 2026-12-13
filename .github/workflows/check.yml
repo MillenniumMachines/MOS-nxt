@@ -61,6 +61,15 @@ jobs:
       - name: Check OM global hygiene
         run: node dist/check-om-global-budget.mjs
 
+  i18n-messages:
+    name: UI message syntax (vue-i18n)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check en.json for |, @ and stray braces
+        run: node dist/check-i18n-messages.mjs
+
   probe-pin-polarity:
     name: Probe pin polarity at boot
     runs-on: ubuntu-latest

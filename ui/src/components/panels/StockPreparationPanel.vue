@@ -102,7 +102,7 @@
                 </div>
               </div>
               <div class="text-caption mt-2 text-grey">
-                Plan view (XY). Orange dashed = rapid, teal solid = cut. 3D preview remains disabled for plugin stability.
+                Top view. Orange dashed lines are rapid moves; teal solid lines are cuts.
               </div>
             </v-card-text>
           </v-card>
@@ -131,10 +131,10 @@
                         class="mb-2"
                       >
                         <v-icon class="mr-2" size="small">mdi-alert</v-icon>
-                        No tool selected - using manual radius
+                        No tool selected; using the radius entered here
                       </v-alert>
                       <div v-else class="text-body-2 mb-2">
-                        Current Tool: T{{ currentTool.number }}
+                        Current tool: T{{ currentTool.number }}
                       </div>
                     </v-col>
                     <v-col cols="12" md="6">
@@ -145,7 +145,7 @@
                         @click:append-outer="applyPending('toolRadius')"
                         @blur="commit('toolRadius')"
                         @keyup.enter.native="commitInput"
-                        label="Tool Radius *"
+                        label="Tool radius *"
                         type="number"
                         step="0.1"
                         suffix="mm"
@@ -187,7 +187,7 @@
                         @click:append-outer="applyPending('stockX')"
                         @blur="commit('stockX')"
                         @keyup.enter.native="commitInput"
-                        label="X Dimension *"
+                        label="X size *"
                         type="number"
                         step="1"
                         suffix="mm"
@@ -203,7 +203,7 @@
                         @click:append-outer="applyPending('stockY')"
                         @blur="commit('stockY')"
                         @keyup.enter.native="commitInput"
-                        label="Y Dimension *"
+                        label="Y size *"
                         type="number"
                         step="1"
                         suffix="mm"
@@ -219,7 +219,7 @@
                         @click:append-outer="applyPending('stockZ')"
                         @blur="commit('stockZ')"
                         @keyup.enter.native="commitInput"
-                        label="Z Height *"
+                        label="Z height *"
                         type="number"
                         step="1"
                         suffix="mm"
@@ -231,7 +231,7 @@
                       <v-select
                         v-model="originPosition"
                         :items="originPositions"
-                        label="Origin Position"
+                        label="Origin position"
                         :disabled="uiFrozen"
                       />
                     </v-col>
@@ -261,7 +261,7 @@
                         v-model="stockZInput"
                         @blur="commit('stockZ')"
                         @keyup.enter.native="commitInput"
-                        label="Z Height *"
+                        label="Z height *"
                         type="number"
                         step="1"
                         suffix="mm"
@@ -309,7 +309,7 @@
                       <v-select
                         v-model="facingPattern"
                         :items="facingPatterns"
-                        label="Pattern Type"
+                        label="Pattern type"
                         :disabled="uiFrozen"
                       />
                     </v-col>
@@ -321,7 +321,7 @@
                           @click:append-outer="applyPending('patternAngle')"
                         @blur="commit('patternAngle')"
                         @keyup.enter.native="commitInput"
-                        label="Pattern Angle"
+                        label="Pattern angle"
                         type="number"
                         step="45"
                         suffix="°"
@@ -331,19 +331,19 @@
                     </v-col>
                     <v-col cols="12">
                       <v-radio-group v-model="millingDirection" row density="compact">
-                        <v-radio label="Climb Milling (Recommended)" value="climb" />
-                        <v-radio label="Conventional Milling" value="conventional" />
+                        <v-radio label="Climb milling (recommended)" value="climb" />
+                        <v-radio label="Conventional milling" value="conventional" />
                       </v-radio-group>
                     </v-col>
                     <v-col v-if="facingPattern === 'spiral'" cols="12">
                       <v-radio-group v-model="spiralDirection" row density="compact">
-                        <v-radio label="Outside-In (Recommended)" value="outside-in" />
-                        <v-radio label="Inside-Out" value="inside-out" />
+                        <v-radio label="Outside in (recommended)" value="outside-in" />
+                        <v-radio label="Inside out" value="inside-out" />
                       </v-radio-group>
                     </v-col>
                     <v-col v-if="facingPattern === 'spiral'" cols="12">
                       <v-subheader class="px-0">
-                        Spiral Resolution: {{ spiralSegmentsPerRevolution }} segments/revolution
+                        Spiral resolution: {{ spiralSegmentsPerRevolution }} segments/revolution
                         <v-spacer />
                         <span class="text-caption">
                           {{ (360 / spiralSegmentsPerRevolution).toFixed(1) }}° per segment
@@ -423,7 +423,7 @@
                         @click:append-outer="applyPending('totalDepth')"
                         @blur="commit('totalDepth')"
                         @keyup.enter.native="commitInput"
-                        label="Total Depth"
+                        label="Total depth"
                         type="number"
                         step="0.1"
                         suffix="mm"
@@ -439,7 +439,7 @@
                         @click:append-outer="applyPending('zOffset')"
                         @blur="commit('zOffset')"
                         @keyup.enter.native="commitInput"
-                        label="Z Offset"
+                        label="Z offset"
                         type="number"
                         step="0.1"
                         suffix="mm"
@@ -456,7 +456,7 @@
                         @click:append-outer="applyPending('safeZHeight')"
                         @blur="commit('safeZHeight')"
                         @keyup.enter.native="commitInput"
-                        label="Safe Z Height"
+                        label="Safe Z height"
                         type="number"
                         step="1"
                         suffix="mm"
@@ -469,7 +469,7 @@
                     <v-col cols="12" md="6">
                       <v-checkbox
                         v-model="clearStockExit"
-                        label="Clear Stock Exit"
+                        label="Exit the stock to change direction"
                         hint="Tool exits stock completely during direction changes"
                         persistent-hint
                         :disabled="uiFrozen"
@@ -478,7 +478,7 @@
                     <v-col cols="12">
                       <v-checkbox
                         v-model="finishingPass"
-                        label="Finishing Pass"
+                        label="Finishing pass"
                         :disabled="uiFrozen"
                       />
                     </v-col>
@@ -490,7 +490,7 @@
                         @click:append-outer="applyPending('finishingPassHeight')"
                         @blur="commit('finishingPassHeight')"
                         @keyup.enter.native="commitInput"
-                        label="Finishing Pass Height"
+                        label="Finishing pass height"
                         type="number"
                         step="0.1"
                         suffix="mm"
@@ -506,7 +506,7 @@
                         @click:append-outer="applyPending('finishingPassOffset')"
                         @blur="commit('finishingPassOffset')"
                         @keyup.enter.native="commitInput"
-                        label="Finishing Pass Offset"
+                        label="Finishing pass offset"
                         type="number"
                         step="0.1"
                         suffix="mm"
@@ -537,7 +537,7 @@
                         @click:append-outer="applyPending('feedRateXY')"
                         @blur="commit('feedRateXY')"
                         @keyup.enter.native="commitInput"
-                        label="Horizontal Feed"
+                        label="Horizontal feed"
                         type="number"
                         step="100"
                         suffix="mm/min"
@@ -553,7 +553,7 @@
                         @click:append-outer="applyPending('feedRateZ')"
                         @blur="commit('feedRateZ')"
                         @keyup.enter.native="commitInput"
-                        label="Vertical Feed"
+                        label="Vertical feed"
                         type="number"
                         step="50"
                         suffix="mm/min"
@@ -569,7 +569,7 @@
                         @click:append-outer="applyPending('spindleSpeed')"
                         @blur="commit('spindleSpeed')"
                         @keyup.enter.native="commitInput"
-                        label="Spindle Speed"
+                        label="Spindle speed"
                         type="number"
                         step="1000"
                         suffix="RPM"
@@ -591,19 +591,19 @@
             <v-card-text>
               <v-row density="compact">
                 <v-col cols="12">
-                  <div class="text-caption">Roughing Passes</div>
+                  <div class="text-caption">Roughing passes</div>
                   <div class="text-h6">{{ statistics.roughingPasses }}</div>
                 </v-col>
                 <v-col cols="12">
-                  <div class="text-caption">Finishing Pass</div>
+                  <div class="text-caption">Finishing pass</div>
                   <div class="text-h6">{{ statistics.finishingPass ? 'Yes' : 'No' }}</div>
                 </v-col>
                 <v-col cols="12">
-                  <div class="text-caption">Total Distance</div>
+                  <div class="text-caption">Total distance</div>
                   <div class="text-h6">{{ statistics.totalDistance }} mm</div>
                 </v-col>
                 <v-col cols="12">
-                  <div class="text-caption">Est. Time</div>
+                  <div class="text-caption">Estimated time</div>
                   <div class="text-h6">{{ formatTime(statistics.estimatedTime) }}</div>
                 </v-col>
               </v-row>
@@ -638,7 +638,7 @@
                   <v-select
                     v-model="saveLocation"
                     :items="saveLocations"
-                    label="Save Location"
+                    label="Save location"
                     density="compact"
                   />
                 </v-col>
@@ -653,7 +653,7 @@
                     class="mb-2"
                   >
                     <v-icon class="mr-2">mdi-content-save</v-icon>
-                    Save as File
+                    Save as file
                   </v-btn>
                 </v-col>
                 <v-col cols="12">
@@ -664,7 +664,7 @@
                     @click="runImmediately"
                   >
                     <v-icon class="mr-2">mdi-play</v-icon>
-                    Run Immediately
+                    Run now
                   </v-btn>
                 </v-col>
               </v-row>

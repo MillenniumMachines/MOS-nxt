@@ -12,15 +12,11 @@ The nxt Configuration UI is a comprehensive web-based interface that replaces th
 
 ## Configuration Sections
 
-### 1. Features
+### 1. Feature switches
 
-Toggle switches to enable or disable major nxt features:
+Each feature section (Touch Probe, Toolsetter, Outputs: Coolant and Fans, Machine Power, Fourth Axis, Tool Changer, RGB / Work Light) starts with its **Enable** switch. The section header shows whether the feature is **On**, **Off** or **Needs setup**. Needs setup means a required sensor or output isn't set yet: the switch is greyed out and the hint under it says what's missing.
 
-- **Touch Probe**: Enable automated touch probe operations
-- **Tool Setter**: Enable automatic tool length measurement
-- **Coolant Control**: Enable coolant system control
-
-**Changes are applied immediately** to the object model when toggled.
+**Changes are applied immediately** to the object model when toggled. **Save Configuration** keeps them after a restart.
 
 ### 2. Spindle Configuration
 
@@ -45,24 +41,24 @@ Configure your touch probe settings:
 
 | Setting | Description | Example |
 |---------|-------------|---------|
-| Touch Probe Sensor ID | RRF probe index | `0` |
+| Touch probe sensor | RRF probe index | `0` |
 | Invert pin (active low) | Pin polarity (`!` in `M558 C"…"`); see [Pin polarity at boot](#pin-polarity-at-boot) | on |
-| Probe Tip Radius | Radius of probe tip for horizontal compensation | `1.5` mm |
-| Probe Deflection {X,Y,Z} | Positive magnitudes (mm) per linear axis | `{0.025, 0.025, 0.020}` |
+| Probe tip radius | Radius of probe tip for horizontal compensation | `1.5` mm |
+| Deflection X / Y | Measured in Calibration, Phase 1 (mm). Z isn't used and stays 0, so it has no field | `0.025` / `0.025` |
 
 **Additional Features:**
-- **"Measure Probe Deflection" Button**: Launches the deflection measurement wizard
+- **Go to Calibration** button: opens the Calibration tab, where Phase 1 measures the deflection
 - Manual input supported for pre-calculated deflection values
 
-### 4. Tool Setter Configuration
+### 4. Toolsetter Configuration
 
-Configure your tool setter (for automatic tool length measurement):
+Configure your toolsetter (for automatic tool length measurement):
 
 | Setting | Description | Example |
 |---------|-------------|---------|
-| Tool Setter Sensor ID | RRF probe index | `1` |
+| Toolsetter sensor | RRF probe index | `1` |
 | Invert pin (active low) | Pin polarity (`!` in `M558 C"…"`); see [Pin polarity at boot](#pin-polarity-at-boot) | off |
-| Tool Setter Position | Position vector [X, Y, Z] in machine coordinates | `[150.0, 150.0, -5.0]` |
+| Toolsetter position | X, Y, Z in machine coordinates | `[150.0, 150.0, -5.0]` |
 
 **Position Editor:**
 - Click the pencil icon to open the position editor dialog
@@ -78,7 +74,7 @@ Ticking or unticking **Invert pin** sends `M558` at once and saves `nxtTouchProb
 
 In both cases the panel shows a warning under the checkbox, because a change there only lasts until a restart.
 
-### 5. Board & platform
+### 5. Board & profile
 
 Select the machine platform and board pack that match your hardware. Platforms are listed from the build-time manifest (`macros/nxt-config/`).
 
@@ -86,11 +82,20 @@ Select the machine platform and board pack that match your hardware. Platforms a
 |---------|-------------|
 | **Platform** | e.g. `v1.5`, `v1.6`, `v2.0-milo`, `v2.0-miley`, or `custom` — sets `global.nxtPlatformProfile` |
 | **Board profile** | Override `global.nxtBoardShortNameOverride` or leave Auto (first board in object model) |
-| **Scylla motor voltage** | Required for Scylla packs: `24` or `48` V variant |
-| **Bootstrap mode** | **Auto** — Save creates `0:/sys/nxt-board-bootstrap.requested`. **Off** — Save removes it. |
+| **Motor supply (Scylla)** | Required for Scylla packs: `24` or `48` V variant |
 | **Apply platform sys files** | Uploads `homeall.g`, `homex.g`, `homey.g`, `homez.g` (and `homea.g` when present) from `nxt-config/machine/<profile>/` to `0:/sys/` (deploy-only, not boot). Home all order: Z → A if present → X+Y |
-| **Check SD board packs** | Compares bundled manifest to `0:/sys/nxt-config/` (stale plugin warning) |
 | **Save Configuration** | Writes `nxt-user-vars.g` (expected pack path as a comment) and syncs bootstrap sentinels |
+
+The boot and board-file details are under **Advanced: boot and board files**, collapsed by default:
+
+| Control | Description |
+|---------|-------------|
+| **Pack load preference** | **Auto** — Save creates `0:/sys/nxt-board-bootstrap.requested`. **Off** — Save removes it. |
+| **Boards found** / **Main board** | Boards in the object model; the main board's short name picks the pack when Board profile is Auto |
+| **Board pack file** | The `entry.g` path the pack loads from |
+| **Platform bundle on SD** | Deployable sys files and board `entry.g` paths for the selected platform |
+| **Check SD board packs** | Compares bundled manifest to `0:/sys/nxt-config/` (stale plugin warning) |
+| **Copy config.g lines** / **Create nxt-user-pinmap.g** | For machines that set up the board in their own `config.g` |
 
 When you change platform, the UI may prompt to deploy homing files for that platform immediately. Homing direction requirements differ between v1.5, v1.6, V2.0 Milo, and V2.0 Miley — see [NXT_BOARD_HOMING.md](NXT_BOARD_HOMING.md).
 
@@ -112,8 +117,6 @@ If you previously saved overlays only under `0:/sys/nxt-config/machine/custom/`,
 **A axis (optional):** Same field set as XYZ. Leave A blank, or complete min/max, home side, endstop pin(s), drives, steps, and current. Multi-pin endstops use ordered chips stored as `pin1+pin2` for `M574 P"…"`.
 
 **Reload** re-runs `M98 P"nxt-user-vars.g"` and shows warnings if bootstrap files or pack paths do not match saved intent (draft expected path vs `nxtBoardPackEntry`).
-
-The **Platform bundle on SD** list shows deployable sys files and board `entry.g` paths for the selected platform.
 
 Pack loading vs homing deploy: [NXT_BOARD_CONFIG.md](NXT_BOARD_CONFIG.md).
 

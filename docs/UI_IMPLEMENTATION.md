@@ -85,10 +85,8 @@ Full code map (3.6 commit `d02661dd` vs 3.7 gap, PollConnector hang path, upstre
 The Configuration Panel provides a complete replacement for the G8000 wizard with the following features:
 
 ### Feature Management
-- Toggle switches for enabling/disabling major features:
-  - Touch Probe
-  - Tool Setter
-  - Coolant Control
+- Each feature section starts with its Enable switch (greyed out until the required sensor or output is set)
+- The section header shows On, Off or Needs setup (`featureChip`)
 - Changes applied immediately to object model
 
 ### Spindle Configuration
@@ -102,7 +100,7 @@ The Configuration Panel provides a complete replacement for the G8000 wizard wit
 - Probe deflection value input
 - "Measure Probe Deflection" wizard button
 
-### Tool Setter Configuration
+### Toolsetter Configuration
 - Sensor ID configuration
 - Position vector editor [X, Y, Z]
 
