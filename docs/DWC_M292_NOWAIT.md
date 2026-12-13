@@ -94,7 +94,7 @@ The missing piece vs 3.6 is specifically **`noWait: true` / 4th parameter `true`
 
 Branch file: [v3.7-dev MessageBoxDialog.vue](https://github.com/Duet3D/DuetWebControl/blob/v3.7-dev/src/components/dialogs/MessageBoxDialog.vue)
 
-### DWC 3.7.0 (NeXT build pin)
+### DWC 3.7.0 and later (3.7.1 is the NeXT build pin)
 
 [`2f837862`](https://github.com/Duet3D/DuetWebControl/commit/2f837862246376dcc8c34c3980dd24bc4fb89294) (2026-09-01, *"M292 no longer waits for G-code replies"*) passes `noWait` on all five `M292` calls:
 

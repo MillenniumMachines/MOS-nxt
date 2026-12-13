@@ -55,7 +55,7 @@ This directory contains the Vue.js-based UI plugin for **nxt** that integrates w
 
 ## Key Features
 
-1. **Vue 2.7 Architecture**: Clean, modern Vue.js structure
+1. **Vue 3 Architecture**: Options API components on DWC 3.7's Vue 3, Vuetify 4 and Pinia; `ui/src/compat/` covers the Vue 2 and Vuex call shapes left over from the port
 2. **DWC Integration**: Proper plugin registration and store integration
 3. **Persistent UI**: Non-blocking status and dialog widgets
 4. **Global Variable Integration**: Direct access to nxt backend variables
