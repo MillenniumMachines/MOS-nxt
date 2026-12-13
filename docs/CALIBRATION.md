@@ -37,7 +37,7 @@ Do them in this order. The probe deflection depends on the backlash compensation
 The table at the top of the tab shows each axis's steps/mm (with the platform's nominal value), backlash and probe deflection, each with its state:
 
 - **From config.g**: the value the machine started with.
-- **Applied, not saved**: changed in this session. It's lost at the next restart unless you Save.
+- **Applied, not saved**: changed in this session, by the panel or by an `M92` / `M425` sent by hand since the machine started. It's lost at the next restart unless you Save, and Save keeps it.
 - **Saved**: matches what Save stored.
 - **Out of date** (deflection only): steps/mm or backlash changed since it was measured.
 - **Not measured** (deflection only): still unset or the factory zero.
@@ -103,14 +103,14 @@ Optional, one axis at a time. If you do it, do it before step 2.
 1. Asks you to check the dial is set (you can still jog here). Cancel stops before anything changes.
 2. Turns that axis's backlash compensation off for the test.
 3. Asks you to zero the dial. The result doesn't depend on where it's zeroed; this only keeps the readings small.
-4. Three times: moves 2 mm away and back, and asks for the reading; then 2 mm the other way and back, and asks again. Type the dial reading in mm, with a minus sign if the needle is anticlockwise of zero. All moves are at 300 mm/min.
+4. Three times: moves 2 mm away and back, and asks for the reading; then 2 mm the other way and back, and asks again. Type the dial reading in mm, with a minus sign for readings on the other side of zero. Which side you call minus doesn't matter, as long as it's the same every time, including for **Check**. All moves are at 300 mm/min.
 5. Puts the compensation back as it was.
 
 The compensation is put back whatever happens: Cancel at any prompt, an error, or the end of the test. If the macro stops some other way, the panel sends it again.
 
 **What you'll see:** "X backlash 0.072 mm (3 pairs, 0.068 to 0.075). Compensation now: 0.070 mm." Below it, a card with the old and new value. **Apply** sets the new value (`M425`, that axis only); it isn't kept until you Save.
 
-**Check:** without moving the dial, press **Check X backlash**. It runs the same test with the compensation on. Each pair should now agree within 0.01 mm.
+**Check:** without moving the dial, press **Check X backlash**. It runs the same test with the compensation on. It passes when the pairs average under 0.005 mm, half a division on a 0.01 mm dial: a reading of a whole division means the compensation is off by about that much.
 
 - **Passed:** done.
 - **Too small** or **too large:** the panel says which and proposes a value (the one you applied, plus or minus what's left). Apply it and check again.
@@ -131,7 +131,12 @@ The probe measures the block twice, turned a quarter turn in between. The block 
 - **Position 1:** the 3-inch side along X, the 1-inch side along Y.
 - **Position 2:** turned a quarter turn where it is: the 1-inch side along X, the 3-inch side along Y.
 
-For each position, move the probe over the middle of the block (within about 4 mm) and anywhere above it, up to 20 mm, then press **Measure position 1** (or 2). The probe touches the top, then measures each side with 3 touches, 5 mm below the top (`M5017`, which runs `G6503`). That depth clears the holes of a holed block in either position.
+**Before you start:**
+
+- Wipe the block and the bed. A speck under the block changes the sizes by hundredths, and positions 1 and 2 are separate placements, so that goes into steps/mm. To check, measure position 1, lift the block, put it back and measure again: the sizes should agree within 0.005 mm.
+- The deflection holds for the probe as it's fitted now. Centre the stylus if you can, mark the angle you fit the probe at, and fit it the same way for jobs. On the bench, a tip 0.25 mm off centre changed the sizes by up to 0.06 mm as the probe was turned.
+
+For each position, move the probe over the middle of the block (within about 4 mm), up to 20 mm above it, then press **Measure position 1** (or 2). The probe touches the top 12.7 mm along the long side, between a holed block's holes. It then checks that nothing is 6 mm beyond the short side, and measures each side with 3 touches, 5 mm below the top (`M5017`, which runs `G6503`). That depth clears the holes of a holed block in either position.
 
 **Position 1 is needed** while the touch probe is on: it gives the deflection that jobs check for. **Position 2** is needed for steps/mm.
 
@@ -147,7 +152,8 @@ For each position, move the probe over the middle of the block (within about 4 m
 
 | Message | What to do |
 |---|---|
-| "Position 2: X measured 76.1 mm, expected about 25.4. Is the block in position 2?" | The block isn't in the position the button says, or it's lying flat. Set it up and measure again. |
+| "Found the block 18.7 mm from the middle across its short side. Is the block in position 2, standing on its side?" | The block isn't turned the way the button says, or it's lying flat. Set it up and measure again. |
+| "Position 2: X measured 76.1 mm, expected about 25.4. Is the block in position 2?" | A size is more than 0.5 mm off: check the position and the block's sizes under Advanced. |
 | "That's a 1.2% change to Y steps/mm, more than calibration should need." | Check the block positions and the microstepping before you apply it. |
 | "… too much for calibration" (over 3%) | Refused. Check the block positions, the microstepping and the drive, then measure again. |
 | "… more than 1% from the nominal 800" | Check the microstepping and the screw lead. |
@@ -155,11 +161,11 @@ For each position, move the probe over the middle of the block (within about 4 m
 | "Probe deflection … is too large to be deflection" (over 0.5 mm) | Usually the tip's diameter was entered as its radius in Configuration. |
 | "Steps/mm, backlash or probe deflection changed between positions 1 and 2" | Measure both positions again. |
 
-If a measurement stops with "Is the block in position …?" or any other error, nothing has changed. Where a face is much farther out than expected, the probe can come down on the block's top and stop; where it's nearer, the 5 mm reach runs out. Either way, check the position and measure again.
+If a measurement stops with "Is the block in position …?" or any other error, nothing has changed. The probe looks beside the block before it touches the sides, so a block that isn't turned, or is lying flat, stops there rather than under a side touch. A face nearer than expected runs out of the 5 mm reach instead. Either way, check the position and measure again.
 
 ## Step 3: Z steps/mm
 
-Optional. Leave the block in position 1 and press **Measure Z**. The probe touches the bed 30 mm in front of the block (3 touches), then the block's top (3 touches). The difference is the block's 2-inch height. The machine asks before it goes down to the bed: the probe's body must clear the block. The bed must be flat and hard there, and the block must sit flat on it.
+Optional. Leave the block in position 1, move the probe over its middle as for position 1, and press **Measure Z**. The probe finds the middle with one touch on each side, which is quicker than position 1's three. Then it touches the bed 30 mm in front of the block, at its middle and 20 mm either side, and the block's top 12.7 mm either side of the middle. The difference is the block's 2-inch height. The machine asks before it goes down to the bed: the probe's body must clear the block. The bed must be flat, hard and clean there, with no slot, and the block must sit flat on it. If the bed touches, or the top touches, differ by more than 0.05 mm, it stops.
 
 The card shows the old and new Z steps/mm. The same 0.02% "no change needed" rule applies.
 

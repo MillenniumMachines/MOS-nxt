@@ -7,15 +7,23 @@
 ; Each axis then sees the 3 in and the 1 in size, a 50.8 mm baseline, and the
 ; Calibration panel works out steps/mm and the probe deflection from the four.
 ;
-; It touches the top, goes to 5 mm above it, and runs G6503 S1 (sizes only: no
-; result slot, no WCS) with 3 points a face, 8 mm clearance and 5 mm reach.
-; The side touches are 5 mm below the top: that clears a holed block's holes
-; (centres usually 12.7 mm in from the edges) in either position.
+; It touches the top 12.7 mm along the long side from the start: a holed block
+; has holes at the middle and 25.4 mm either side, and this lands between them.
+; Then it looks 6 mm beyond the short side, 3 mm below the top. Finding the
+; block there means it isn't turned the way the position says, or it's lying
+; flat, so it stops and asks before any side touch could come down on it.
+; Then it goes to 5 mm above the top and runs G6503 S1 (sizes only: no result
+; slot, no WCS) with 3 points a face, 8 mm clearance and 5 mm reach. The side
+; touches are 5 mm below the top: that clears a holed block's holes (centres
+; usually 12.7 mm in from the edges) in either position.
 ;
-; Z1 (position 1 only): Z steps/mm too. 3 touches on the bed B mm in front of
-; the -Y face (default 30, so the probe body clears the block), then 3 on the
-; top. Both touch downward, so probe offsets and backlash cancel. The bed must
-; be flat and hard, and the block must sit on it.
+; Z1 (position 1 only): Z steps/mm instead of the sizes. One touch per face finds
+; the middle and checks the position (G6503 isn't needed for that). Then 3 touches
+; on the bed B mm in front of the -Y face (default 30, so the probe body clears
+; the block), at the middle and 20 mm either side, and 2 on the top 12.7 mm
+; either side of the middle. Both touch downward, so probe offsets and backlash
+; cancel. Each set must agree within 0.05 mm: a touch in a slot or on a chip
+; stops it. The bed must be flat and hard, and the block must sit on it.
 ;
 ; Block sizes: global.nxtCalBlockMm = {1 in, 2 in, 3 in} when set (measured),
 ; else 25.4 / 50.8 / 76.2. Z uses the 2 in size.
@@ -23,6 +31,7 @@
 ; Result: global.nxtCalBlockMeas = {P, size along X, size along Y, steps/mm X,
 ; Y, Z, M425 X, Y, deflection X, Y, top Z, bed Z} (top / bed Z null without Z1;
 ; machine coordinates). Steps/mm, M425 and deflection are the ones in effect.
+; With Z1 the sizes come from one touch per face, without a skew fit.
 ;
 ; USAGE: M5017 P1|P2 [Z1] [B<mm>]
 
@@ -82,16 +91,69 @@ var startX = { global.nxtAbsPos[0] }
 var startY = { global.nxtAbsPos[1] }
 var startZ = { global.nxtAbsPos[2] }
 
-; The top: straight down from the start, at most 20 mm.
+; The top, at most 20 mm down, 12.7 mm along the long side (between a holed block's holes).
+var topX = { var.pos == 1 ? var.startX + 12.7 : var.startX }
+var topY = { var.pos == 1 ? var.startY : var.startY + 12.7 }
+G6550 X{var.topX} Y{var.topY} I{var.probeId}
 G6512 Z{var.startZ - 20} I{var.probeId}
 var topZ = { global.nxtWcsHitZ }
 var safeZ = { var.topZ + 5 }
+G6550 Z{var.safeZ} I{var.probeId}
 
-; The sides: G6503 goes L below where it starts, so 5 mm below the top.
-G6550 Z{var.topZ + 5} I{var.probeId}
-G6503 S1 W{var.sizeX} H{var.sizeY} L10 N3 C8 O5 E10 T5
-var measX = { global.nxtProbeBlockSize[0] }
-var measY = { global.nxtProbeBlockSize[1] }
+; Nothing should be 6 mm beyond the short side. G38.3 stops on a touch without an error,
+; so a block turned the wrong way or lying flat gets a message, not a crash into its top.
+var lookOff = { var.inch1 / 2 + 6 }
+var lookX = { var.pos == 1 ? var.startX : var.startX + var.lookOff }
+var lookY = { var.pos == 1 ? var.startY + var.lookOff : var.startY }
+G6550 X{var.lookX} Y{var.lookY} I{var.probeId}
+G53 G38.3 K{var.probeId} F{min(sensors.probes[var.probeId].speeds[0], 200)} Z{var.topZ - 3}
+M400
+if { sensors.probes[var.probeId].value[0] != 0 }
+    G53 G1 Z{var.safeZ} F{sensors.probes[var.probeId].travelSpeed}
+    M400
+    var msgLook = { "M5017: found the block " ^ var.lookOff ^ " mm from the middle across its short side" }
+    abort { var.msgLook ^ ". Is the block in position " ^ var.pos ^ ", standing on its side?" }
+G6550 Z{var.safeZ} I{var.probeId}
+
+var measX = 0
+var measY = 0
+var cx = { var.startX }
+var cy = { var.startY }
+if { var.withZ }
+    ; One touch per face (-X, +X, -Y, +Y), 5 mm below the top: enough for the middle.
+    var tipR = { global.nxtTT[state.currentTool][0] }
+    var face = { vector(4, 0.0) }
+    while { iterations < 4 }
+        var onX = { iterations < 2 }
+        var sgn = { mod(iterations, 2) == 0 ? -1 : 1 }
+        var half = { var.onX ? var.sizeX / 2 : var.sizeY / 2 }
+        var c0 = { var.onX ? var.startX : var.startY }
+        var outP = { var.c0 + var.sgn * (var.half + 8 + var.tipR) }
+        var tgt = { var.c0 + var.sgn * (var.half - 5) }
+        if { var.onX }
+            G6550 X{var.outP} Y{var.startY} I{var.probeId}
+            G6550 Z{var.topZ - 5} I{var.probeId}
+            G6512 X{var.tgt} I{var.probeId}
+            set var.face[iterations] = { global.nxtLastProbeResult }
+            G6550 X{var.outP} I{var.probeId}
+        else
+            G6550 X{var.startX} Y{var.outP} I{var.probeId}
+            G6550 Z{var.topZ - 5} I{var.probeId}
+            G6512 Y{var.tgt} I{var.probeId}
+            set var.face[iterations] = { global.nxtLastProbeResult }
+            G6550 Y{var.outP} I{var.probeId}
+        G6550 Z{var.safeZ} I{var.probeId}
+    set var.measX = { var.face[1] - var.face[0] }
+    set var.measY = { var.face[3] - var.face[2] }
+    set var.cx = { (var.face[0] + var.face[1]) / 2 }
+    set var.cy = { (var.face[2] + var.face[3]) / 2 }
+else
+    ; The sides: G6503 goes L below where it starts, so 5 mm below the top.
+    G6550 X{var.startX} Y{var.startY} I{var.probeId}
+    G6550 Z{var.topZ + 5} I{var.probeId}
+    G6503 S1 W{var.sizeX} H{var.sizeY} L10 N3 C8 O5 E10 T5
+    set var.measX = { global.nxtProbeBlockSize[0] }
+    set var.measY = { global.nxtProbeBlockSize[1] }
 
 var dX = { abs(var.measX - var.sizeX) }
 if { var.dX > 0.5 }
@@ -105,35 +167,46 @@ if { var.dY > 0.5 }
 var topOut = null
 var bedOut = null
 if { var.withZ }
-    var zMsg = { "Z: the probe goes down to the bed " ^ var.bedOff ^ " mm in front of the block. Its body must clear the block." }
+    var zMsg = { "Z: the probe touches the bed " ^ var.bedOff ^ " mm in front of the block, at its middle and 20 mm either side." }
+    set var.zMsg = { var.zMsg ^ " Its body must clear the block, and the bed there must be clean, with no slot." }
     M291 P{var.zMsg} R"nxt: Z steps/mm" J2 T0 S3
     if { result != 0 }
         abort { "M5017: Z cancelled" }
-    ; G6503 ends over the block's centre.
-    M5000
-    var cx = { global.nxtAbsPos[0] }
-    var cy = { global.nxtAbsPos[1] }
     var bedY = { var.cy - var.sizeY / 2 - var.bedOff }
     var bedTarget = { var.topZ - var.inch2 - 10 }
     var sumBed = 0
+    var bedMin = 1000000
+    var bedMax = -1000000
     var sumTop = 0
+    var topMin = 1000000
+    var topMax = -1000000
     var zi = 0
     while { var.zi < 3 }
         var px = { var.cx + (var.zi - 1) * 20 }
         G6550 X{var.px} Y{var.bedY} I{var.probeId}
         G6512 Z{var.bedTarget} I{var.probeId}
         set var.sumBed = { var.sumBed + global.nxtWcsHitZ }
+        set var.bedMin = { min(var.bedMin, global.nxtWcsHitZ) }
+        set var.bedMax = { max(var.bedMax, global.nxtWcsHitZ) }
         G6550 Z{var.safeZ} I{var.probeId}
         set var.zi = { var.zi + 1 }
+    if { var.bedMax - var.bedMin > 0.05 }
+        var msgBed = { "M5017: the bed touches differ by " ^ (var.bedMax - var.bedMin) ^ " mm" }
+        abort { var.msgBed ^ ". Is one in a slot or on a chip? Clean the bed or move the block, then measure again." }
     set var.zi = 0
-    while { var.zi < 3 }
-        var px = { var.cx + (var.zi - 1) * 20 }
+    while { var.zi < 2 }
+        var px = { var.cx + (2 * var.zi - 1) * 12.7 }
         G6550 X{var.px} Y{var.cy} I{var.probeId}
         G6512 Z{var.topZ - 5} I{var.probeId}
         set var.sumTop = { var.sumTop + global.nxtWcsHitZ }
+        set var.topMin = { min(var.topMin, global.nxtWcsHitZ) }
+        set var.topMax = { max(var.topMax, global.nxtWcsHitZ) }
         G6550 Z{var.safeZ} I{var.probeId}
         set var.zi = { var.zi + 1 }
-    set var.topOut = { var.sumTop / 3 }
+    if { var.topMax - var.topMin > 0.05 }
+        var msgTop = { "M5017: the top touches differ by " ^ (var.topMax - var.topMin) ^ " mm" }
+        abort { var.msgTop ^ ". Is the block flat on the bed, with nothing under it or on its top?" }
+    set var.topOut = { var.sumTop / 2 }
     set var.bedOut = { var.sumBed / 3 }
 
 if { !exists(global.nxtCalBlockMeas) }

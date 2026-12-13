@@ -150,6 +150,7 @@ export const NXT_GLOBAL_MANIFEST: NxtGlobalManifestEntry[] = [
   { key: 'nxtCalBacklash', description: 'Calibration Save backlash mm {X, Y, Z, A} (M425), non-Custom; nxt-cal-apply.g at boot' },
   { key: 'nxtCalBlockMm', description: "The 1-2-3 block's measured sizes {1 in, 2 in, 3 in} mm for M5017; null = nominal" },
   { key: 'nxtCalBlockMeas', description: 'Session: last M5017 result (position, sizes, the settings it was measured with)' },
+  { key: 'nxtCalAtStart', description: 'Boot: steps/mm X, Y, Z and backlash X, Y, Z the machine started with (Calibration spots M92 / M425 sent by hand)' },
   { key: 'nxtCalBacklashMeas', description: 'Session: last M5014 dial backlash result (axis, backlash, mean, min, max)' },
   { key: 'nxtBoardShortNameOverride', description: 'Optional RRF boards[0].shortName override; null uses object model primary board' },
   { key: 'nxtBoardMotorVoltage', description: 'Motor supply 24 or 48 V for motor-24v/48v board packs' },

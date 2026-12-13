@@ -6,13 +6,21 @@
  * Pinned (comments stripped):
  *   - P1: 3 in along X, 1 in along Y; P2 the other way round. The sizes come from
  *     global.nxtCalBlockMm {1 in, 2 in, 3 in} when it's set.
- *   - The top is touched with G6512 Z before G6503; G6503 runs from 5 mm above the top
- *     with L10 (side touches 5 mm below the top) and S1 N3 C8 O5 E10 T5.
+ *   - The top is touched with G6512 Z 12.7 mm along the long side from the start (between a
+ *     holed block's holes), before the sides.
+ *   - Then the probe looks 6 mm beyond the short side's half-size (G38.3, 3 mm below the
+ *     top): finding the block there means it isn't turned the way the position says, or it's
+ *     lying flat, and M5017 stops with "Is the block in position …?" before any side touch.
+ *     That G38.3 and the lift after a find are the only raw moves; everything else is a
+ *     protected move or a probe cycle.
+ *   - P1/P2: G6503 runs from 5 mm above the top with L10 (side touches 5 mm below the top)
+ *     and S1 N3 C8 O5 E10 T5. Z1 doesn't: one G6512 touch per face is enough for the
+ *     centre and the position check.
  *   - Both sizes are checked against ±0.5 mm (abort) before the result is written.
- *   - Only protected moves and probe cycles move the machine: no G0 / G1 / G53 / G38.
- *   - Z1: an M291 S3 (J2, result tested) before the Z touches; 3 bed touches B mm in
- *     front of the −Y face (default 30, so the probe body clears the block), then 3 on
- *     the top.
+ *   - Z1: an M291 S3 (J2, result tested) before the Z touches, saying where they go; 3 bed
+ *     touches B mm in front of the −Y face (default 30, so the probe body clears the
+ *     block), then 2 on the top 12.7 mm either side of the middle; each set must agree
+ *     within 0.05 mm (a touch in a slot or on a chip stops it).
  *   - global.nxtCalBlockMeas is declared-or-set with the 12 values.
  *
  * Usage (from repo root): node dist/check-m5017-block.mjs
@@ -77,6 +85,37 @@ if (
 const topIdx = find(/^G6512 Z\{var\.startZ - \d+\} I\{var\.probeId\}$/);
 const g6503Idx = find(/^G6503\b/);
 if (topIdx < 0) failures.push(`${REL}: must find the top with G6512 Z from the start`);
+if (
+	!has("var topX = { var.pos == 1 ? var.startX + 12.7 : var.startX }") ||
+	!has("var topY = { var.pos == 1 ? var.startY : var.startY + 12.7 }") ||
+	topIdx < 1 ||
+	lines[topIdx - 1].code !== "G6550 X{var.topX} Y{var.topY} I{var.probeId}"
+) {
+	failures.push(`${REL}: the top touch must be 12.7 mm along the long side from the start (off a holed block's middle hole)`);
+}
+
+// --- Look beside the block before any side touch ---
+const lookMove = lines.findIndex((l) => l.code === "G6550 X{var.lookX} Y{var.lookY} I{var.probeId}");
+const LOOK = "G53 G38.3 K{var.probeId} F{min(sensors.probes[var.probeId].speeds[0], 200)} Z{var.topZ - 3}";
+const lookIf = lines.findIndex((l) => l.code === "if { sensors.probes[var.probeId].value[0] != 0 }");
+const lookBody = lookIf >= 0 ? blockAfter(lines, lookIf).map((l) => l.code) : [];
+if (
+	!has("var lookOff = { var.inch1 / 2 + 6 }") ||
+	!has("var lookX = { var.pos == 1 ? var.startX : var.startX + var.lookOff }") ||
+	!has("var lookY = { var.pos == 1 ? var.startY + var.lookOff : var.startY }") ||
+	lookMove < 0 ||
+	lines[lookMove + 1]?.code !== LOOK ||
+	lines[lookMove + 2]?.code !== "M400" ||
+	lookIf !== lookMove + 3 ||
+	lookBody[0] !== "G53 G1 Z{var.safeZ} F{sensors.probes[var.probeId].travelSpeed}" ||
+	!/^abort \{.*Is the block in position/.test(lookBody[lookBody.length - 1] ?? "")
+) {
+	failures.push(`${REL}: must look ${"6 mm"} beyond the short side (G38.3 to 3 mm below the top) and stop with "Is the block in position …?" if the block is there`);
+}
+const firstSide = lines.findIndex((l) => /^(G6503\b|G6512 [XY])/.test(l.code));
+if (lookMove >= 0 && (lookMove < topIdx || (firstSide >= 0 && lookMove > firstSide))) {
+	failures.push(`${REL}: the look beside the block must come after the top touch and before any side touch`);
+}
 if (g6503Idx < 0) {
 	failures.push(`${REL}: must measure the sizes with G6503`);
 } else {
@@ -91,6 +130,22 @@ if (g6503Idx < 0) {
 		failures.push(`${at(lines[g6503Idx])}: G6503 must start just above the top with an L that puts the sides 5 mm below it`);
 	}
 	if (topIdx >= 0 && topIdx > g6503Idx) failures.push(`${REL}: the top must be touched before G6503`);
+}
+
+// --- Z1: one touch per face instead of G6503 ---
+const facesIf = find(/^if \{ var\.withZ \}$/);
+const facesBody = facesIf >= 0 ? blockAfter(lines, facesIf) : [];
+const facesElse = facesIf >= 0 ? lines[facesIf + facesBody.length + 1] : null;
+const elseBody = facesElse?.code === "else" ? blockAfter(lines, facesIf + facesBody.length + 1) : [];
+const facesText = facesBody.map((l) => l.code).join("\n");
+if (
+	!/^while \{ iterations < 4 \}$/m.test(facesText) ||
+	!/G6512 X\{var\.tgt\} I\{var\.probeId\}/.test(facesText) ||
+	!/G6512 Y\{var\.tgt\} I\{var\.probeId\}/.test(facesText) ||
+	/G6503/.test(facesText) ||
+	!elseBody.some((l) => /^G6503\b/.test(l.code))
+) {
+	failures.push(`${REL}: Z1 must touch each face once (G6512) and only P1/P2 run G6503`);
 }
 
 // --- Size check before the write ---
@@ -108,13 +163,14 @@ for (const ax of ["X", "Y"]) {
 
 // --- Only protected moves ---
 for (const l of lines) {
+	if (l.code === LOOK || l.code === "G53 G1 Z{var.safeZ} F{sensors.probes[var.probeId].travelSpeed}") continue;
 	if (/^(G0|G1|G2|G3|G53|G38)\b/.test(l.code) || /nxt-cal-probe-face/.test(l.code)) {
 		failures.push(`${at(l)}: ${l.code.slice(0, 50)}: only G6550 / G6512 / G6503 may move the machine`);
 	}
 }
 
 // --- Z1 ---
-const zIdx = find(/^if \{ var\.withZ \}$/);
+const zIdx = lines.findIndex((l, i) => l.code === "if { var.withZ }" && blockAfter(lines, i).some((b) => /^M291\b/.test(b.code)));
 const zBody = zIdx >= 0 ? blockAfter(lines, zIdx) : [];
 const zCodes = zBody.map((l) => l.code);
 const ask = zCodes.findIndex((c) => /^M291\b.*\bJ2\b.*\bS3\b/.test(c));
@@ -127,13 +183,27 @@ if (!zCodes.includes("var bedY = { var.cy - var.sizeY / 2 - var.bedOff }")) {
 }
 const loops = zBody.map((l, i) => [l, i]).filter(([l]) => /^while \{ var\.zi < 3 \}$/.test(l.code));
 const loopText = loops.map(([l]) => blockAfter(zBody, zBody.indexOf(l)).map((x) => x.code).join("\n"));
+const topLoop = zBody.findIndex((l) => l.code === "while { var.zi < 2 }");
+const topText = topLoop >= 0 ? blockAfter(zBody, topLoop).map((x) => x.code).join("\n") : "";
 if (
-	loops.length !== 2 ||
+	loops.length !== 1 ||
 	!/G6550 X\{var\.px\} Y\{var\.bedY\}[\s\S]*G6512 Z\{var\.bedTarget\}/.test(loopText[0]) ||
-	!/G6550 X\{var\.px\} Y\{var\.cy\}[\s\S]*G6512 Z\{/.test(loopText[1]) ||
+	topLoop < zBody.indexOf(loops[0]?.[0]) ||
+	!/var px = \{ var\.cx \+ \(2 \* var\.zi - 1\) \* 12\.7 \}[\s\S]*G6550 X\{var\.px\} Y\{var\.cy\}[\s\S]*G6512 Z\{/.test(topText) ||
 	ask > zBody.indexOf(loops[0]?.[0])
 ) {
-	failures.push(`${REL}: Z1 must touch the bed 3 times at bedY, then the top 3 times, after asking`);
+	failures.push(`${REL}: Z1 must touch the bed 3 times at bedY, then the top twice 12.7 mm either side of the middle, after asking`);
+}
+for (const [what, spread] of [
+	["bed", "if { var.bedMax - var.bedMin > 0.05 }"],
+	["top", "if { var.topMax - var.topMin > 0.05 }"],
+]) {
+	const i = zCodes.indexOf(spread);
+	const body = i >= 0 ? blockAfter(zBody, i) : [];
+	if (i < 0 || !body.some((l) => /^abort\b/.test(l.code))) failures.push(`${REL}: Z1 must stop when the ${what} touches differ by over 0.05 mm`);
+}
+if (!zCodes.some((c) => /^var zMsg = \{.*20 mm either side/.test(c))) {
+	failures.push(`${REL}: Z1's prompt must say where the bed touches go (middle and 20 mm either side)`);
 }
 
 // --- Result ---

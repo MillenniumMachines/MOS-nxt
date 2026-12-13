@@ -203,6 +203,11 @@ export const CAL_K_REFUSE = 0.03
 export const CAL_NOMINAL_WARN = 0.01
 /** Step 4: position 1 again, and the far corner, agree within this (mm). */
 export const CAL_CHECK_MM = 0.01
+/**
+ * Backlash Check passes under half a 0.01 mm dial division (mean of the pairs). At 0.01 a dial
+ * reads M425 0.02 too high as one division off, and that passed (bench, 2026-12-12).
+ */
+export const CAL_BACKLASH_PASS_MM = 0.005
 /** Dial backlash: over 0.05 mm is a lot; pairs spread over 0.02 mm vary a lot. */
 export const BACKLASH_LARGE_MM = 0.05
 export const BACKLASH_SCATTER_MM = 0.02
@@ -538,7 +543,7 @@ export type NxtBacklashVerdict = {
  */
 export function backlashCheckVerdict(measuredM: number, checkM: number, applied: number): NxtBacklashVerdict {
   if (!isFiniteNumber(checkM) || !isFiniteNumber(applied)) return { verdict: 'unknown', proposed: null }
-  if (Math.abs(checkM) <= CAL_CHECK_MM) return { verdict: 'pass', proposed: null }
+  if (Math.abs(checkM) <= CAL_BACKLASH_PASS_MM) return { verdict: 'pass', proposed: null }
   if (!isFiniteNumber(measuredM) || measuredM === 0) return { verdict: 'unknown', proposed: null }
   if (Math.sign(checkM) === Math.sign(measuredM)) {
     return { verdict: 'tooSmall', proposed: applied + Math.abs(checkM) }
@@ -694,6 +699,57 @@ export function farCornerVerdict(
 }
 
 /** Self-test for node/tsx smoke. */
+/**
+ * The object model gives steps/mm to 2 decimals (799.34 for 799.336). Where the exact value is
+ * known (saved or applied) and rounds to the live one, use it, so a proposal scales the real value.
+ */
+export function exactStepsPerMm(live: number, known: number | null | undefined): number {
+  return typeof known === 'number' && Number.isFinite(known) && Math.abs(known - live) <= 0.005 ? known : live
+}
+
+export type NxtMeasurementWait = 'result' | 'stopped' | 'running'
+
+/**
+ * Where a measuring macro is, for the panel's wait: its global set is the result. Without it, the
+ * macro has stopped once the board, seen running, is idle again with no message box open (a
+ * cancel or an abort), or the board is halted or off. Before it's seen running, idle means it
+ * hasn't started yet.
+ */
+export function measurementWait(s: {
+  hasValue: boolean
+  status: string | undefined
+  messageBox: boolean
+  seenBusy: boolean
+}): NxtMeasurementWait {
+  if (s.hasValue) return 'result'
+  if (s.status === 'halted' || s.status === 'off') return 'stopped'
+  if (s.status === 'idle' && !s.messageBox && s.seenBusy) return 'stopped'
+  return 'running'
+}
+
+/**
+ * Axes whose live value differs from what the machine started with (global.nxtCalAtStart) and
+ * that aren't already applied in the session: an M92 or M425 sent by hand. They count as applied,
+ * so the status table shows them and Save keeps them. Without start values, nothing.
+ */
+export function changedSinceStart<K extends string>(
+  live: Partial<Record<K, number | null>>,
+  start: Partial<Record<K, number | null>> | null,
+  pending: Partial<Record<K, number | null | undefined>>,
+  tol: number
+): Partial<Record<K, number>> {
+  const out: Partial<Record<K, number>> = {}
+  if (start == null) return out
+  for (const k of Object.keys(live) as K[]) {
+    const v = live[k]
+    const s0 = start[k]
+    if (typeof v !== 'number' || typeof s0 !== 'number' || !Number.isFinite(v) || !Number.isFinite(s0)) continue
+    if (pending[k] != null) continue
+    if (Math.abs(v - s0) > tol) out[k] = v
+  }
+  return out
+}
+
 export function runNxtCalibrationMathSelfTest(): void {
   const rough = roughStepsCorrection(800, 100, 99)
   if (!rough.result || Math.abs(rough.result.newSteps - (800 * 100) / 99) > 1e-6) {
@@ -995,8 +1051,14 @@ function runBlockAndBacklashSelfTest(): void {
   }
 
   // Check verdict: same sign as the measurement → too small; opposite → too large.
-  const pass = backlashCheckVerdict(0.072, 0.008, 0.072)
+  // Passes under half a 0.01 mm division: one pair of three a division off, not all three.
+  const pass = backlashCheckVerdict(0.072, 0.01 / 3, 0.072)
   if (pass.verdict !== 'pass' || pass.proposed != null) throw new Error('backlashCheckVerdict pass band')
+  // M425 0.02 too high read as −0.01 on a 0.01 mm dial (bench, 2026-12-12) mustn't pass.
+  const onBand = backlashCheckVerdict(0.072, -0.01, 0.092)
+  if (onBand.verdict !== 'tooLarge' || !near(onBand.proposed, 0.082)) {
+    throw new Error('backlashCheckVerdict: a full 0.01 mm division off must not pass')
+  }
   const tooSmall = backlashCheckVerdict(0.072, 0.02, 0.05)
   if (tooSmall.verdict !== 'tooSmall' || !near(tooSmall.proposed, 0.07)) {
     throw new Error('backlashCheckVerdict: same sign must mean too small')
@@ -1087,5 +1149,45 @@ function runBlockAndBacklashSelfTest(): void {
   }
   if (nominalStepsForPlatform('custom') !== null || nominalStepsForPlatform(null) !== null) {
     throw new Error('nominalStepsForPlatform: no nominal on Custom')
+  }
+
+  // The object model gives steps/mm to 2 decimals: use the exact value we know when it rounds to it.
+  if (exactStepsPerMm(799.34, 799.336) !== 799.336 || exactStepsPerMm(799.34, null) !== 799.34) {
+    throw new Error('exactStepsPerMm: the known value when it rounds to the live one')
+  }
+  if (exactStepsPerMm(799.34, 798.79) !== 799.34 || exactStepsPerMm(799.34, 799.346) !== 799.34) {
+    throw new Error('exactStepsPerMm: the live value when the known one is different')
+  }
+
+  // A measuring macro is finished when its global is set, or when the board went busy and is
+  // back to idle with no message box open (it stopped without a result).
+  const mw = (hasValue: boolean, status: string | undefined, messageBox: boolean, seenBusy: boolean) =>
+    measurementWait({ hasValue, status, messageBox, seenBusy })
+  if (mw(true, 'busy', false, true) !== 'result' || mw(true, 'idle', false, false) !== 'result') {
+    throw new Error('measurementWait: the global set is the result')
+  }
+  if (mw(false, 'idle', false, true) !== 'stopped' || mw(false, 'idle', false, false) !== 'running') {
+    throw new Error('measurementWait: idle only counts once the macro was seen running')
+  }
+  if (mw(false, 'idle', true, true) !== 'running' || mw(false, 'busy', false, true) !== 'running') {
+    throw new Error('measurementWait: a message box or a busy board is still running')
+  }
+  if (mw(false, 'halted', false, true) !== 'stopped' || mw(false, 'off', false, false) !== 'stopped') {
+    throw new Error('measurementWait: a halted or switched-off board has stopped')
+  }
+
+  // Steps/mm and backlash changed since the machine started (M92 / M425 by hand) count as applied.
+  const start = { X: 798.79, Y: 798.84, Z: 798.7 }
+  const now = { X: 798.79, Y: 798.95, Z: 798.7 }
+  const ch = changedSinceStart(now, start, {}, 0.005)
+  if (Object.keys(ch).join() !== 'Y' || ch.Y !== 798.95) throw new Error('changedSinceStart: the changed axis')
+  if (Object.keys(changedSinceStart(now, start, { Y: 798.95 }, 0.005)).length !== 0) {
+    throw new Error('changedSinceStart: a pending value is already applied')
+  }
+  if (Object.keys(changedSinceStart({ X: 0.14, Y: 0.08 }, { X: 0, Y: 0.08 }, {}, 0.0005)).join() !== 'X') {
+    throw new Error('changedSinceStart: M425 X set by hand')
+  }
+  if (Object.keys(changedSinceStart(now, null, {}, 0.005)).length !== 0) {
+    throw new Error('changedSinceStart: no start values (older nxt.g) means nothing to tell')
   }
 }

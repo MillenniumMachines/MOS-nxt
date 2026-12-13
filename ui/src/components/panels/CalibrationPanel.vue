@@ -718,6 +718,9 @@ import {
   typedValueChange,
   blockRecheck,
   farCornerVerdict,
+  exactStepsPerMm,
+  measurementWait,
+  changedSinceStart,
   type NxtBlockResult,
   type NxtBlockSizes,
   type NxtCalNotice,
@@ -863,6 +866,34 @@ export default defineNxtComponent({
     },
     liveDeflection(): number[] | null {
       return readConfigDeflectionXY(readFirmwareGlobal(this.globalOm, 'nxtProbeDeflection'))
+    },
+    /**
+     * What a live value is compared with to find an M92 / M425 sent by hand: the saved value, else
+     * what the machine started with (global.nxtCalAtStart = {steps X, Y, Z, backlash X, Y, Z}).
+     */
+    calBaseline(): { steps: Partial<Record<Axis3, number>>; backlash: Partial<Record<Axis3, number>> } {
+      const raw = readFirmwareGlobal(this.globalOm, 'nxtCalAtStart')
+      const start = Array.isArray(raw) && raw.length >= 6 ? raw : null
+      const num = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) ? v : undefined)
+      const steps: Partial<Record<Axis3, number>> = {}
+      const backlash: Partial<Record<Axis3, number>> = {}
+      AXES3.forEach((a: Axis3, i: number) => {
+        const s = this.savedCal('Steps', a) ?? num(start?.[i])
+        const b = this.savedCal('Backlash', a) ?? num(start?.[3 + i])
+        if (s != null) steps[a] = s
+        if (b != null) backlash[a] = b
+      })
+      return { steps, backlash }
+    },
+    /** Steps/mm applied and not saved: this session's, and any M92 sent by hand. */
+    appliedSteps(): Partial<Record<Axis3 | 'A', number>> {
+      const hand = changedSinceStart<Axis3>(this.liveSteps, this.calBaseline.steps, this.session.pendingSteps, 0.005)
+      return { ...hand, ...this.session.pendingSteps }
+    },
+    /** Backlash applied and not saved: this session's, and any M425 sent by hand. */
+    appliedBacklash(): Partial<Record<Axis3, number>> {
+      const hand = changedSinceStart<Axis3>(this.liveBacklash, this.calBaseline.backlash, this.session.pendingBacklash, 0.0005)
+      return { ...hand, ...this.session.pendingBacklash }
     },
     deflectionSet(): boolean {
       const d = this.liveDeflection
@@ -1053,10 +1084,10 @@ export default defineNxtComponent({
     notSavedItems(): string[] {
       const out: string[] = []
       for (const a of ['X', 'Y', 'Z', 'A'] as const) {
-        if (this.session.pendingSteps[a] != null) out.push(this.t('list.steps', { axis: a }))
+        if (this.appliedSteps[a] != null) out.push(this.t('list.steps', { axis: a }))
       }
       for (const a of AXES3) {
-        if (this.session.pendingBacklash[a] != null) out.push(this.t('list.backlash', { axis: a }))
+        if (this.appliedBacklash[a] != null) out.push(this.t('list.backlash', { axis: a }))
       }
       if (this.session.pendingDeflection != null) out.push(this.t('list.deflection'))
       if (this.blockSizesChanged) out.push(this.t('list.blockSizes'))
@@ -1427,7 +1458,7 @@ export default defineNxtComponent({
             ? { text: this.t('chip.toDo'), color: 'warning' }
             : { text: this.t('chip.done'), color: 'success' }
         case '1':
-          if (AXES3.some((a: Axis3) => s.pendingBacklash[a] != null)) return { text: this.t('chip.applied'), color: 'warning' }
+          if (AXES3.some((a: Axis3) => this.appliedBacklash[a] != null)) return { text: this.t('chip.applied'), color: 'warning' }
           if (Object.keys(s.backlashMeas).length) return { text: this.t('chip.measured'), color: 'info' }
           return { text: this.t('chip.optional'), color: 'grey' }
         case '2':
@@ -1437,7 +1468,7 @@ export default defineNxtComponent({
             ? { text: this.t('chip.done'), color: 'success' }
             : { text: this.t('chip.toDo'), color: 'warning' }
         case '3':
-          if (s.pendingSteps.Z != null) return { text: this.t('chip.applied'), color: 'warning' }
+          if (this.appliedSteps.Z != null) return { text: this.t('chip.applied'), color: 'warning' }
           if (s.zMeas != null) return { text: this.t('chip.measured'), color: 'info' }
           return { text: this.t('chip.optional'), color: 'grey' }
         case '4':
@@ -1459,7 +1490,7 @@ export default defineNxtComponent({
       const v = this.liveSteps[axis]
       const saved = this.savedCal('Steps', axis)
       const state =
-        this.session.pendingSteps[axis] != null
+        this.appliedSteps[axis] != null
           ? 'applied'
           : saved != null && v != null && Math.abs(saved - v) <= 0.005
             ? 'saved'
@@ -1475,7 +1506,7 @@ export default defineNxtComponent({
       const v = this.liveBacklash[axis]
       const saved = this.savedCal('Backlash', axis)
       const state =
-        this.session.pendingBacklash[axis] != null
+        this.appliedBacklash[axis] != null
           ? 'applied'
           : saved != null && Math.abs(saved - v) <= 0.0005
             ? 'saved'
@@ -1549,8 +1580,37 @@ export default defineNxtComponent({
       const reply = await this.sendCode(code)
       const error = macroReplyError(reply)
       if (error) return { error, value: null }
-      const ok = await this.waitFor(() => readFirmwareGlobal(this.globalOm, global) != null, 10000)
-      return { error: ok ? null : this.t('resultMissing'), value: readFirmwareGlobal(this.globalOm, global) }
+      // sendCode returns at the macro's first reply, and the measurements take minutes with
+      // prompts in between: wait until the global is set or the macro has stopped (up to 15 min).
+      let seenBusy = false
+      let state = measurementWait({ hasValue: false, status: undefined, messageBox: false, seenBusy })
+      await this.waitFor(() => {
+        const st = this.$store.state.machine.model.state
+        const status = typeof st?.status === 'string' ? st.status : undefined
+        if (status != null && status !== 'idle') seenBusy = true
+        state = measurementWait({
+          hasValue: readFirmwareGlobal(this.globalOm, global) != null,
+          status,
+          messageBox: st?.messageBox != null,
+          seenBusy
+        })
+        return state !== 'running'
+      }, 15 * 60 * 1000)
+      const value = readFirmwareGlobal(this.globalOm, global)
+      return { error: value != null ? null : this.t('resultMissing'), value }
+    },
+    /**
+     * M5017 records the steps/mm in effect from the object model, which has 2 decimals. Swap in the
+     * exact applied or saved value where it rounds to that, so proposals scale the real value.
+     */
+    withExactSteps<T extends { run: NxtCalBlockRun } | null>(parsed: T): T {
+      if (parsed == null) return parsed
+      const known = (a: Axis3) => this.session.pendingSteps[a] ?? this.savedCal('Steps', a)
+      const r = parsed.run
+      r.basis.stepsX = exactStepsPerMm(r.basis.stepsX, known('X'))
+      r.basis.stepsY = exactStepsPerMm(r.basis.stepsY, known('Y'))
+      r.stepsZ = exactStepsPerMm(r.stepsZ, known('Z'))
+      return parsed
     },
     /** Send a code that changes a setting; a reply with an error throws. */
     async sendSetting(code: string): Promise<void> {
@@ -1609,7 +1669,7 @@ export default defineNxtComponent({
       this.busy = pos === 1 ? 'p1' : 'p2'
       try {
         const { error, value } = await this.runForResult('nxtCalBlockMeas', `M5017 P${pos}`)
-        const parsed = error ? null : parseBlockMeas(value)
+        const parsed = error ? null : this.withExactSteps(parseBlockMeas(value))
         if (parsed == null || parsed.pos !== pos) {
           this.show(this.t('failed', { what: this.t('block.what', { n: pos }), error: error ?? this.t('resultMissing') }), 'error')
           return
@@ -1689,7 +1749,7 @@ export default defineNxtComponent({
       this.busy = 'z'
       try {
         const { error, value } = await this.runForResult('nxtCalBlockMeas', 'M5017 P1 Z1')
-        const parsed = error ? null : parseBlockMeas(value)
+        const parsed = error ? null : this.withExactSteps(parseBlockMeas(value))
         if (parsed == null || parsed.pos !== 1 || parsed.run.top == null) {
           this.show(this.t('failed', { what: this.t('z.what'), error: error ?? this.t('resultMissing') }), 'error')
           return
@@ -1723,7 +1783,7 @@ export default defineNxtComponent({
       this.busy = kind
       try {
         const { error, value } = await this.runForResult('nxtCalBlockMeas', 'M5017 P1')
-        const parsed = error ? null : parseBlockMeas(value)
+        const parsed = error ? null : this.withExactSteps(parseBlockMeas(value))
         if (parsed == null || parsed.pos !== 1) {
           this.show(this.t('failed', { what: this.t('check.what'), error: error ?? this.t('resultMissing') }), 'error')
           return
@@ -1883,12 +1943,12 @@ export default defineNxtComponent({
       // Other platforms: nxtCalSteps / nxtCalBacklash {X, Y, Z, A}, which nxt-cal-apply.g re-applies
       // near the end of nxt.g, after config.g and the machine pack (#70).
       if (this.isCustomPlatform) {
-        for (const [key, value] of customCalPendingKeys(this.session.pendingSteps, this.session.pendingBacklash)) {
+        for (const [key, value] of customCalPendingKeys(this.appliedSteps, this.appliedBacklash)) {
           draft[key] = value
         }
       } else {
-        draft.nxtCalSteps = mergeCalAxisVector(draft.nxtCalSteps, this.session.pendingSteps)
-        draft.nxtCalBacklash = mergeCalAxisVector(draft.nxtCalBacklash, this.session.pendingBacklash)
+        draft.nxtCalSteps = mergeCalAxisVector(draft.nxtCalSteps, this.appliedSteps)
+        draft.nxtCalBacklash = mergeCalAxisVector(draft.nxtCalBacklash, this.appliedBacklash)
       }
       if (this.session.pendingDeflection != null) {
         const p = this.session.pendingDeflection
@@ -1905,7 +1965,7 @@ export default defineNxtComponent({
       const send = (c: string) => this.sendCode(c)
       try {
         if (this.isCustomPlatform) {
-          for (const [key, value] of customCalPendingKeys(this.session.pendingSteps, this.session.pendingBacklash)) {
+          for (const [key, value] of customCalPendingKeys(this.appliedSteps, this.appliedBacklash)) {
             await ensureSetFirmwareGlobal(key, formatPersistedNumber(value), send)
           }
           return

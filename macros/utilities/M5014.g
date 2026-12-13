@@ -124,7 +124,7 @@ while { var.n < var.pairs }
     G1 X{0 - var.aX} Y{0 - var.aY} Z{0 - var.aZ} F{var.feed}
     G90
     M400
-    var msgA = { "Reading " ^ (2 * var.n + 1) ^ " of " ^ var.nRead ^ ": the dial in mm (minus if anticlockwise of 0)." }
+    var msgA = { "Reading " ^ (2 * var.n + 1) ^ " of " ^ var.nRead ^ ": the dial in mm. Use a minus sign for readings on the other side of 0, the same way every time." }
     M291 P{var.msgA} R{var.title} J2 T0 S6 F0
     if { result != 0 }
         M425 X{var.saved[0]} Y{var.saved[1]} Z{var.saved[2]}
@@ -136,7 +136,7 @@ while { var.n < var.pairs }
     G1 X{var.aX} Y{var.aY} Z{var.aZ} F{var.feed}
     G90
     M400
-    var msgB = { "Reading " ^ (2 * var.n + 2) ^ " of " ^ var.nRead ^ ": the dial in mm (minus if anticlockwise of 0)." }
+    var msgB = { "Reading " ^ (2 * var.n + 2) ^ " of " ^ var.nRead ^ ": the dial in mm. Use a minus sign for readings on the other side of 0, the same way every time." }
     M291 P{var.msgB} R{var.title} J2 T0 S6 F0
     if { result != 0 }
         M425 X{var.saved[0]} Y{var.saved[1]} Z{var.saved[2]}
