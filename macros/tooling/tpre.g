@@ -10,7 +10,8 @@
 ; Operator Cancel / soft-fail of the install: set nxtToolChangeCancelled, run
 ; nxt-tc-install-cancelled.g, then M99. The old tool is already out, so that ends
 ; the change with no tool selected (#77), and stops a running job (#43).
-; Never abort (leaves RRF stuck Changing Tool). No T here except through that macro.
+; Never abort (since RRF 3.7.1 it ends the tool change before nxt's cancel handling
+; runs). No T here except through that macro.
 ;
 ; NO PARAMETERS - called automatically by RRF
 

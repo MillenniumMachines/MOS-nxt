@@ -768,5 +768,39 @@ class TestToolNumbers(unittest.TestCase):
         self.assertEqual(pp.get_sanity_checks(job), [])
 
 
+class TestRotationStrategy(unittest.TestCase):
+    """Rotary machines use post transform. Under DWO, FreeCAD 26.3 warns that the
+    Post-Rotary Move is empty, but nxt needs nothing after the rotary move."""
+
+    def test_post_accepts_post_transform_and_dwo(self):
+        # DWO stays for definitions made before the change; the G-code is the same.
+        self.assertIn("post_transform", post.NxtMachine.ROTATION_STRATEGIES)
+        self.assertIn("dwo", post.NxtMachine.ROTATION_STRATEGIES)
+
+    def test_rotary_definitions_use_post_transform(self):
+        files = sorted((_HERE / "machines").glob("*_Rotary.fcm"))
+        self.assertTrue(files)
+        for path in files:
+            with self.subTest(path.name):
+                kinematics = json.loads(path.read_text())["machine"]["kinematics"]
+                self.assertEqual(kinematics["rotation_strategy"], "post_transform")
+                # FreeCAD derives dwo_supported from the strategy and saves it.
+                self.assertIs(kinematics["dwo_supported"], False)
+
+    def test_missing_strategy_warning_names_post_transform(self):
+        pp = _make_post(MQTT_TELEMETRY=False, VERSION_CHECK=True)
+        pp._machine = types.SimpleNamespace(
+            rotary_axes={"A": None},
+            kinematics=types.SimpleNamespace(
+                rotation_strategy=types.SimpleNamespace(value="none")
+            ),
+            toolheads=[None],
+        )
+        job = types.SimpleNamespace(Operations=types.SimpleNamespace(Group=[]))
+        warnings = [s["Note"] for s in pp.get_sanity_checks(job) if s["squawkType"] == "WARNING"]
+        self.assertEqual(len(warnings), 1)
+        self.assertIn("Post transform", warnings[0])
+
+
 if __name__ == "__main__":
     unittest.main()

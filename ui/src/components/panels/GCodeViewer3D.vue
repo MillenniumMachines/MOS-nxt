@@ -1351,7 +1351,7 @@ export default defineComponent({
     window.addEventListener("resize", this.onWindowResize);
   },
 
-  beforeDestroy() {
+  beforeUnmount() {
     window.removeEventListener("resize", this.onWindowResize);
     if (this.animationFrameId) {
       cancelAnimationFrame(this.animationFrameId);
