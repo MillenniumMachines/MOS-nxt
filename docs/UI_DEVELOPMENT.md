@@ -5,7 +5,7 @@
 `./dist/build-plugin.sh` runs DWC **vue-tsc**. Untyped `.map` / `.filter` / `.find` callbacks in Options API SFCs routinely fail with `Plugin type check failed` / `TS7006: Parameter 'x' implicitly has an 'any' type`. **Annotate callback parameters when you write them** — this is a recurring build breaker. Do **not** use `NXT_SKIP_DWC_TYPECHECK=1` for real UI work. Agent rule: [.cursor/rules/ui-plugin-typecheck.mdc](../.cursor/rules/ui-plugin-typecheck.mdc).
 
 ## Overview
-This guide explains how to develop the nxt UI plugin within the DuetWebControl workspace. The nxt UI is a Vue 2.7 plugin that integrates with Duet Web Control **v3.7.1** (pin: `ci/dwc-build-ref`; shipped ZIPs use `auto-minor` `dwcVersion`, e.g. `3.7.1`) on branch **`v0.7.0`**. See [VERSIONING.md](VERSIONING.md).
+This guide explains how to develop the nxt UI plugin within the DuetWebControl workspace. The nxt UI is a Vue 3 / Vuetify 4 plugin that integrates with Duet Web Control **v3.7.1** (pin: `ci/dwc-build-ref`; shipped ZIPs use `auto-minor` `dwcVersion`, e.g. `3.7.1`) on branch **`v0.7.0`**. It runs on DWC's own Vue, Vuetify and Pinia, so their versions follow the DWC pin. Most components still use the Options API; `ui/src/compat/` covers the Vue 2 and Vuex call shapes left over from the port. See [VERSIONING.md](VERSIONING.md).
 
 > [!WARNING]
 > **NEVER** edit files within the `DuetWebControl` directory as the nxt plugin is symlinked into it already. All source code changes should be within the `MOS-nxt/ui` directory structure.
@@ -276,8 +276,9 @@ pkill -f "npm run dev"
 
 - **RRF Object Model Docs**: https://github.com/Duet3D/RepRapFirmware/wiki/Object-Model-Documentation
 - **DWC Plugin Development**: Check `DuetWebControl/src/plugins/` for examples
-- **Vue 2.7 Docs**: https://v2.vuejs.org/
-- **Vuetify 2.x Docs**: https://v2.vuetifyjs.com/
+- **Vue 3 Docs**: https://vuejs.org/
+- **Vuetify Docs** (DWC 3.7 uses Vuetify 4): https://vuetifyjs.com/
+- **Pinia Docs** (DWC 3.7's stores, reached through `ui/src/compat/dwcStore.ts`): https://pinia.vuejs.org/
 
 ## Quick Reference Commands
 

@@ -129,7 +129,7 @@ To install the nxt plugin on your physical machine:
 
 ## DWC Plugin Development
 
-The nxt UI is a **Vue 2.7 / Vuetify 2.x** plugin for [Duet Web Control](https://github.com/Duet3D/DuetWebControl) **3.7.x** on branch **`v0.7.0`** (`dwcVersion` in [`ui/plugin.json`](ui/plugin.json)). See [docs/VERSIONING.md](docs/VERSIONING.md).
+The nxt UI is a **Vue 3 / Vuetify 4** plugin for [Duet Web Control](https://github.com/Duet3D/DuetWebControl) **3.7.x** on branch **`v0.7.0`** (`dwcVersion` in [`ui/plugin.json`](ui/plugin.json)). It is built inside the DWC tree pinned in [`ci/dwc-build-ref`](ci/dwc-build-ref) and runs on DWC's own Vue, Vuetify and Pinia, so their versions follow that pin (DWC 3.7.1: Vue 3.5, Vuetify 4, Pinia 4). See [docs/VERSIONING.md](docs/VERSIONING.md).
 
 For building and testing **additional** nxt-compatible plugins (sibling repos, catalog, plugin ZIP), see [docs/LOCAL_PLUGIN_BUILD_AND_TEST.md](docs/LOCAL_PLUGIN_BUILD_AND_TEST.md).
 

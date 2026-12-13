@@ -23,7 +23,7 @@ Manual workflow for moving changes between **parallel release lines** while both
 | Direction | When | Adaptation |
 |-----------|------|------------|
 | **v0.7.0 → v0.6.0** | Feature/fix is RRF-3.6.3-compatible | Strip 3.7 pins; Vuetify **2** templates; keep **CDYv3** board pack |
-| **v0.6.0 → v0.7.0** | Shared bugfix/macros during dual maintenance | Vue 3 / Vuetify 3 pass; rebuild against 3.7 pin |
+| **v0.6.0 → v0.7.0** | Shared bugfix/macros during dual maintenance | Vue 3 / Vuetify 4 pass; rebuild against 3.7 pin |
 
 Default **new RRF-3.7 features** on `v0.7.0`. Backport to `v0.6.0` only when 3.6.x-compatible and `v0.6.0` is still supported.
 
@@ -42,7 +42,7 @@ Never copy these from the other line:
 
 ## UI adaptation (v0.7.0 → v0.6.0)
 
-| Vuetify 3 (v0.7.0) | Vuetify 2 (v0.6.0) |
+| Vuetify 4 (v0.7.0) | Vuetify 2 (v0.6.0) |
 |--------------------|---------------------|
 | `:model-value` | `:value` |
 | `density="compact"` | `dense` |
