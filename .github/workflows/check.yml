@@ -157,6 +157,15 @@ jobs:
       - name: Check nxt-user-wcs.g saves nxtWPDeg and every skew change is saved
         run: node dist/check-wcs-skew-persist.mjs
 
+  daemon-halted:
+    name: Daemon loop ends while halted
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check daemon.g's loop ends while the board is halted
+        run: node dist/check-daemon-halted.mjs
+
   line-endings:
     name: LF line endings (no CRLF)
     runs-on: ubuntu-latest
