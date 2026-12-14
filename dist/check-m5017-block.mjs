@@ -13,7 +13,8 @@
  *     any spot there can fall in a hole (bench, 12-14). Only protected moves and probe
  *     cycles move the machine (no G38 or raw G0/G1/G53), so such a block stops at the first
  *     move that meets it, at a touch that finds nothing, or at the size check.
- *   - P1/P2: G6503 runs from 5 mm above the top with L10 (side touches 5 mm below the top)
+ *   - P1/P2: G6503 runs from 5 mm above the top with L9 (side touches 4 mm below the top,
+ *     above the chamfers of a holed block's side holes; 5 mm was close to them, bench 12-14)
  *     and S1 N3 C8 O5 E10 T5. Z1 doesn't: one G6512 touch per face is enough for the
  *     centre and the position check.
  *   - Both sizes are checked against ±0.5 mm (abort) before the result is written.
@@ -82,7 +83,7 @@ if (
 	failures.push(`${REL}: must take the block's measured sizes from nxtCalBlockMm[0..2] when set`);
 }
 
-// --- The top first, then G6503 from 5 mm above it, sides 5 mm below it ---
+// --- The top first, then G6503 from 5 mm above it, sides 4 mm below it ---
 const topIdx = find(/^G6512 Z\{var\.startZ - \d+\} I\{var\.probeId\}$/);
 const g6503Idx = find(/^G6503\b/);
 if (topIdx < 0) failures.push(`${REL}: must find the top with G6512 Z from the start`);
@@ -106,8 +107,8 @@ if (g6503Idx < 0) {
 	}
 	if (p.W !== "{var.sizeX}" || p.H !== "{var.sizeY}") failures.push(`${at(lines[g6503Idx])}: G6503 W/H must be sizeX/sizeY`);
 	const above = lines[g6503Idx - 1]?.code.match(/^G6550 Z\{var\.topZ \+ ([\d.]+)\} I\{var\.probeId\}$/);
-	if (!above || !p.L || Number(p.L) - Number(above[1]) !== 5) {
-		failures.push(`${at(lines[g6503Idx])}: G6503 must start just above the top with an L that puts the sides 5 mm below it`);
+	if (!above || !p.L || Number(p.L) - Number(above[1]) !== 4) {
+		failures.push(`${at(lines[g6503Idx])}: G6503 must start just above the top with an L that puts the sides 4 mm below it`);
 	}
 	if (topIdx >= 0 && topIdx > g6503Idx) failures.push(`${REL}: the top must be touched before G6503`);
 }
@@ -126,6 +127,10 @@ if (
 	!elseBody.some((l) => /^G6503\b/.test(l.code))
 ) {
 	failures.push(`${REL}: Z1 must touch each face once (G6512) and only P1/P2 run G6503`);
+}
+const faceDepths = facesBody.map((l) => l.code.match(/^G6550 Z\{var\.topZ - ([\d.]+)\} I\{var\.probeId\}$/)).filter(Boolean);
+if (faceDepths.length < 2 || faceDepths.some((m) => m[1] !== "4")) {
+	failures.push(`${REL}: Z1's face touches must go 4 mm below the top, like G6503's`);
 }
 
 // --- Size check before the write ---

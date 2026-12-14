@@ -14,8 +14,10 @@
 ; halfway between them and the edge.
 ; Then it goes to 5 mm above the top and runs G6503 S1 (sizes only: no result
 ; slot, no WCS) with 3 points a face, 8 mm clearance and 5 mm reach. The side
-; touches are 5 mm below the top: that clears a holed block's holes (centres
-; usually 12.7 mm in from the edges) in either position.
+; touches are 4 mm below the top, above the chamfers of a holed block's side
+; holes (centres usually 12.7 mm in from the edges, so a 1/2 in hole starts
+; about 6 mm down) in either position. At 5 mm the ball was close to them
+; (bench, 12-14).
 ;
 ; A block turned the wrong way or lying flat isn't looked for: on a holed block
 ; any spot beside it can fall in a hole (bench, 12-14). Every move is a protected
@@ -112,7 +114,7 @@ var measY = 0
 var cx = { var.startX }
 var cy = { var.startY }
 if { var.withZ }
-    ; One touch per face (-X, +X, -Y, +Y), 5 mm below the top: enough for the middle.
+    ; One touch per face (-X, +X, -Y, +Y), 4 mm below the top: enough for the middle.
     var tipR = { global.nxtTT[state.currentTool][0] }
     var face = { vector(4, 0.0) }
     while { iterations < 4 }
@@ -124,13 +126,13 @@ if { var.withZ }
         var tgt = { var.c0 + var.sgn * (var.half - 5) }
         if { var.onX }
             G6550 X{var.outP} Y{var.startY} I{var.probeId}
-            G6550 Z{var.topZ - 5} I{var.probeId}
+            G6550 Z{var.topZ - 4} I{var.probeId}
             G6512 X{var.tgt} I{var.probeId}
             set var.face[iterations] = { global.nxtLastProbeResult }
             G6550 X{var.outP} I{var.probeId}
         else
             G6550 X{var.startX} Y{var.outP} I{var.probeId}
-            G6550 Z{var.topZ - 5} I{var.probeId}
+            G6550 Z{var.topZ - 4} I{var.probeId}
             G6512 Y{var.tgt} I{var.probeId}
             set var.face[iterations] = { global.nxtLastProbeResult }
             G6550 Y{var.outP} I{var.probeId}
@@ -140,10 +142,10 @@ if { var.withZ }
     set var.cx = { (var.face[0] + var.face[1]) / 2 }
     set var.cy = { (var.face[2] + var.face[3]) / 2 }
 else
-    ; The sides: G6503 goes L below where it starts, so 5 mm below the top.
+    ; The sides: G6503 goes L below where it starts, so 4 mm below the top.
     G6550 X{var.startX} Y{var.startY} I{var.probeId}
     G6550 Z{var.topZ + 5} I{var.probeId}
-    G6503 S1 W{var.sizeX} H{var.sizeY} L10 N3 C8 O5 E10 T5
+    G6503 S1 W{var.sizeX} H{var.sizeY} L9 N3 C8 O5 E10 T5
     set var.measX = { global.nxtProbeBlockSize[0] }
     set var.measY = { global.nxtProbeBlockSize[1] }
 
