@@ -315,7 +315,12 @@
                   variant="tonal"
                   class="mb-2"
                 >
-                  {{ t('backlash.checkPass', { value: fmt(backlashCheckSpread, 3) }) }}
+                  {{
+                    t('backlash.checkPass', {
+                      avg: fmt(backlashCheckFigs.avg, 3),
+                      largest: fmt(backlashCheckFigs.largest, 3)
+                    })
+                  }}
                 </v-alert>
                 <v-alert
                   v-else-if="backlashVerdict.verdict === 'unknown'"
@@ -715,6 +720,7 @@ import {
   zCalibration,
   dialBacklashFromSummary,
   backlashCheckVerdict,
+  backlashCheckFigures,
   typedValueChange,
   blockRecheck,
   farCornerVerdict,
@@ -1210,9 +1216,9 @@ export default defineNxtComponent({
     backlashCheckM(): number {
       return this.backlashCheckRun?.m ?? 0
     },
-    backlashCheckSpread(): number {
+    backlashCheckFigs(): { avg: number; largest: number } {
       const c = this.backlashCheckRun
-      return c ? Math.max(Math.abs(c.min), Math.abs(c.max)) : 0
+      return c ? backlashCheckFigures(c) : { avg: 0, largest: 0 }
     },
     backlashVerdict(): NxtBacklashVerdict | null {
       const run = this.backlashRun

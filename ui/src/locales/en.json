@@ -328,7 +328,7 @@
         "restored": "The compensation was put back to {value} mm.",
         "check": "Check: run the test again with the new value, without moving the indicator. It passes when the pairs average under 0.005 mm: on an indicator that reads to 0.01 mm, at most one pair in three may read 0.01 apart.",
         "runCheck": "Check {axis} backlash",
-        "checkPass": "Passed: each pair agrees within {value} mm.",
+        "checkPass": "Passed: the pairs average {avg} mm (largest {largest} mm).",
         "checkTooSmall": "Each pair still differs by about {value} mm: the compensation is too small. Try {proposed} mm.",
         "checkTooLarge": "Each pair still differs by about {value} mm: the compensation is too large. Try {proposed} mm.",
         "checkUnknown": "The check can't tell which way it's off. Measure {axis} backlash again.",

@@ -554,6 +554,11 @@ export function backlashCheckVerdict(measuredM: number, checkM: number, applied:
   return { verdict: 'tooLarge', proposed: Math.max(0, applied - Math.abs(checkM)) }
 }
 
+/** What a passing Check shows: the pairs' average (which decides) and the largest pair, both unsigned. */
+export function backlashCheckFigures(run: { m: number; min: number; max: number }): { avg: number; largest: number } {
+  return { avg: Math.abs(run.m), largest: Math.max(Math.abs(run.min), Math.abs(run.max)) }
+}
+
 /** What nxtProbeDeflection was measured with (global.nxtProbeDeflectionBasis). */
 export type NxtDeflectionBasis = { stepsX: number; stepsY: number; backlashX: number; backlashY: number }
 
@@ -1072,6 +1077,12 @@ function runBlockAndBacklashSelfTest(): void {
   }
   if (!near(backlashCheckVerdict(0.072, -0.02, 0.01).proposed, 0)) {
     throw new Error('backlashCheckVerdict must not propose a negative M425')
+  }
+  // A passing Check shows the average (which decides) and the largest pair, both unsigned:
+  // one pair of three a 0.01 mm division off passes and says so.
+  const figs = backlashCheckFigures({ m: -0.01 / 3, min: -0.01, max: 0 })
+  if (!near(figs.avg, 0.01 / 3) || !near(figs.largest, 0.01)) {
+    throw new Error('backlashCheckFigures: the average and the largest pair, both unsigned')
   }
   if (backlashCheckVerdict(-0.07, -0.02, 0.05).verdict !== 'tooSmall') {
     throw new Error('backlashCheckVerdict: a dial counting the other way must still give too small')
