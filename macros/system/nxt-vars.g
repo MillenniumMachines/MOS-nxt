@@ -132,6 +132,7 @@ global nxtRGBCol = { {255, 255, 255, 255}, {0, 0, 255, 0}, {0, 255, 255, 0}, {25
 
 ; Idle RGB dimming (nxt-run-rgb.g; nxt-run-maintenance.g may engage idle mode)
 global nxtIdleActive = false          ; runtime: true while idle mode is engaged
+global nxtIdleFanWas = null           ; runtime: fan 0's speed before idle lowered it, put back on waking
 global nxtIdleDimBri = 40             ; RGB brightness while idle (0-255; error stays full)
 
 ; --- Maintenance counters (axis travel + per-tool spindle-on life) ---

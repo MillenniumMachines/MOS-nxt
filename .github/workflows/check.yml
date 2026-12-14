@@ -157,6 +157,15 @@ jobs:
       - name: Check nxtSkipJobPark is set only inside a job
         run: node dist/check-skip-job-park.mjs
 
+  idle-fan:
+    name: Idle actions put the fan back to its own speed
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check idle lowers fan 0 only, and waking restores it
+        run: node dist/check-idle-fan.mjs
+
   wcs-skew-persist:
     name: Probed skews survive a restart
     runs-on: ubuntu-latest
