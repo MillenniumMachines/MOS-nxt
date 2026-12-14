@@ -32,6 +32,15 @@ jobs:
           chmod +x dist/verify-post-processor-naming.sh
           ./dist/verify-post-processor-naming.sh
 
+  circle-fit:
+    name: G6500/G6501 circle fit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the bore/boss centre doesn't depend on the start position
+        run: node dist/check-circle-fit.mjs
+
   macro-line-length:
     name: Macro line length (RRF ≤255)
     runs-on: ubuntu-latest
