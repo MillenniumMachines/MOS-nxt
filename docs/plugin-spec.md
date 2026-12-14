@@ -130,6 +130,7 @@ Flags are in-memory and reset on reboot.
 ## Compatibility
 
 - **ArborCTL** (optional catalog plugin): spindle polling runs via `data.nxt` daemon entrypoint `plugins/arborctl/arborctl-daemon-hook.g` → `arborctl/arborctl-daemon.g`. Install the ArborCTL DWC ZIP (or stage sibling `../ArborCTL`) so entrypoints exist; `macros/system/daemon.g` no longer hard-codes a direct `arborctl-daemon.g` call (avoids double-polling).
+  - The generated dispatchers only include ArborCTL when `../ArborCTL` sits next to nxt at build time; release builds check out nxt only. Without it, `nxt.g` runs `plugins/arborctl/arborctl-init.g` at boot and `nxt-daemon.g` runs `plugins/arborctl/arborctl-daemon-hook.g` each tick, but only while `global.nxtPluginLoaded_arborctl` doesn't exist (the dispatcher declares it), and polling only once `arborctlLdd` is true. So ArborCTL is initialised and polled once either way (#27). `dist/check-arborctl-fallback.mjs` runs the generator both ways to check this. Don't also call `arborctl-daemon.g` from `user-daemon.g`.
 - **MosFourthAxis** (optional catalog plugin): init runs via `data.nxt` + catalog `featureFlag` `nxtFeatureFourthAxis` (`plugins/mos-fourth-axis/mos-fourth-axis-init.g` → `mos-fourth-axis.g`). Mapping in `rotary-plugin-config.g` is skipped when A is already mapped (Scylla `axis-a.g`). Do not add an `M98` of that file to `config.g`.
 - Legacy standalone ArborCTL installs (no nxt) still use their own `daemon.g` → `arborctl-daemon.g`.
 - `nxt-daemon.g` and `user-daemon.g` remain valid.

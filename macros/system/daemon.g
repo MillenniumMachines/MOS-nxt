@@ -10,7 +10,8 @@ while { state.status != "halted" && exists(global.nxtDaemonEnabled) && global.nx
     G4 P{global.nxtDaemonInterval} ; Minimum interval between daemon runs
 
     ; ArborCTL spindle polling runs via nxt-plugin-daemon-dispatch.g when the
-    ; ArborCTL ZIP is installed (data.nxt entrypoint arborctl-daemon-hook.g).
+    ; ArborCTL ZIP is installed (data.nxt entrypoint arborctl-daemon-hook.g), or via
+    ; nxt-daemon.g's fallback when this build has no hook for it (#27).
     ; Do not call arborctl-daemon.g here — that would double-poll.
 
     if { fileexists("0:/sys/nxt/nxt-daemon.g") }
