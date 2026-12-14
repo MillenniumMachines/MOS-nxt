@@ -137,7 +137,7 @@ The probe measures the block twice, turned a quarter turn in between. The block 
 - Keep the probe's feeds inside its rating. The common PGFUN probe is rated 50–200 mm/min; nxt's board files use 200 for the first touch and 50 for the touches that measure (`M558 … F200:50`).
 - The deflection holds for the probe as it's fitted now. Centre the stylus if you can, mark the angle you fit the probe at, and fit it the same way for jobs. On the bench, a tip 0.25 mm off centre changed the sizes by up to 0.06 mm as the probe was turned.
 
-For each position, move the probe over the middle of the block, up to 20 mm above it: within about 2 mm across the block and 4 mm along it. Then press **Measure position 1** (or 2). The probe touches the top 3/8 in (9.5 mm) across the block from where you started: in front of the middle in position 1, left of it in position 2. A holed block's holes run down the middle of each face, however they're spaced along it, so this misses them. It then checks that nothing is 6 mm beyond the short side, and measures each side with 3 touches, 5 mm below the top (`M5017`, which runs `G6503`). That depth clears the holes of a holed block in either position.
+For each position, move the probe over the middle of the block, up to 20 mm above it: within about 2 mm across the block and 4 mm along it. Then press **Measure position 1** (or 2). The probe touches the top 3/8 in (9.5 mm) across the block from where you started: in front of the middle in position 1, left of it in position 2. A holed block's holes run down the middle of each face, however they're spaced along it, so this misses them. It then measures each side with 3 touches, 5 mm below the top (`M5017`, which runs `G6503`). That depth clears the holes of a holed block in either position.
 
 **Position 1 is needed** while the touch probe is on: it gives the deflection that jobs check for. **Position 2** is needed for steps/mm.
 
@@ -153,7 +153,7 @@ For each position, move the probe over the middle of the block, up to 20 mm abov
 
 | Message | What to do |
 |---|---|
-| "Found the block 18.7 mm from the middle across its short side. Is the block in position 2, standing on its side?" | The block isn't turned the way the button says, or it's lying flat. Set it up and measure again. |
+| "G6512: Probe failed to trigger" or "G6550: Protected move failed - target position not reached …" while measuring a position | Usually the block isn't turned the way the button says, or it's lying flat. Set it up and measure again. |
 | "Position 2: X measured 76.1 mm, expected about 25.4. Is the block in position 2?" | A size is more than 0.5 mm off: check the position and the block's sizes under Advanced. |
 | "That's a 1.2% change to Y steps/mm, more than calibration should need." | Check the block positions and the microstepping before you apply it. |
 | "… too much for calibration" (over 3%) | Refused. Check the block positions, the microstepping and the drive, then measure again. |
@@ -162,7 +162,7 @@ For each position, move the probe over the middle of the block, up to 20 mm abov
 | "Probe deflection … is too large to be deflection" (over 0.5 mm) | Usually the tip's diameter was entered as its radius in Configuration. |
 | "Steps/mm, backlash or probe deflection changed between positions 1 and 2" | Measure both positions again. |
 
-If a measurement stops with "Is the block in position …?" or any other error, nothing has changed. The probe looks beside the block before it touches the sides, so a block that isn't turned, or is lying flat, stops there rather than under a side touch. A face nearer than expected runs out of the 5 mm reach instead. Either way, check the position and measure again.
+If a measurement stops with "Is the block in position …?" or any other error, nothing has changed. M5017 doesn't look for a block that isn't turned, or is lying flat: on a holed block, any spot it could look at beside the block may be over a hole. The probe's moves stop as soon as it touches, though, so such a block stops at the first move that comes down on it, or a side touch finds nothing within its 5 mm reach. Either way, check the position and measure again.
 
 ## Step 3: Z steps/mm
 

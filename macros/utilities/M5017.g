@@ -11,17 +11,16 @@
 ; It touches the top 3/8 in across the short side from the start: in front of
 ; the middle in position 1, left of it in position 2. A holed block's holes run
 ; down the middle of each face, however they're spaced along it, so this lands
-; halfway between them and the edge. It also lands on a block turned the wrong
-; way (the offset then runs along it), so the look below gets to say so; 12.7 mm
-; along the long side missed such a block's edge and stopped with "probe failed
-; to trigger" (bench, 12-14).
-; Then it looks 6 mm beyond the short side, 3 mm below the top. Finding the
-; block there means it isn't turned the way the position says, or it's lying
-; flat, so it stops and asks before any side touch could come down on it.
+; halfway between them and the edge.
 ; Then it goes to 5 mm above the top and runs G6503 S1 (sizes only: no result
 ; slot, no WCS) with 3 points a face, 8 mm clearance and 5 mm reach. The side
 ; touches are 5 mm below the top: that clears a holed block's holes (centres
 ; usually 12.7 mm in from the edges) in either position.
+;
+; A block turned the wrong way or lying flat isn't looked for: on a holed block
+; any spot beside it can fall in a hole (bench, 12-14). Every move is a protected
+; move or a probe cycle, so such a block stops at the first move that comes down
+; on it, at a touch that finds nothing, or at the size check.
 ;
 ; Z1 (position 1 only): Z steps/mm instead of the sizes. One touch per face finds
 ; the middle and checks the position (G6503 isn't needed for that). Then 3 touches
@@ -106,21 +105,6 @@ G6550 X{var.topX} Y{var.topY} I{var.probeId}
 G6512 Z{var.startZ - 20} I{var.probeId}
 var topZ = { global.nxtWcsHitZ }
 var safeZ = { var.topZ + 5 }
-G6550 Z{var.safeZ} I{var.probeId}
-
-; Nothing should be 6 mm beyond the short side. G38.3 stops on a touch without an error,
-; so a block turned the wrong way or lying flat gets a message, not a crash into its top.
-var lookOff = { var.inch1 / 2 + 6 }
-var lookX = { var.pos == 1 ? var.startX : var.startX + var.lookOff }
-var lookY = { var.pos == 1 ? var.startY + var.lookOff : var.startY }
-G6550 X{var.lookX} Y{var.lookY} I{var.probeId}
-G53 G38.3 K{var.probeId} F{min(sensors.probes[var.probeId].speeds[0], 200)} Z{var.topZ - 3}
-M400
-if { sensors.probes[var.probeId].value[0] != 0 }
-    G53 G1 Z{var.safeZ} F{sensors.probes[var.probeId].travelSpeed}
-    M400
-    var msgLook = { "M5017: found the block " ^ var.lookOff ^ " mm from the middle across its short side" }
-    abort { var.msgLook ^ ". Is the block in position " ^ var.pos ^ ", standing on its side?" }
 G6550 Z{var.safeZ} I{var.probeId}
 
 var measX = 0

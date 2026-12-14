@@ -573,10 +573,10 @@ Measures a 1-2-3 block standing on its side (on a 1 × 3 in face, so it's 2 in t
 
 **Behavior:**
 - Touches the top 3/8 in (9.5 mm) across the short side from the start (at most 20 mm down): in front of the middle in position 1, left of it in position 2. A holed block's holes run down the middle of each face, however they're spaced along it, so this misses them.
-- Looks 6 mm beyond the short side, 3 mm below the top (`G38.3`, so finding nothing isn't an error). Finding the block there means it isn't turned the way `P` says, or it's lying flat: it lifts and stops with "Is the block in position {n}, standing on its side?" before any side touch.
 - Without `Z1`: goes to 5 mm above the top and runs `G6503 S1` (3 points a face, 8 mm clearance, 5 mm reach, skew limit 5°). The side touches are 5 mm below the top, which clears a holed block's holes in either position.
 - With `Z1`: one `G6512` touch per face instead, for the middle and the position check. Then, after a prompt that says where they go, 3 touches on the bed (at the middle and 20 mm either side) and 2 on the top (12.7 mm either side of the middle, 3/8 in in front of it). Both touch downward, so probe offsets and backlash cancel. It stops if the bed touches, or the top touches, differ by more than 0.05 mm (a slot or a chip).
 - Each size must be within 0.5 mm of the block's size for that position, else it stops with "Is the block in position {n}?".
+- It doesn't look for a block turned the wrong way or lying flat: on a holed block any spot beside it can be over a hole. Every move is a protected move (`G6550`) or a probe cycle, so such a block stops at the first move that comes down on it ("G6550: Protected move failed …") or at a touch that finds nothing ("G6512: Probe failed to trigger").
 
 **Block sizes:** `global.nxtCalBlockMm = {1 in, 2 in, 3 in}` when set (measured), else 25.4 / 50.8 / 76.2. Z uses the 2 in size.
 
