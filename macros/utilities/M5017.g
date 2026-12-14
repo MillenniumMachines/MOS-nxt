@@ -3,12 +3,18 @@
 ; The block stands on a 1 x 3 in face, so it's 2 in tall.
 ;   Position 1: the 3 in side along X, the 1 in side along Y.
 ;   Position 2: turned a quarter turn, 1 in along X and 3 in along Y.
-; Jog over the middle of the block (within about 4 mm), up to 20 mm above it.
+; Jog over the middle of the block, up to 20 mm above it: within about 2 mm across
+; the block and 4 mm along it.
 ; Each axis then sees the 3 in and the 1 in size, a 50.8 mm baseline, and the
 ; Calibration panel works out steps/mm and the probe deflection from the four.
 ;
-; It touches the top 12.7 mm along the long side from the start: a holed block
-; has holes at the middle and 25.4 mm either side, and this lands between them.
+; It touches the top 3/8 in across the short side from the start: in front of
+; the middle in position 1, left of it in position 2. A holed block's holes run
+; down the middle of each face, however they're spaced along it, so this lands
+; halfway between them and the edge. It also lands on a block turned the wrong
+; way (the offset then runs along it), so the look below gets to say so; 12.7 mm
+; along the long side missed such a block's edge and stopped with "probe failed
+; to trigger" (bench, 12-14).
 ; Then it looks 6 mm beyond the short side, 3 mm below the top. Finding the
 ; block there means it isn't turned the way the position says, or it's lying
 ; flat, so it stops and asks before any side touch could come down on it.
@@ -21,9 +27,10 @@
 ; the middle and checks the position (G6503 isn't needed for that). Then 3 touches
 ; on the bed B mm in front of the -Y face (default 30, so the probe body clears
 ; the block), at the middle and 20 mm either side, and 2 on the top 12.7 mm
-; either side of the middle. Both touch downward, so probe offsets and backlash
-; cancel. Each set must agree within 0.05 mm: a touch in a slot or on a chip
-; stops it. The bed must be flat and hard, and the block must sit on it.
+; either side of the middle, 3/8 in in front of it (off the hole line). Both
+; touch downward, so probe offsets and backlash cancel. Each set must agree
+; within 0.05 mm: a touch in a slot or on a chip stops it. The bed must be flat
+; and hard, and the block must sit on it.
 ;
 ; Block sizes: global.nxtCalBlockMm = {1 in, 2 in, 3 in} when set (measured),
 ; else 25.4 / 50.8 / 76.2. Z uses the 2 in size.
@@ -91,9 +98,10 @@ var startX = { global.nxtAbsPos[0] }
 var startY = { global.nxtAbsPos[1] }
 var startZ = { global.nxtAbsPos[2] }
 
-; The top, at most 20 mm down, 12.7 mm along the long side (between a holed block's holes).
-var topX = { var.pos == 1 ? var.startX + 12.7 : var.startX }
-var topY = { var.pos == 1 ? var.startY : var.startY + 12.7 }
+; The top, at most 20 mm down, 3/8 in across the short side: off a holed block's hole line.
+var topOff = { var.inch1 * 3 / 8 }
+var topX = { var.pos == 1 ? var.startX : var.startX - var.topOff }
+var topY = { var.pos == 1 ? var.startY - var.topOff : var.startY }
 G6550 X{var.topX} Y{var.topY} I{var.probeId}
 G6512 Z{var.startZ - 20} I{var.probeId}
 var topZ = { global.nxtWcsHitZ }
@@ -196,7 +204,7 @@ if { var.withZ }
     set var.zi = 0
     while { var.zi < 2 }
         var px = { var.cx + (2 * var.zi - 1) * 12.7 }
-        G6550 X{var.px} Y{var.cy} I{var.probeId}
+        G6550 X{var.px} Y{var.cy - var.topOff} I{var.probeId}
         G6512 Z{var.topZ - 5} I{var.probeId}
         set var.sumTop = { var.sumTop + global.nxtWcsHitZ }
         set var.topMin = { min(var.topMin, global.nxtWcsHitZ) }

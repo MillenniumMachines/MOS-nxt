@@ -137,7 +137,7 @@ The probe measures the block twice, turned a quarter turn in between. The block 
 - Keep the probe's feeds inside its rating. The common PGFUN probe is rated 50–200 mm/min; nxt's board files use 200 for the first touch and 50 for the touches that measure (`M558 … F200:50`).
 - The deflection holds for the probe as it's fitted now. Centre the stylus if you can, mark the angle you fit the probe at, and fit it the same way for jobs. On the bench, a tip 0.25 mm off centre changed the sizes by up to 0.06 mm as the probe was turned.
 
-For each position, move the probe over the middle of the block (within about 4 mm), up to 20 mm above it, then press **Measure position 1** (or 2). The probe touches the top 12.7 mm along the long side, between a holed block's holes. It then checks that nothing is 6 mm beyond the short side, and measures each side with 3 touches, 5 mm below the top (`M5017`, which runs `G6503`). That depth clears the holes of a holed block in either position.
+For each position, move the probe over the middle of the block, up to 20 mm above it: within about 2 mm across the block and 4 mm along it. Then press **Measure position 1** (or 2). The probe touches the top 3/8 in (9.5 mm) across the block from where you started: in front of the middle in position 1, left of it in position 2. A holed block's holes run down the middle of each face, however they're spaced along it, so this misses them. It then checks that nothing is 6 mm beyond the short side, and measures each side with 3 touches, 5 mm below the top (`M5017`, which runs `G6503`). That depth clears the holes of a holed block in either position.
 
 **Position 1 is needed** while the touch probe is on: it gives the deflection that jobs check for. **Position 2** is needed for steps/mm.
 
@@ -166,7 +166,7 @@ If a measurement stops with "Is the block in position …?" or any other error, 
 
 ## Step 3: Z steps/mm
 
-Optional. Leave the block in position 1, move the probe over its middle as for position 1, and press **Measure Z**. The probe finds the middle with one touch on each side, which is quicker than position 1's three. Then it touches the bed 30 mm in front of the block, at its middle and 20 mm either side, and the block's top 12.7 mm either side of the middle. The difference is the block's 2-inch height. The machine asks before it goes down to the bed: the probe's body must clear the block. The bed must be flat, hard and clean there, with no slot, and the block must sit flat on it. If the bed touches, or the top touches, differ by more than 0.05 mm, it stops.
+Optional. Leave the block in position 1, move the probe over its middle as for position 1, and press **Measure Z**. The probe finds the middle with one touch on each side, which is quicker than position 1's three. Then it touches the bed 30 mm in front of the block, at its middle and 20 mm either side, and the block's top 12.7 mm either side of the middle, 3/8 in in front of it, off the holes. The difference is the block's 2-inch height. The machine asks before it goes down to the bed: the probe's body must clear the block. The bed must be flat, hard and clean there, with no slot, and the block must sit flat on it. If the bed touches, or the top touches, differ by more than 0.05 mm, it stops.
 
 The card shows the old and new Z steps/mm. The same 0.02% "no change needed" rule applies.
 

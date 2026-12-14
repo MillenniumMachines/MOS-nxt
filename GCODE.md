@@ -569,13 +569,13 @@ Measures a 1-2-3 block standing on its side (on a 1 × 3 in face, so it's 2 in t
 - `Z1`: Z steps/mm too (position 1 only)
 - `B`: with `Z1`, how far in front of the block's −Y face the bed is touched, default **30** mm (20 to 60), so the probe body clears the block
 
-**Requirements:** touch probe on and configured, the probe tool selected. Jog over the middle of the block (within about 4 mm), up to 20 mm above it.
+**Requirements:** touch probe on and configured, the probe tool selected. Jog over the middle of the block, up to 20 mm above it: within about 2 mm across the block and 4 mm along it.
 
 **Behavior:**
-- Touches the top 12.7 mm along the long side from the start (at most 20 mm down), between a holed block's holes.
+- Touches the top 3/8 in (9.5 mm) across the short side from the start (at most 20 mm down): in front of the middle in position 1, left of it in position 2. A holed block's holes run down the middle of each face, however they're spaced along it, so this misses them.
 - Looks 6 mm beyond the short side, 3 mm below the top (`G38.3`, so finding nothing isn't an error). Finding the block there means it isn't turned the way `P` says, or it's lying flat: it lifts and stops with "Is the block in position {n}, standing on its side?" before any side touch.
 - Without `Z1`: goes to 5 mm above the top and runs `G6503 S1` (3 points a face, 8 mm clearance, 5 mm reach, skew limit 5°). The side touches are 5 mm below the top, which clears a holed block's holes in either position.
-- With `Z1`: one `G6512` touch per face instead, for the middle and the position check. Then, after a prompt that says where they go, 3 touches on the bed (at the middle and 20 mm either side) and 2 on the top (12.7 mm either side of the middle). Both touch downward, so probe offsets and backlash cancel. It stops if the bed touches, or the top touches, differ by more than 0.05 mm (a slot or a chip).
+- With `Z1`: one `G6512` touch per face instead, for the middle and the position check. Then, after a prompt that says where they go, 3 touches on the bed (at the middle and 20 mm either side) and 2 on the top (12.7 mm either side of the middle, 3/8 in in front of it). Both touch downward, so probe offsets and backlash cancel. It stops if the bed touches, or the top touches, differ by more than 0.05 mm (a slot or a chip).
 - Each size must be within 0.5 mm of the block's size for that position, else it stops with "Is the block in position {n}?".
 
 **Block sizes:** `global.nxtCalBlockMm = {1 in, 2 in, 3 in}` when set (measured), else 25.4 / 50.8 / 76.2. Z uses the 2 in size.

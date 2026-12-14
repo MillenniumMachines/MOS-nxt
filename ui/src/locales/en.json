@@ -338,7 +338,7 @@
         "title": "2. Steps/mm and probe deflection (1-2-3 block)",
         "hint": "The probe measures the block twice, turned a quarter turn in between. The long and short sides along each axis give steps/mm; what's left over is the probe deflection. Backlash and tip size cancel out, so this works before anything else is calibrated. Hold the block with a magnet or a light clamp if you can. Wipe the block and the bed first: a speck under the block changes the sizes by hundredths. The deflection holds for the probe as it's fitted now, so centre its stylus if you can, and mark the angle you fit it at.",
         "pos1Title": "Position 1",
-        "pos1": "Stand the block on one of its 1 × 3 inch faces, so it's 2 inches tall, with the 3-inch side along X. Move the probe over its middle (within about 4 mm), up to 20 mm above it.",
+        "pos1": "Stand the block on one of its 1 × 3 inch faces, so it's 2 inches tall, with the 3-inch side along X. Move the probe over its middle, up to 20 mm above it: within about 2 mm across the block and 4 mm along it.",
         "pos1Button": "Measure position 1",
         "pos2Title": "Position 2",
         "pos2": "Turn the block a quarter turn where it is, so the 3-inch side is along Y. Move the probe over its middle again.",
