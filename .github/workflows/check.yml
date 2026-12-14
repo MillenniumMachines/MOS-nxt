@@ -71,12 +71,12 @@ jobs:
         run: node dist/check-i18n-messages.mjs
 
   probe-pin-polarity:
-    name: Probe pin polarity at boot
+    name: Probe pin polarity
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
-      - name: Check board packs apply the Invert pin settings
+      - name: Check the Invert pin settings at boot and in Configuration
         run: node dist/check-probe-pin-polarity.mjs
 
   g6512-axis-contract:

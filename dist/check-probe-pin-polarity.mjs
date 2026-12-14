@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 /**
- * Probe pin polarity at boot (#69).
+ * Probe pin polarity at boot (#69), and Configuration's M558 keeping the probe's
+ * settings (#133).
  *
  * Configuration's "Invert pin (active low)" checkboxes send M558 at once and save
  * nxtTouchProbeInvert / nxtToolSetterInvert. At boot only the board pack's
@@ -17,6 +18,11 @@
  *   - The pack entry.g runs 0:/sys/<file> when it exists, else the pack's file
  *     (the Configuration note relies on that order).
  *   - Configuration lists 0:/sys and shows the note for both probes.
+ *   - ui/src/utils/nxtProbeM558.ts self-test: M558 with a pin builds a new probe
+ *     with RRF's defaults, so Configuration's M558 carries the probe's other
+ *     settings from the object model and a G31 follows (#133).
+ *   - Configuration builds its pin commands with buildProbePinCommands and sends
+ *     each one; no other UI code writes an M558 line.
  *
  * Usage (from repo root):
  *   node dist/check-probe-pin-polarity.mjs
@@ -76,26 +82,31 @@ function rrfPin(pin) {
 	return m ? `P${m[1].toUpperCase()}_${m[2]}` : String(pin).trim();
 }
 
-// --- Boot-source logic (TS self-test) ---
-{
-	const ts = path.join(ROOT, "ui/src/utils/nxtProbePolarity.ts");
+/** Run a ui/src/utils self-test function under Node (type stripping, else tsx). */
+function runSelfTest(rel, fn) {
+	const ts = path.join(ROOT, rel);
 	if (!fs.existsSync(ts)) {
-		failures.push("ui/src/utils/nxtProbePolarity.ts: file not found");
-	} else {
-		const code = `import { runNxtProbePolaritySelfTest } from ${JSON.stringify(ts)};\nrunNxtProbePolaritySelfTest();\n`;
-		let r = spawnSync(process.execPath, ["--experimental-strip-types", "--input-type=module", "-e", code], {
-			cwd: ROOT,
-			encoding: "utf8",
-		});
-		if (r.status !== 0 && /experimental-strip-types|Unknown|ERR_/.test(r.stderr || "")) {
-			r = spawnSync("npx", ["--yes", "tsx", "--eval", code], { cwd: ROOT, encoding: "utf8" });
-		}
-		if (r.status !== 0) {
-			const msg = (r.stderr || r.stdout || "unknown error").trim().split("\n").find((l) => /Error/.test(l));
-			failures.push(`nxtProbePolarity self-test: ${msg || "failed"}`);
-		}
+		failures.push(`${rel}: file not found`);
+		return;
+	}
+	const code = `import { ${fn} } from ${JSON.stringify(ts)};\n${fn}();\n`;
+	let r = spawnSync(process.execPath, ["--experimental-strip-types", "--input-type=module", "-e", code], {
+		cwd: ROOT,
+		encoding: "utf8",
+	});
+	if (r.status !== 0 && /experimental-strip-types|Unknown|ERR_/.test(r.stderr || "")) {
+		r = spawnSync("npx", ["--yes", "tsx", "--eval", code], { cwd: ROOT, encoding: "utf8" });
+	}
+	if (r.status !== 0) {
+		const lines = (r.stderr || r.stdout || "unknown error").trim().split("\n");
+		const msg = lines.find((l) => /^\s*\w*Error: /.test(l)) ?? lines.find((l) => /Error/.test(l));
+		failures.push(`${fn}: ${msg || "failed"}`);
 	}
 }
+
+// --- Boot-source logic, and the pin commands Configuration sends (TS self-tests) ---
+runSelfTest("ui/src/utils/nxtProbePolarity.ts", "runNxtProbePolaritySelfTest");
+runSelfTest("ui/src/utils/nxtProbeM558.ts", "runNxtProbeM558SelfTest");
 
 // --- nxt-vars.g defaults ---
 const ROLES = [
@@ -222,6 +233,37 @@ if (packFiles === 0) failures.push(`${boardRoot}: no board pack touchprobe.g / t
 				failures.push(`${cfg}: must show ${ref} under its Invert pin checkbox`);
 			}
 		}
+
+		// #133: the pin change sends every command buildProbePinCommands returns.
+		const start = text.indexOf("async applyProbePinPolarity(");
+		const end = start < 0 ? -1 : text.indexOf("\n    async ", start + 1);
+		const body = start < 0 ? "" : text.slice(start, end < 0 ? undefined : end);
+		if (!/buildProbePinCommands\(\{[\s\S]*probe: getProbeByIndex\(/.test(body)) {
+			failures.push(`${cfg}: applyProbePinPolarity must build its commands with buildProbePinCommands from the probe's object-model entry`);
+		}
+		if (!/for \(const cmd of built\.commands\)[\s\S]*await this\.sendCode\(cmd\)/.test(body)) {
+			failures.push(`${cfg}: applyProbePinPolarity must send each of built.commands`);
+		}
+	}
+}
+
+// #133: only nxtProbeM558.ts writes M558 lines in the UI (a bare one resets the probe's settings).
+{
+	const uiRoot = path.join(ROOT, "ui/src");
+	const walk = (dir) =>
+		fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
+			e.isDirectory() ? walk(path.join(dir, e.name)) : /\.(ts|vue)$/.test(e.name) ? [path.join(dir, e.name)] : []
+		);
+	for (const abs of walk(uiRoot)) {
+		const rel = path.relative(ROOT, abs).split(path.sep).join("/");
+		if (rel === "ui/src/utils/nxtProbeM558.ts") continue;
+		fs.readFileSync(abs, "utf8")
+			.split(/\r?\n/)
+			.forEach((line, i) => {
+				if (/[`'"]M558 K/.test(line)) {
+					failures.push(`${rel}:${i + 1}: writes an M558 line; build it with buildProbePinCommands (nxtProbeM558.ts)`);
+				}
+			});
 	}
 }
 
