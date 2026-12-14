@@ -14,8 +14,8 @@ The first part of this page is the procedure. Then [Why it works](#why-it-works)
 
 - The touch probe set up: its tip radius entered in Configuration, and the datum set (step 0 below; see [TOOLSETTING.md](TOOLSETTING.md)).
 - A **1-2-3 block**, clean, on a clean part of the bed. A magnet or a light clamp to hold it is good practice.
-- For backlash: a **dial indicator** on a magnetic base (or a clamp). A 0.01 mm dial is enough. Without one, skip step 1: the rest works without it.
-- Optional: your block's sizes measured with a micrometer. The nominal sizes (25.4, 50.8, 76.2 mm) are fine for most machines; measured sizes only matter near full travel.
+- For backlash: a **dial or digital indicator** on a magnetic base (or a clamp). One that reads to 0.01 mm is enough. Without one, skip step 1: the rest works without it.
+- Optional: your block's sizes measured with a micrometer. The nominal sizes (25.4, 50.8, 76.2 mm) are fine for most machines; measured sizes only matter near full travel. Don't enter sizes measured with calipers: they're rated about ±0.02 mm, worse than the block itself.
 - Run the machine for 15–20 minutes first, without cutting, so it's warm.
 
 ## The order
@@ -23,7 +23,7 @@ The first part of this page is the procedure. Then [Why it works](#why-it-works)
 | Step | What it sets | Needed? |
 |---|---|---|
 | 0. Setup | Probe datum, probe loaded | With the touch probe on |
-| 1. Backlash (dial indicator) | Backlash X, Y, Z | Optional |
+| 1. Backlash (indicator) | Backlash X, Y, Z | Optional |
 | 2. Steps/mm and probe deflection (1-2-3 block) | Steps/mm X, Y; deflection X, Y | Position 1 is needed with the touch probe on; position 2 for steps/mm |
 | 3. Z steps/mm | Steps/mm Z | Optional |
 | 4. Check and save | | Save is needed to keep anything |
@@ -86,31 +86,31 @@ echo {sensors.probes[global.nxtToolSetterID].value[0]}
 
 Prompts use DWC's own dialog. On a standalone board (no SBC), nxt makes `M292` not wait for a reply, so one prompt after another doesn't hang (see [UI_IMPLEMENTATION.md](UI_IMPLEMENTATION.md#standalone-no-sbc-m292-must-not-await-replies)).
 
-## Step 1: Backlash, with a dial indicator
+## Step 1: Backlash, with a dial or digital indicator
 
 Optional, one axis at a time. If you do it, do it before step 2.
 
 **Set up X or Y:**
 
 1. Move the axis to the middle of its travel, or where you cut most.
-2. Fix the dial so it can't move, with its tip on a flat face square to the axis: for example, the dial's base on the bed and its tip on the collet nut or the flat of a pin in the collet. Press the tip in to about the middle of its travel. The dial must stay in contact for the whole test.
-3. In the panel, choose the axis and which side of the face the dial is on (+X side or −X side, for example).
+2. Fix the indicator so it can't move, with its tip on a flat face square to the axis: for example, its base on the bed and its tip on the collet nut or the flat of a pin in the collet. Press the tip in to about the middle of its travel. The dial must stay in contact for the whole test.
+3. In the panel, choose the axis and which side of the face the indicator is on (+X side or −X side, for example).
 
-**Set up Z:** hold the dial in its stand, clear of the bed, with its tip pointing up at the underside of the collet nut, pressed in to about the middle of its travel. Or clamp it to the spindle with its tip pointing down at the bed or the top of a block. Either way, Z has no side to choose.
+**Set up Z:** hold the indicator in its stand, clear of the bed, with its tip pointing up at the underside of the collet nut, pressed in to about the middle of its travel. Or clamp it to the spindle with its tip pointing down at the bed or the top of a block. Either way, Z has no side to choose.
 
 **Measure:** press **Measure X backlash** (or Y, Z). The machine:
 
-1. Asks you to check the dial is set (you can still jog here). Cancel stops before anything changes.
+1. Asks you to check the indicator is set (you can still jog here). Cancel stops before anything changes.
 2. Turns that axis's backlash compensation off for the test.
-3. Asks you to zero the dial. The result doesn't depend on where it's zeroed; this only keeps the readings small.
-4. Three times: moves 2 mm away and back, and asks for the reading; then 2 mm the other way and back, and asks again. Type the dial reading in mm, with a minus sign for readings on the other side of zero. Which side you call minus doesn't matter, as long as it's the same every time, including for **Check**. All moves are at 300 mm/min.
+3. Asks you to zero the indicator. The result doesn't depend on where it's zeroed; this only keeps the readings small.
+4. Three times: moves 2 mm away and back, and asks for the reading; then 2 mm the other way and back, and asks again. Type the reading in mm with its sign. A digital indicator shows the sign; on a dial, use minus for the other side of 0, the same way every time, including for **Check**. If a digital indicator's last digit flickers between two values, type the one it shows most. All moves are at 300 mm/min.
 5. Puts the compensation back as it was.
 
 The compensation is put back whatever happens: Cancel at any prompt, an error, or the end of the test. If the macro stops some other way, the panel sends it again.
 
-**What you'll see:** "X backlash 0.072 mm (3 pairs, 0.068 to 0.075). Compensation now: 0.070 mm." Below it, a card with the old and new value. **Apply** sets the new value (`M425`, that axis only); it isn't kept until you Save.
+**What you'll see:** "X backlash 0.073 mm (3 pairs, 0.07 to 0.08). Compensation now: 0.070 mm." Below it, a card with the old and new value. **Apply** sets the new value (`M425`, that axis only); it isn't kept until you Save.
 
-**Check:** without moving the dial, press **Check X backlash**. It runs the same test with the compensation on. It passes when the pairs average under 0.005 mm, half a division on a 0.01 mm dial: a reading of a whole division means the compensation is off by about that much.
+**Check:** without moving the indicator, press **Check X backlash**. It runs the same test with the compensation on. It passes when the pairs average under 0.005 mm. On an indicator that reads to 0.01 mm, that means at most one pair in three reads 0.01 apart; more means the compensation is off by about 0.01 mm.
 
 - **Passed:** done.
 - **Too small** or **too large:** the panel says which and proposes a value (the one you applied, plus or minus what's left). Apply it and check again.
@@ -118,7 +118,7 @@ The compensation is put back whatever happens: Cancel at any prompt, an error, o
 
 **Warnings:**
 
-- "The pairs differ by …": the readings don't agree. Check that the dial and its stand are rigid, then measure again.
+- "The pairs differ by …": the readings don't agree. Check that the indicator and its stand are rigid, then measure again.
 - "Some pairs read negative and some positive": something moved, or the tip isn't square to the face.
 - "That's a lot of backlash" (more than 0.05 mm): check the screw's nut, bearings, coupler and mounting before you rely on compensation. Compensation corrects lost motion at reversals, not play under cutting load.
 
@@ -133,7 +133,8 @@ The probe measures the block twice, turned a quarter turn in between. The block 
 
 **Before you start:**
 
-- Wipe the block and the bed. A speck under the block changes the sizes by hundredths, and positions 1 and 2 are separate placements, so that goes into steps/mm. To check, measure position 1, lift the block, put it back and measure again: the sizes should agree within 0.005 mm.
+- Wipe the block and the bed. A speck under the block changes the sizes by hundredths, and positions 1 and 2 are separate placements, so that goes into steps/mm. To check, measure position 1, lift the block, put it back and measure again: the sizes should agree within 0.02 mm. Common probes are rated 0.01 mm a touch, so more than that is the seating.
+- Keep the probe's feeds inside its rating. The common PGFUN probe is rated 50–200 mm/min; nxt's board files use 200 for the first touch and 50 for the touches that measure (`M558 … F200:50`).
 - The deflection holds for the probe as it's fitted now. Centre the stylus if you can, mark the angle you fit the probe at, and fit it the same way for jobs. On the bench, a tip 0.25 mm off centre changed the sizes by up to 0.06 mm as the probe was turned.
 
 For each position, move the probe over the middle of the block (within about 4 mm), up to 20 mm above it, then press **Measure position 1** (or 2). The probe touches the top 12.7 mm along the long side, between a holed block's holes. It then checks that nothing is 6 mm beyond the short side, and measures each side with 3 touches, 5 mm below the top (`M5017`, which runs `G6503`). That depth clears the holes of a holed block in either position.
@@ -171,9 +172,9 @@ The card shows the old and new Z steps/mm. The same 0.02% "no change needed" rul
 
 ## Step 4: Check and save
 
-1. **Measure position 1 again.** Both sizes should read 76.20 and 25.40 mm (or your block's measured sizes) within 0.01 mm. This confirms the new values took effect and the block didn't move. It can't show an error in the block's own sizes: calibration makes the block read the sizes it was given. If a size is off, measure positions 1 and 2 again in step 2.
-2. **Optional: the far corner.** Move the block, still in position 1, to the far corner of the bed and measure it there. The sizes should match within 0.01 mm. If one doesn't, the screw's lead isn't quite even along the travel. That's common, and one steps/mm value averages it: nothing to change. Save works either way.
-3. **Check the probe's repeatability** (`M6523 B0 C10`): 10 touches on the reference surface; the range should be under 0.005 mm. From the console, `M6523 B1 C10` does the same on the toolsetter. See [GCODE.md](../GCODE.md#m6523-probe-cycle-output-calibration-repeatability).
+1. **Measure position 1 again.** Both sizes should read 76.20 and 25.40 mm (or your block's measured sizes) within 0.02 mm. This confirms the new values took effect and the block didn't move. It can't show an error in the block's own sizes: calibration makes the block read the sizes it was given. If a size is off, measure positions 1 and 2 again in step 2.
+2. **Optional: the far corner.** Move the block, still in position 1, to the far corner of the bed and measure it there. The sizes should match within 0.02 mm. If one doesn't, the screw's lead isn't quite even along the travel. That's common, and one steps/mm value averages it: nothing to change. Save works either way.
+3. **Check the probe's repeatability** (`M6523 B0 C10`): 10 touches on the reference surface; the range should be 0.01 mm or less, the rating of common probes. From the console, `M6523 B1 C10` does the same on the toolsetter. See [GCODE.md](../GCODE.md#m6523-probe-cycle-output-calibration-repeatability).
 4. **Save.** Saved values are applied at every start, over the values in `config.g` (see [Saving](#saving)).
 
 Save waits while the touch probe is on and the deflection is unset or out of date.
@@ -195,11 +196,11 @@ Shown only when the MosFourthAxis plugin is installed and the machine has an A a
 
 Notation: b = backlash; δ = the probe's physical trigger deflection; D = the configured deflection; k = true steps/mm ÷ set steps/mm, so a measured length is k × the true length; W = a block size.
 
-### Backlash needs a dial
+### Backlash needs an indicator
 
 - The machine reports the commanded position. With backlash, the carriage lags b/2 behind it, in the direction of travel.
 - A touch probe always triggers while moving toward the face, so the face's trigger position is the same whatever the axis did before. A probe can't see backlash on one face; moving away and probing the same face again reads about 0.
-- Reading a dial at the same commanded position after arriving from each side gives two readings that differ by b. Both legs are the same length, so steps/mm cancels, and it doesn't matter where the dial was zeroed. Compensation is off during the test, so a test run with compensation on can't replace the value with what's left over.
+- Reading an indicator at the same commanded position after arriving from each side gives two readings that differ by b. Both legs are the same length, so steps/mm cancels, and it doesn't matter where the indicator was zeroed. Compensation is off during the test, so a test run with compensation on can't replace the value with what's left over.
 
 ### Steps/mm and deflection from the block
 
@@ -220,11 +221,11 @@ D absorbs half the backlash (D = δ + b/2 makes sizes right). When `M425` change
 
 ### How precise it is
 
-The Milo family holds about ±0.02–0.03 mm at best, and most machines a little worse. Calibration keeps its own errors well inside that.
+The Milo family holds about ±0.02–0.03 mm at best, and most machines a little worse. Calibration keeps its own errors inside that.
 
-- The probe resolves the size difference to a few µm, about ±0.003% over 50.8 mm.
-- The block's tolerance (typically ±0.005 mm per size) dominates: about ±0.02% with nominal sizes, which repeats don't reduce. Entering the block's measured sizes halves it; it only pays near full travel.
-- So a change under 0.02% isn't worth applying, and the far-corner check flags at 0.01 mm, about 0.04 mm over 300 mm.
+- The probe: common ones (PGFUN and similar) are rated 0.01 mm a touch. With 3 touches averaged per face, the difference between the long and short sizes repeats to about ±0.01 mm, ±0.02% over 50.8 mm. On the bench, sizes repeated within 0.003–0.007 mm, better than the rating.
+- The block's tolerance (typically ±0.005 mm per size): about ±0.02% with nominal sizes, which repeats don't reduce. Sizes measured with a micrometer halve it, which only pays near full travel. Calipers (about ±0.02 mm) make it worse, not better.
+- So a change under 0.02% is within what the probe and block can tell, and isn't worth applying. Position 1 again and the far corner flag at 0.02 mm (the far corner: about 0.08 mm over 300 mm), for the same reason.
 - The result is the screw's lead over 50.8 mm. A screw's lead varies along its travel, which one `M92` value can't fix; the far-corner check shows it.
 
 ## Reference
@@ -233,7 +234,7 @@ The Milo family holds about ±0.02–0.03 mm at best, and most machines a little
 
 | Macro | What it does |
 |---|---|
-| `M5014 X0\|Y0\|Z0 D±1 [L] [R] [F] [V1]` | Backlash with a dial (step 1). See [GCODE.md](../GCODE.md#m5014-backlash-with-a-dial-indicator). |
+| `M5014 X0\|Y0\|Z0 D±1 [L] [R] [F] [V1]` | Backlash with an indicator (step 1). See [GCODE.md](../GCODE.md#m5014-backlash-with-a-dial-or-digital-indicator). |
 | `M5017 P1\|P2 [Z1] [B]` | The block on its side (steps 2–4). See [GCODE.md](../GCODE.md#m5017-the-1-2-3-block-for-stepsmm-and-deflection). |
 | `G6503 S1 …` | Rectangle block, sizes only: no result slot, no workplace. `M5017` uses it. |
 | `M5016` | Datum setup (step 0). |
@@ -268,7 +269,7 @@ A deflection imported from MillenniumOS (`mosTPD`) has no basis: it was measured
 
 ### Panel session
 
-The panel keeps its progress in DWC's plugin settings (`nxtCalSession`, version 2): the open step, the backlash axis and dial side, the measurements, and the values applied but not saved. A version 1 session from an earlier release keeps only its applied values and the A axis fields. Save clears the measurements and applied values.
+The panel keeps its progress in DWC's plugin settings (`nxtCalSession`, version 2): the open step, the backlash axis and indicator side, the measurements, and the values applied but not saved. A version 1 session from an earlier release keeps only its applied values and the A axis fields. Save clears the measurements and applied values.
 
 ### Sources
 

@@ -1,17 +1,17 @@
-; M5014.g: BACKLASH WITH A DIAL INDICATOR (#23)
+; M5014.g: BACKLASH WITH A DIAL OR DIGITAL INDICATOR (#23)
 ;
-; Reads the dial at the same commanded position after arriving from each side
+; Reads the indicator at the same commanded position after arriving from each side
 ; (Buildbotics' method):
 ;   A: away by L and back (the last move is toward the face), then read
 ;   B: toward by L and back (the last move is away from the face), then read
-; backlash = |mean(B - A)|. Steps/mm and where the dial was zeroed cancel out.
+; backlash = |mean(B - A)|. Steps/mm and where the indicator was zeroed cancel out.
 ; The axis's M425 is 0 during the test and restored on every exit. V1 (the
 ; Check) keeps the current M425: the pairs should then be near 0.
 ;
-; The dial stays in contact the whole time: its tip is pressed in to about
+; The indicator stays in contact the whole time: its tip is pressed in to about
 ; the middle of its travel, and the legs (2 mm) stay well inside that.
 ;
-; Z: the dial is held clear of the bed with its tip up under the collet nut,
+; Z: the indicator is held clear of the bed with its tip up under the collet nut,
 ; or clamped to the spindle with its tip down on the bed. Either way Z up is
 ; away from the tip, so D is +1 (the default) and -1 is refused.
 ;
@@ -29,7 +29,7 @@ if { !inputs[state.thisInput].active }
     M99
 
 if { exists(param.A) }
-    abort { "M5014: backlash with a dial is for X, Y or Z only" }
+    abort { "M5014: backlash with an indicator is for X, Y or Z only" }
 
 var axisIdx = -1
 var nAxes = 0
@@ -51,7 +51,7 @@ var letter = { move.axes[var.axisIdx].letter }
 var dirAway = 0
 if { var.axisIdx == 2 }
     if { exists(param.D) && param.D < 0 }
-        abort { "M5014: Z is always D+1 (up is away from the dial's tip)" }
+        abort { "M5014: Z is always D+1 (up is away from the indicator's tip)" }
     set var.dirAway = 1
 else
     if { !exists(param.D) || param.D == 0 }
@@ -75,9 +75,9 @@ G21
 G94
 
 var title = { "nxt: Backlash " ^ var.letter }
-var setupMsg = { "Put the dial's tip on the " ^ var.letter ^ " face, pressed in to about the middle of its travel." }
+var setupMsg = { "Put the indicator's tip on the " ^ var.letter ^ " face, pressed in to about the middle of its travel." }
 if { var.axisIdx == 2 }
-    set var.setupMsg = "Dial square to Z: tip up under the collet nut, or on the spindle with its tip on the bed. Press it in to mid travel."
+    set var.setupMsg = "Indicator square to Z: tip up under the collet nut, or on the spindle with its tip on the bed. Press it in to mid travel."
 M291 P{var.setupMsg} R{var.title} X1 Y1 Z1 J2 T0 S3
 if { result != 0 }
     abort { "M5014: cancelled, nothing changed" }
@@ -102,7 +102,7 @@ if { !var.verify }
     else
         M425 Z0
 
-M291 P"Zero the dial now." R{var.title} J2 T0 S3
+M291 P"Zero the indicator now." R{var.title} J2 T0 S3
 if { result != 0 }
     M425 X{var.saved[0]} Y{var.saved[1]} Z{var.saved[2]}
     abort { "M5014: cancelled, M425 restored" }
@@ -124,7 +124,7 @@ while { var.n < var.pairs }
     G1 X{0 - var.aX} Y{0 - var.aY} Z{0 - var.aZ} F{var.feed}
     G90
     M400
-    var msgA = { "Reading " ^ (2 * var.n + 1) ^ " of " ^ var.nRead ^ ": the dial in mm. Use a minus sign for readings on the other side of 0, the same way every time." }
+    var msgA = { "Reading " ^ (2 * var.n + 1) ^ " of " ^ var.nRead ^ ", in mm, with its sign. On a dial, use minus for the other side of 0, the same way every time." }
     M291 P{var.msgA} R{var.title} J2 T0 S6 F0
     if { result != 0 }
         M425 X{var.saved[0]} Y{var.saved[1]} Z{var.saved[2]}
@@ -136,7 +136,7 @@ while { var.n < var.pairs }
     G1 X{var.aX} Y{var.aY} Z{var.aZ} F{var.feed}
     G90
     M400
-    var msgB = { "Reading " ^ (2 * var.n + 2) ^ " of " ^ var.nRead ^ ": the dial in mm. Use a minus sign for readings on the other side of 0, the same way every time." }
+    var msgB = { "Reading " ^ (2 * var.n + 2) ^ " of " ^ var.nRead ^ ", in mm, with its sign. On a dial, use minus for the other side of 0, the same way every time." }
     M291 P{var.msgB} R{var.title} J2 T0 S6 F0
     if { result != 0 }
         M425 X{var.saved[0]} Y{var.saved[1]} Z{var.saved[2]}

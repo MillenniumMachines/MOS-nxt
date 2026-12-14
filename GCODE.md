@@ -535,21 +535,21 @@ Retrieves the current machine position for all axes (the coordinates `G53` moves
 
 ---
 
-### M5014: Backlash With a Dial Indicator
+### M5014: Backlash With a Dial or Digital Indicator
 
-Measures one axis's backlash with a dial indicator: reads the dial at the same commanded position after arriving from each side. Each pair is A (away by `L` and back, so the last move is toward the face) and B (toward by `L` and back, so the last move is away from it); backlash = |mean(B − A)|. Steps/mm and where the dial was zeroed cancel out. The Calibration tab runs it (step 1).
+Measures one axis's backlash with a dial or digital indicator: reads it at the same commanded position after arriving from each side. Each pair is A (away by `L` and back, so the last move is toward the face) and B (toward by `L` and back, so the last move is away from it); backlash = |mean(B − A)|. Steps/mm and where the indicator was zeroed cancel out. The Calibration tab runs it (step 1).
 
 **Usage:** `M5014 X0|Y0|Z0 D<±1> [L<mm>] [R<pairs>] [F<mm/min>] [V1]`
 
 **Parameters:**
 - Exactly one of `X|Y|Z` (value ignored). Not for A.
-- `D`: direction away from the face (`+1` / `-1`). Z: `+1` only, the default (the dial is under the collet nut or on the spindle, so Z up is always away).
-- `L`: leg length, default **2** mm (more than 0, at most 5). The dial stays in contact the whole time.
+- `D`: direction away from the face (`+1` / `-1`). Z: `+1` only, the default (the indicator is under the collet nut or on the spindle, so Z up is always away).
+- `L`: leg length, default **2** mm (more than 0, at most 5). The indicator stays in contact the whole time.
 - `R`: reading pairs, default **3** (1 to 5)
 - `F`: feed for the legs, default **300** mm/min
 - `V1`: check: keep the current `M425`; the pairs should then be near 0
 
-**Behavior:** Prompt to set the dial (with jog; Cancel changes nothing) → checks that `L` both ways stays inside the axis limits → saves the axis's `M425` and sets it to 0 (not with `V1`) → prompt to zero the dial → `R` pairs, each reading entered in a number prompt (minus if the needle is anticlockwise of zero) → restores `M425`. Every exit restores `M425`, Cancel included.
+**Behavior:** Prompt to set the indicator (with jog; Cancel changes nothing) → checks that `L` both ways stays inside the axis limits → saves the axis's `M425` and sets it to 0 (not with `V1`) → prompt to zero the indicator → `R` pairs, each reading entered in a number prompt (with its sign; on a dial, minus for the other side of 0, the same way every time) → restores `M425`. Every exit restores `M425`, Cancel included.
 
 **Results:** `global.nxtCalBacklashMeas = {axis index, backlash, mean(B − A), min(B − A), max(B − A), 1 if V1 else 0, the axis's M425 before the test}`; the readings are echoed.
 

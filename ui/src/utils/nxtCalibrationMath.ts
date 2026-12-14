@@ -201,8 +201,11 @@ export const CAL_K_WARN = 0.01
 export const CAL_K_REFUSE = 0.03
 /** A proposal more than 1% from the platform's nominal steps/mm warns. */
 export const CAL_NOMINAL_WARN = 0.01
-/** Step 4: position 1 again, and the far corner, agree within this (mm). */
-export const CAL_CHECK_MM = 0.01
+/**
+ * Step 4: position 1 again, and the far corner, agree within this (mm). Common hobby probes are
+ * rated 0.01 mm a touch, and a size is two faces, so a tighter band fails on probe noise.
+ */
+export const CAL_CHECK_MM = 0.02
 /**
  * Backlash Check passes under half a 0.01 mm dial division (mean of the pairs). At 0.01 a dial
  * reads M425 0.02 too high as one division off, and that passed (bench, 2026-12-12).
@@ -672,7 +675,7 @@ export function typedValueChange(
   }
 }
 
-/** Step 4, position 1 again: the sizes read the block's sizes within 0.01 mm. */
+/** Step 4, position 1 again: the sizes read the block's sizes within CAL_CHECK_MM. */
 export function blockRecheck(
   meas: { x: number; y: number },
   sizes: NxtBlockSizes
@@ -683,7 +686,7 @@ export function blockRecheck(
 }
 
 /**
- * Step 4, optional: position 1 again at the far corner of the bed. A difference over 0.01 mm
+ * Step 4, optional: position 1 again at the far corner of the bed. A difference over CAL_CHECK_MM
  * means the screw's lead isn't even along the travel: a note, never a reason to stop Save.
  */
 export function farCornerVerdict(
@@ -1123,13 +1126,13 @@ function runBlockAndBacklashSelfTest(): void {
   }
 
   // Step 4: position 1 again, and the far corner.
-  if (!blockRecheck({ x: 76.208, y: 25.392 }, sizes).ok || blockRecheck({ x: 76.212, y: 25.4 }, sizes).ok) {
-    throw new Error('blockRecheck: 0.01 mm band')
+  if (!blockRecheck({ x: 76.218, y: 25.382 }, sizes).ok || blockRecheck({ x: 76.222, y: 25.4 }, sizes).ok) {
+    throw new Error('blockRecheck: 0.02 mm band')
   }
-  const fcPass = farCornerVerdict({ x: 76.2, y: 25.4 }, { x: 76.208, y: 25.392 })
-  if (fcPass.differs.length !== 0 || !near(fcPass.dX, 0.008, 1e-9)) throw new Error('farCornerVerdict pass')
-  if (farCornerVerdict({ x: 76.2, y: 25.4 }, { x: 76.2, y: 25.412 }).differs.join() !== 'Y') {
-    throw new Error('farCornerVerdict must name the axis over 0.01 mm')
+  const fcPass = farCornerVerdict({ x: 76.2, y: 25.4 }, { x: 76.218, y: 25.382 })
+  if (fcPass.differs.length !== 0 || !near(fcPass.dX, 0.018, 1e-9)) throw new Error('farCornerVerdict pass')
+  if (farCornerVerdict({ x: 76.2, y: 25.4 }, { x: 76.2, y: 25.422 }).differs.join() !== 'Y') {
+    throw new Error('farCornerVerdict must name the axis over 0.02 mm')
   }
   // M5014 gives only the summary; it must classify the same as the pairs.
   const pairsRes = dialBacklash([{ a: 0, b: 0.068 }, { a: 0.001, b: 0.074 }, { a: -0.002, b: 0.073 }], false)
