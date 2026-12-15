@@ -13,6 +13,8 @@
  *   Running but not yet at speed carries on, as before.
  * - M5.9 waits for OK (M291 S2) when it can't confirm the stop, also when RRF already
  *   shows the spindle stopped; from the daemon, trigger or autopause channels it echoes.
+ *   Past the decel time it keeps waiting while the VFD's frequency is still falling,
+ *   up to 3 times the decel time, so a decel time a little short doesn't ask for OK.
  * - In every macro, an apostrophe inside a string is written '' (RRF reads 'x as a
  *   lower-case x and drops the quote, so "isn't" would print "isnt").
  *
@@ -89,6 +91,7 @@ function toJs(expr) {
 		return `\u0000${lits.length - 1}\u0000`;
 	});
 	s = s
+		.replace(/\bfloor\(/g, "Math.floor(")
 		.replace(/exists\(global\.(\w+)\)/g, '("$1" in g)')
 		.replace(/exists\(param\.(\w+)\)/g, '("$1" in p)')
 		.replace(/#global\.(\w+)/g, "g.$1.length")
@@ -231,8 +234,19 @@ const arbor = (over = {}) => ({
 });
 /** Daemon that reports the VFD stable / stopped `ms` after the macro started. */
 const settles = (ms, status) => (ctx) => { if (ctx.om.t - 100000 >= ms) ctx.g.arborVFDStatus[0] = status; };
+/**
+ * Daemon for a VFD slowing down: output frequency falls from `fromHz` by `hzPerSec`,
+ * read once a second like ArborCTL's passes, and stays at `holdHz` if it gets there.
+ * 0 Hz reads as stopped. `also(ctx, sec)` runs on every read.
+ */
+const slows = (fromHz, hzPerSec, holdHz = 0, also) => (ctx) => {
+	const sec = Math.floor((ctx.om.t - 100000) / 1000);
+	const hz = Math.max(holdHz, fromHz - hzPerSec * sec);
+	ctx.g.arborVFDStatus[0] = hz > 0 ? [true, 0, hz, hz * 60, false] : [false, 0, 0, 0, false];
+	if (also) also(ctx, sec);
+};
 
-function expect(name, res, { aborts, started, prompt, echoes, maxMs }) {
+function expect(name, res, { aborts, started, prompt, echoes, maxMs, minMs }) {
 	const tag = `${name}:`;
 	if (res.error) {
 		failures.push(`${tag} the check can't run this macro: ${res.error}`);
@@ -251,6 +265,7 @@ function expect(name, res, { aborts, started, prompt, echoes, maxMs }) {
 	if (prompt === false && prompted) failures.push(`${tag} unexpected prompt: ${prompted}`);
 	if (echoes && !res.log.some((l) => l.startsWith("echo:") && echoes.test(l))) failures.push(`${tag} expected an echo (${echoes}), got ${res.log.join(" | ")}`);
 	if (maxMs !== undefined && res.ms > maxMs) failures.push(`${tag} waited ${res.ms} ms (max ${maxMs})`);
+	if (minMs !== undefined && res.ms < minMs) failures.push(`${tag} waited only ${res.ms} ms (min ${minMs})`);
 }
 
 for (const [rel, word] of [["macros/spindle/M3.9.g", "M3"], ["macros/spindle/M4.9.g", "M4"]]) {
@@ -275,7 +290,14 @@ for (const [rel, word] of [["macros/spindle/M3.9.g", "M3"], ["macros/spindle/M4.
 	go("ArborCTL stops it", { ...running, globals: arbor({ arborVFDStatus: [[true, 1, 150, 9000, true]] }), daemon: settles(2000, [false, 0, 0, 0, false]) }, { aborts: false, prompt: false, maxMs: 2500 });
 	go("VFD not responding", { ...running, globals: arbor({ arborVFDCommLost: [true], arborVFDStatus: [[true, 1, 0, 0, false]] }) }, { prompt: /isn't responding/, maxMs: 0 });
 	go("ArborCTL not connected", { ...running, globals: arbor({ arborVFDCommReady: [false], arborVFDStatus: [[true, 1, 0, 0, false]] }) }, { prompt: /isn't connected/ });
-	go("still running after the decel time", { ...running, globals: arbor({ arborVFDStatus: [[true, 1, 150, 9000, true]] }) }, { prompt: /doesn't report it stopped after 7s/ });
+	go("still running after the decel time", { ...running, globals: arbor({ arborVFDStatus: [[true, 1, 150, 9000, true]] }) }, { prompt: /doesn't report it stopped after 7s \(150 Hz\)/, maxMs: 7000 });
+	// Decel time a little short (7 s; 24000 RPM took about 8.6 s on an H100): keep waiting.
+	const at24k = { rrfState: "forward", rrfCurrent: 24000, globals: arbor({ arborVFDStatus: [[true, 1, 400, 24000, true]] }) };
+	go("still slowing after the decel time", { ...at24k, daemon: slows(400, 46) }, { prompt: false, echoes: /still slowing down after 7s/, minMs: 8000, maxMs: 9500 });
+	go("stops slowing after the decel time", { ...at24k, daemon: slows(400, 50, 60) }, { prompt: /doesn't report it stopped after 10s \(60 Hz\)/, minMs: 9500, maxMs: 10500 });
+	go("stops slowing before the decel time", { ...at24k, daemon: slows(400, 100, 200) }, { prompt: /after 7s \(200 Hz\)/, maxMs: 7000 });
+	go("slowing for longer than 3x the decel time", { ...at24k, daemon: slows(400, 10) }, { prompt: /after 21s/, minMs: 21000, maxMs: 21250 });
+	go("VFD stops answering while slowing", { ...at24k, daemon: slows(400, 30, 0, (ctx, sec) => { if (sec >= 9) ctx.g.arborVFDCommLost[0] = true; }) }, { prompt: /isn't responding/, minMs: 9000, maxMs: 9250 });
 	go("RRF stopped, VFD not responding", { globals: arbor({ arborVFDCommLost: [true], arborVFDStatus: [[true, 1, 0, 0, false]] }) }, { prompt: /isn't responding/ });
 	go("RRF stopped, VFD still slowing", { globals: arbor({ arborVFDStatus: [[true, 0, 80, 4800, false]] }), daemon: settles(1500, [false, 0, 0, 0, false]) }, { prompt: false, maxMs: 2000 });
 	go("RRF stopped, ArborCTL never connected", { globals: arbor({ arborVFDCommReady: [false], arborVFDStatus: [[true, 0, 0, 0, false]] }) }, { prompt: false, maxMs: 0 });

@@ -95,24 +95,44 @@ elif { !exists(global.arborVFDCommReady) || !global.arborVFDCommReady[var.spindl
 if { var.why == null }
     if { !global.nxtExpertMode }
         echo { "nxt: Waiting up to " ^ var.dwellTime ^ "s for spindle #" ^ var.spindleID ^ " stop" }
-    var endMs = { state.upTime * 1000 + state.msUpTime + (var.dwellTime * 1000) }
+    ; Past the decel time, keep waiting while the VFD's output frequency is still
+    ; falling (by more than 1 Hz within 3 s), up to 3 times the decel time. A VFD
+    ; that has stopped slowing down, or a reading that no longer changes, ends
+    ; the wait at the decel time or 3 s after the last fall.
+    var startMs = { state.upTime * 1000 + state.msUpTime }
+    var nowMs = { var.startMs }
+    var endMs = { var.startMs + var.dwellTime * 1000 }
+    var capMs = { var.startMs + var.dwellTime * 3000 }
+    var hz = { global.arborVFDStatus[var.spindleID] != null ? global.arborVFDStatus[var.spindleID][2] : 0 }
+    var lowHz = { var.hz }
+    var fellMs = { var.startMs }
+    var told = false
     var stopped = false
     var noReply = false
-    while { !var.stopped && !var.noReply && var.endMs > state.upTime * 1000 + state.msUpTime }
+    while { !var.stopped && !var.noReply && (var.nowMs < var.endMs || (var.nowMs < var.capMs && var.nowMs - var.fellMs < 3000)) }
         if { exists(global.arborVFDCommLost) && global.arborVFDCommLost[var.spindleID] }
             set var.noReply = true
         elif { global.arborVFDStatus[var.spindleID] != null && !global.arborVFDStatus[var.spindleID][0] }
             set var.stopped = true
         else
+            if { global.arborVFDStatus[var.spindleID] != null }
+                set var.hz = { global.arborVFDStatus[var.spindleID][2] }
+            if { var.hz < var.lowHz - 1 }
+                set var.lowHz = { var.hz }
+                set var.fellMs = { var.nowMs }
+            if { !var.told && var.nowMs >= var.endMs }
+                set var.told = true
+                echo { "nxt: Spindle #" ^ var.spindleID ^ " still slowing down after " ^ var.dwellTime ^ "s (" ^ var.hz ^ " Hz). The spindle decel time may be too short." }
             G4 P250
+            set var.nowMs = { state.upTime * 1000 + state.msUpTime }
     if { var.stopped }
-        if { !global.nxtExpertMode }
-            echo { "nxt: Spindle #" ^ var.spindleID ^ " stopped" }
+        if { !global.nxtExpertMode || var.told }
+            echo { "nxt: Spindle #" ^ var.spindleID ^ " stopped after " ^ floor((var.nowMs - var.startMs) / 1000) ^ "s" }
         M99
     if { var.noReply }
         set var.why = "the VFD isn''t responding"
     else
-        set var.why = { "the VFD doesn''t report it stopped after " ^ var.dwellTime ^ "s" }
+        set var.why = { "the VFD doesn''t report it stopped after " ^ floor((var.nowMs - var.startMs) / 1000) ^ "s (" ^ var.hz ^ " Hz)" }
 
 ; Not confirmed stopped. The next step may be a tool change, so wait for the
 ; operator's OK, except on channels that mustn't block (the daemon runs ArborCTL).
