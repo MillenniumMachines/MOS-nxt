@@ -17,6 +17,7 @@ var spindleID = 0
 if { exists(global.nxtSpindleID) && global.nxtSpindleID != null }
     set var.spindleID = { global.nxtSpindleID }
 
+var mainID = { var.spindleID }
 var doWait = false
 
 while { iterations < #spindles && !var.doWait }
@@ -50,43 +51,75 @@ if { exists(param.D) }
 ; be stopped.
 M5
 
+; ArborCTL drives the spindle when it has a VFD set up for it. RRF may already
+; show it stopped (a pause, or ArborCTL lost the VFD) while ArborCTL hasn't
+; confirmed the VFD stopped: check nxt's spindle then too.
+if { !var.doWait }
+    set var.spindleID = { var.mainID }
+var arbor = false
+if { exists(global.arborVFDConfig) }
+    if { var.spindleID < #global.arborVFDConfig }
+        set var.arbor = { global.arborVFDConfig[var.spindleID] != null }
+if { var.arbor && !var.doWait }
+    if { exists(global.arborVFDCommLost) && global.arborVFDCommLost[var.spindleID] }
+        set var.doWait = true
+    elif { exists(global.arborVFDCommReady) && global.arborVFDCommReady[var.spindleID] }
+        ; Only a connected ArborCTL's reading counts (its status starts as running).
+        if { global.arborVFDStatus[var.spindleID] != null && global.arborVFDStatus[var.spindleID][0] }
+            set var.doWait = true
+
 ; No spindles were running, so don't wait
 if { !var.doWait }
     M99
 
-if { var.dwellTime <= 0 }
+if { !var.arbor }
+    if { var.dwellTime > 0 }
+        if { !global.nxtExpertMode }
+            echo { "nxt: Waiting up to " ^ var.dwellTime ^ "s for spindle #" ^ var.spindleID ^ " stop" }
+        G4 S{var.dwellTime}
     M99
 
-if { !global.nxtExpertMode }
-    echo { "nxt: Waiting up to " ^ var.dwellTime ^ "s for spindle #" ^ var.spindleID ^ " stop" }
+; Wait for ArborCTL's daemon to report the VFD stopped ([0] false). Only the
+; daemon talks to the VFD: a second caller can lose the VFD's reply and leave
+; ArborCTL unable to control it, so there's no direct control call here.
+var why = null
+if { !exists(global.arborctlLdd) || !global.arborctlLdd }
+    set var.why = "ArborCTL hasn''t loaded"
+elif { exists(global.nxtDaemonEnabled) && !global.nxtDaemonEnabled }
+    set var.why = "nxt''s daemon is paused"
+elif { exists(global.arborctlDaemonEnabled) && !global.arborctlDaemonEnabled }
+    set var.why = "ArborCTL''s daemon is paused"
+elif { !exists(global.arborVFDCommReady) || !global.arborVFDCommReady[var.spindleID] }
+    set var.why = "ArborCTL isn''t connected to the VFD"
 
-; Prefer ArborCTL not-running; else timed G4. Timeout continues (never abort).
-var useVfdStatus = false
-if { exists(global.arborVFDStatus) }
-    if { global.arborVFDStatus[var.spindleID] != null }
-        set var.useVfdStatus = true
-if { var.useVfdStatus }
-    if { exists(global.arborVFDCommReady) }
-        if { !global.arborVFDCommReady[var.spindleID] }
-            set var.useVfdStatus = false
-
-if { !var.useVfdStatus }
-    G4 S{var.dwellTime}
-    M99
-
-if { fileexists("0:/sys/arborctl/control-spindle.g") }
-    M98 P"arborctl/control-spindle.g" S{var.spindleID}
-
-var endMs = { state.upTime * 1000 + state.msUpTime + (var.dwellTime * 1000) }
-var gotReady = false
-while { !var.gotReady && var.endMs > state.upTime * 1000 + state.msUpTime }
-    if { !global.arborVFDStatus[var.spindleID][0] }
-        set var.gotReady = true
-    else
-        G4 P250
-
-if { var.gotReady }
+if { var.why == null }
     if { !global.nxtExpertMode }
-        echo { "nxt: Spindle #" ^ var.spindleID ^ " stopped" }
+        echo { "nxt: Waiting up to " ^ var.dwellTime ^ "s for spindle #" ^ var.spindleID ^ " stop" }
+    var endMs = { state.upTime * 1000 + state.msUpTime + (var.dwellTime * 1000) }
+    var stopped = false
+    var noReply = false
+    while { !var.stopped && !var.noReply && var.endMs > state.upTime * 1000 + state.msUpTime }
+        if { exists(global.arborVFDCommLost) && global.arborVFDCommLost[var.spindleID] }
+            set var.noReply = true
+        elif { global.arborVFDStatus[var.spindleID] != null && !global.arborVFDStatus[var.spindleID][0] }
+            set var.stopped = true
+        else
+            G4 P250
+    if { var.stopped }
+        if { !global.nxtExpertMode }
+            echo { "nxt: Spindle #" ^ var.spindleID ^ " stopped" }
+        M99
+    if { var.noReply }
+        set var.why = "the VFD isn''t responding"
+    else
+        set var.why = { "the VFD doesn''t report it stopped after " ^ var.dwellTime ^ "s" }
+
+; Not confirmed stopped. The next step may be a tool change, so wait for the
+; operator's OK, except on channels that mustn't block (the daemon runs ArborCTL).
+var msg = { "nxt can''t confirm spindle #" ^ var.spindleID ^ " has stopped: " ^ var.why ^ "." }
+set var.msg = { var.msg ^ " If it''s turning, stop it at the VFD and wait until it stands still, then press OK." }
+var chan = { inputs[state.thisInput].name }
+if { var.chan == "Daemon" || var.chan == "Trigger" || var.chan == "Autopause" }
+    echo { "nxt: " ^ var.msg }
 else
-    echo { "nxt: Spindle #" ^ var.spindleID ^ " status timeout — continuing after " ^ var.dwellTime ^ "s" }
+    M291 P{var.msg} R"Spindle not confirmed stopped" S2

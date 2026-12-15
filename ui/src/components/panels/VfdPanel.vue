@@ -356,19 +356,30 @@ export default defineNxtComponent({
       return comm[sid] === true
     },
 
+    // ArborCTL sets arborVFDCommLost while the VFD isn't answering. Its status is then
+    // the last reading, not what the spindle is doing, so don't show it.
+    commLost(): boolean {
+      const g = this.$store.state.machine.model.global
+      const lost = readFirmwareGlobal(g, 'arborVFDCommLost')
+      return Array.isArray(lost) && lost[this.form.spindleId] === true
+    },
+
     commLabel(): string {
+      if (this.commLost) return 'No response'
       if (this.commReady === true) return 'OK'
       if (this.commReady === false) return 'Off'
       return '—'
     },
 
     commColor(): string {
+      if (this.commLost) return 'error'
       if (this.commReady === true) return 'success'
       if (this.commReady === false) return 'warning'
       return 'grey'
     },
 
     statusSummary(): string {
+      if (this.commLost) return ''
       const g = this.$store.state.machine.model.global
       const st = readFirmwareGlobal(g, 'arborVFDStatus')
       const sid = this.form.spindleId
