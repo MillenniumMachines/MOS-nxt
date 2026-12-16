@@ -64,6 +64,15 @@ jobs:
       - name: Check G6510 raises before crossing unprobed ground
         run: node dist/check-g6510-return.mjs
 
+  g6600-probe-menu:
+    name: G6600 probe cycle menu
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check each G6600 menu entry runs its own cycle on the job's WCS
+        run: node dist/check-g6600-probe-menu.mjs
+
   om-global-budget:
     name: OM global size budget (~8KB)
     runs-on: ubuntu-latest
