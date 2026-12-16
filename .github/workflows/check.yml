@@ -1,28 +1,31 @@
 name: Checks
 
+# Code checks. Skipped when a push or PR changes only docs; the checks that read
+# docs (naming, line endings) are in repo-checks.yml, which always runs.
 on:
   push:
     branches:
       - main
       - 'v*.*.*'
       - 'v*.*.*-beta.*'
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
   pull_request:
     branches:
       - main
       - 'v*.*.*'
       - 'v*.*.*-beta.*'
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
 
 jobs:
-  naming-and-contract:
-    name: nxt naming and plugin contract
+  plugin-contract:
+    name: Plugin contract and post-processor naming
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-
-      - name: Naming regression guard
-        run: |
-          chmod +x dist/audit-naming.sh
-          ./dist/audit-naming.sh
 
       - name: Plugin id / path contract
         run: node dist/verify-nxt-plugin-contract.mjs
@@ -195,17 +198,6 @@ jobs:
 
       - name: Check daemon.g's loop ends while the board is halted
         run: node dist/check-daemon-halted.mjs
-
-  line-endings:
-    name: LF line endings (no CRLF)
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Check tracked files for CR
-        run: |
-          chmod +x dist/check-line-endings.sh
-          ./dist/check-line-endings.sh
 
   tool-change-cancel:
     name: Cancelled tool changes
