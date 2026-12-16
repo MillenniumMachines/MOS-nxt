@@ -13,7 +13,7 @@ Boot (after board pack): entry.g loads drives-overlay → limits → steps → e
 1. nxt Configuration: Platform Custom, set travel / endstops / steps / drives / currents.
 2. Bootstrap Auto, Save (writes user-vars + regenerates nxt-user-custom + home*.g).
 3. Optionally create 0:/sys/nxt-board-bootstrap.skip to hard-disable pack load.
-4. For motor-variant boards: nxtBoardMotorVoltage = 24 or 48 in nxt-user-vars.g.
+4. For motor-variant boards (Scylla): set Motor supply to 24 V or 48 V in nxt Configuration (saved as nxtBoardMotorVoltage).
 
 Homing direction follows endstop location (min → negative, max → positive).
 Optional A axis: complete A fields to generate homea.g and call it from homeall.

@@ -27,10 +27,6 @@ This process is performed once via the **Calibration** tab (Phase 0 → `M5016`,
     `nxtDeltaMachine = Z_ref_datum - Z_act_datum`
 6.  **Load touch probe:** Park (`G27`), install probe, `T{nxtProbeToolID}`. Probe `tpost` zeros incoming L1 then **`G6511 R1 S0`** at **`nxtTouchProbeRefPos`** (reference surface, not the setter pad). Fast find seeks **`nxtToolSetterProbeTravelMm`** (default 80 mm) past mill-touch Z so a shorter probe still triggers. Mill virtual = `meanZ − nxtDeltaMachine`. **Save** writes setter/ref/delta (and finite virtual) to `nxt-user-vars.g`.
 
-### UI Babystepping
-
-To account for minor physical changes or thermal drift over time, the UI will provide a "babystepping" function. This will allow the operator to apply small, persistent adjustments (e.g., +/- 0.01mm) to the stored `nxtDeltaMachine` value without needing to perform a full recalibration.
-
 ---
 
 ## 3. Phase 2: In-Job Tool & Origin Management
@@ -77,7 +73,7 @@ With pad virtual (live or persisted after a T49 G6511), every mill is measured *
 
 **Re-measuring the loaded tool:** **`G37`** runs the same measurement and offset (steps 4–5) for the tool already in the spindle, without a tool change, for example after it has slipped in the collet. It keeps the old offset until the new one is known, refuses the touch probe and a paused job, and saves the tool library.
 
-If there is **no** mill virtual and **no** setter Z, mill-to-mill cannot run vs the datum pin. tpost **aborts** and asks for **M5016**. Optional session cache `New_Offset = Old_Offset − (Z_new − Z_old)` only when virtual is still null but cache Z exists.
+If there is **no** mill virtual and **no** setter Z, mill-to-mill cannot run vs the datum pin. tpost shows a message asking for **M5016** and finishes the tool change **without setting the tool's offset** (tool-change macros never `abort`). Optional session cache `New_Offset = Old_Offset − (Z_new − Z_old)` only when virtual is still null but cache Z exists.
 
 ### Scenario D: The `T-1` Edge Case (Unmeasured Tool -> Known Tool)
 
@@ -85,7 +81,7 @@ This workflow handles a **paper touch-off** when the **toolsetter is not** in th
 
 1.  **Initial State:** Operator set WCS Z with an unmeasured stick-out (paper `G10 L20 … Z0`). There is no platen mill datum.
 2.  **Tool Change Request:** Operator or CAM loads a mill (`T0`, …).
-3.  **System Action:** mill `tpost` zeros **incoming** L1 then measures. If setter XY exists but **Z is missing**, it **aborts** and asks for **M5016** (not G6511 / not paper-touch). Only the **no-toolsetter** branch takes Scenario D:
+3.  **System Action:** mill `tpost` zeros **incoming** L1 then measures. If setter XY exists but **Z is missing**, it asks for **M5016** (not G6511 / not paper-touch) and leaves the offset unset. Only the **no-toolsetter** branch takes Scenario D:
     - **`G37.1`** — re-establish WCS Z with the mill on the workpiece.
     - Then a **full `G27`** so CAM spindle/XY start from park.
 

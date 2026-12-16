@@ -10,10 +10,8 @@ Small Python 3 utility that reads an Autodesk Fusion 360 exported tool library (
 
 Run from this directory so Python resolves the package:
 
-Flute count **`F`** and flute length **`L`** are written on each `M4000` line whenever Fusion’s `geometry.NOF` / `geometry.LCF` are defined (no separate flag).
-
 ```bash
-cd fusion-tools-m4000
+cd helpers/fusion-tools-m4000
 
 python3 -m fusion_tools_m4000 "/path/to/MyLibrary.tools"
 
@@ -28,6 +26,8 @@ python3 -m fusion_tools_m4000 "/path/to/MyLibrary.tools" \
   --wrap-load-depth \
   --enrich-description
 ```
+
+Flute count **`F`** and flute length **`L`** are written on each `M4000` line whenever Fusion’s `geometry.NOF` / `geometry.LCF` are defined (no separate flag).
 
 ### Flags
 
@@ -45,7 +45,7 @@ python3 -m fusion_tools_m4000 "/path/to/MyLibrary.tools" \
 - Most types (**flat**, **ball**, **drill**, **chamfer**, **probe**, etc.): **`R = geometry.DC / 2`**.
 - **Bull nose end mill**: default **`R = geometry.RE`** when positive; otherwise **`DC/2`**.
 
-Fusion exports do **not** include nxt probe deflection **`X`/`Y`**; add those manually to probe lines if needed (see MillenniumOS `GCODE.md`, section `M4000`).
+Fusion exports do **not** include nxt probe deflection **`X`/`Y`**; add those manually to probe lines if needed (see [`M4000` in GCODE.md](../../GCODE.md#m4000-define-tool)). The touch-probe slot (`nxtProbeToolID`) also needs **`K1`** on its line.
 
 ### Not emitted
 
@@ -54,8 +54,8 @@ Fusion exports do **not** include nxt probe deflection **`X`/`Y`**; add those ma
 ## Tests
 
 ```bash
-cd fusion-tools-m4000
+cd helpers/fusion-tools-m4000
 python3 -m unittest discover -v tests
 ```
 
-The golden test looks for `../Milo-Parts/Tooling/Fusion/Core Milo Tooling.tools` relative to the **Milo-Code** repo root (sibling checkout). If that file is missing, the test is skipped.
+The golden test needs a Fusion tool library that isn't in this repository; without it, the test is skipped.

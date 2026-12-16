@@ -1,20 +1,18 @@
 # Legacy MillenniumOS Build Process (Historical Reference)
 
-> **nxt (current):** Build the DWC plugin with `./dist/build-plugin.sh <path-to-DuetWebControl>` from the repository root; tagged releases use `dist/release.sh` (same plugin ZIP layout, versioned `nxt-<version>.zip` name). **Release workflow** (manifest alignment, successful build, manual plugin load in DWC before tags): see [`.cursor/rules/release-plugin-verify.mdc`](../.cursor/rules/release-plugin-verify.mdc) and [`.github/copilot-instructions.md`](../.github/copilot-instructions.md) (Build & Release Process).
+> **nxt (current):** Build the DWC plugin with `./dist/build-plugin.sh <path-to-DuetWebControl>` from the repository root; tagged releases use `dist/release.sh` (same plugin ZIP layout, versioned `nxt-<version>.zip` name). **Release workflow** (manifest alignment, successful build, manual plugin load in DWC before tags): see [`.cursor/rules/release-plugin-verify.mdc`](../.cursor/rules/release-plugin-verify.mdc) and [VERSIONING.md](VERSIONING.md#release-workflow).
 
 ## nxt CI build policy
 
 | Workflow | Triggers | Output |
 |----------|----------|--------|
-| [`.github/workflows/check.yml`](../.github/workflows/check.yml) | Push/PR to `main` or version branches | Macro line length + DWC pin checks only |
-| [`.github/workflows/release.yml`](../.github/workflows/release.yml) | Push/PR to version branches (e.g. `v0.6.0`, `v0.6.0-beta.13`) or push of **`v*`** tags | Full build via `dist/release.sh` |
+| [`.github/workflows/check.yml`](../.github/workflows/check.yml) | Push/PR to `main` or version branches (`v*.*.*`, which includes `v0.7.0-dev`) | About 20 checks: naming and plugin contract, macro line length, OM global budget, line endings, probing and calibration math, tool-change cancel, DWC build pin. No build. |
+| [`.github/workflows/release.yml`](../.github/workflows/release.yml) | Push of a **`v*`** tag | Full build via `dist/release.sh` and a **draft GitHub Release** with `nxt-<version>.zip` plus the post-processors |
 
-- **`main`** does not trigger a full CI build. Merge there for integration; open a PR to a version branch or push a tag for downloadable ZIPs.
-- **Version branches** (`vMAJOR.MINOR.PATCH` or `vMAJOR.MINOR.PATCH-beta.N`): push or PR → Actions **Artifacts** include `nxt-*.zip` (plugin + macros).
-- **Tags** (`v0.6.0-beta.N`, etc.): draft **GitHub Release** with `nxt-<version>.zip` plus post-processors; no Actions artifacts (use the Release page).
-- Local release publishing: [`dist/publish-release.sh`](../dist/publish-release.sh).
+- Branch pushes and PRs run the checks only; no ZIP is built. Build locally with `./dist/build-plugin.sh` (see above), or push a tag for a release ZIP.
+- Local release publishing: [`dist/publish-release.sh`](../dist/publish-release.sh). Release steps: [VERSIONING.md](VERSIONING.md#release-workflow).
 
-This document outlines the build and release process for the legacy version of MillenniumOS. This is for reference purposes only, as the nxt rewrite will use an updated process.
+The rest of this document describes the build and release process of legacy MillenniumOS, for reference only.
 
 ---
 

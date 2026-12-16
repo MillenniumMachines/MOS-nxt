@@ -6,28 +6,22 @@ This note ties together **RepRapFirmware (RRF) stock tool change behaviour**, **
 
 ## 1. RRF baseline: `T` and tool-change macros
 
-RRF selects tools with **`Tn`** (e.g. `T3`). For each tool change, the firmware runs the configured macros in order:
+RRF selects tools with **`Tn`** (e.g. `T3`). For each tool change, the firmware runs these macros from **`0:/sys/`** in order:
 
 | Macro   | Typical role |
 |--------|----------------|
-| **`tfreeN.g`** | Run **before** releasing the previous tool `N` (e.g. move to changer, unlock). |
-| **`tpreN.g`**  | Run **before** picking up new tool `N`. |
-| **`tpostN.g`** | Run **after** new tool `N` is active. |
+| **`tfree.g`** | Run **before** releasing the current tool. |
+| **`tpre.g`**  | Run **before** selecting the new tool. |
+| **`tpost.g`** | Run **after** the new tool is active. |
 
-File names use the **tool index** (e.g. `tpost3.g` for tool 3). Paths are normally under the active **macros** directory (often `0:/macros/` or paths configured in your `config.g`).
+RRF looks for a per-tool file first (`tfree3.g`, `tpre3.g`, `tpost3.g` for tool 3) and falls back to the generic name. **`T… P0`** runs no tool-change macros.
 
-**Official references (bookmark these):**
+**Official references:**
 
-- [Duet3D Wiki — Configuring RepRapFirmware for CNC usage](https://docs.duet3d.com/UserManual/SBC/CNC) (tool table, general CNC)
-- [RepRapFirmware G-code — `T` / tool selection](https://docs.duet3d.com/UserManual/Reference/Gcodes) (see tool change and related codes for your RRF version)
+- [RepRapFirmware G-code reference](https://docs.duet3d.com/User_manual/Reference/Gcodes) (`T`, `M563`, `G10`)
+- [Duet3D — Tool changing](https://docs.duet3d.com/en/User_manual/Tuning/Tool_changing) (tool-change macros)
 
-nxt ships example tooling hooks under:
-
-- `macros/tooling/tfree.g`
-- `macros/tooling/tpre.g`
-- `macros/tooling/tpost.g`
-
-…which you wire in **config.g** / tool definitions as appropriate for your machine. Those files are the right place to integrate with **your** physical changer logic.
+nxt installs the generic **`tfree.g`**, **`tpre.g`** and **`tpost.g`** on **`0:/sys/`** (sources in `macros/tooling/`), so every tool uses them. Don't add per-tool `tfreeN.g` / `tpreN.g` / `tpostN.g` files: RRF would run those instead of nxt's. `tfree` asks the operator to remove the old tool, `tpre` asks for the new one to be installed, and `tpost` measures a cutting tool on the tool setter (`nxt-ts-measure.g`) and sets its offset (the touch probe is handled separately). If no setter Z is stored, `tpost` asks for **`M5016`** and finishes without setting the offset.
 
 **Operator Cancel:** Install (`tpre`) and Remove (`tfree`) use **`M291 S4`** with **`K{"OK","Cancel"}`** — **not** `S3`. On RRF, **`S3` Cancel aborts the file**, which ends the tool change before nxt's cancel handling runs (since RRF 3.7.1) and can take down DCS on **USB SBC**. Cancel sets **`global.nxtToolChangeCancelled`** and **`M99`** (do **not** `abort` inside the T stack). Config / tip-check failures in `tpre`, `tpost`, and `nxt-probe-sensor-wait` are also **soft-fail** so RRF can finish the `T` stack. RRF always finishes the `T` command, so the macros choose the tool it ends on (RRF 3.7.x takes the change's target from the last `T`, and re-selecting the current tool starts no second change):
 
@@ -48,21 +42,21 @@ Probe cycles that select the probe themselves (`G6511`, `M6523`, `G6600`) stop w
 
 ### Base nxt (`nxt-vars.g`)
 
-On a normal nxt install, **`nxt-vars.g` does not define** magazine globals (`atcMagazineCount`, `atcPocketToTool`, etc.). **`nxt.g`** loads **`nxt-tooltable.g`** when **`mosTT`** is not already defined (for example after optional **`mos-vars.g`** during MOS import), pre-allocating **`mosET`** / **`mosTT`**. **[`macros/utilities/M4000.g`](../macros/utilities/M4000.g)** and **[`macros/utilities/M4001.g`](../macros/utilities/M4001.g)** on **`0:/sys/`** define RRF tools from the CAM post (radius and name in `M4000`, optional probe deflections in `X`/`Y`, optional flute count **`F`** and flute length **`L`**) and keep **`mosTT`** in sync for the Tool Library / legacy OM helpers. Spindle binding uses **`global.nxtSpindleID`**, defaulting to **0** when unset (optional **`I`** overrides, same as MillenniumOS). Magazine / bay globals remain absent until the optional pack is installed.
+On a normal nxt install, **`nxt-vars.g` does not define** magazine globals (`atcMagazineCount`, `atcPocketToTool`, etc.). **`nxt.g`** loads **`nxt-tooltable.g`** when **`nxtTT`** is not already defined, pre-allocating **`nxtET`** / **`nxtTT`** (after a MOS import it copies **`mosTT`** / **`mosET`** across). **[`macros/utilities/M4000.g`](../macros/utilities/M4000.g)** and **[`macros/utilities/M4001.g`](../macros/utilities/M4001.g)** on **`0:/sys/`** define RRF tools from the CAM post (radius and name in `M4000`, optional probe deflections in `X`/`Y`, optional flute count **`F`** and flute length **`L`**) and keep **`nxtTT`** in sync for the Tool Library. Spindle binding uses **`global.nxtSpindleID`**, defaulting to **0** when unset (optional **`I`** overrides, same as MillenniumOS). Magazine / bay globals remain absent until the optional pack is installed.
 
 ### RRF `tools[]` vs cutter geometry
 
-Standard RepRapFirmware **does not** put cutter radius or diameter on **`machine.model.tools[n]`** in the object model (tool name, spindle mapping, offsets, etc. are there; geometry is not). **`M4000`** uses **`M563`** for the real tool row and **`global.mosTT`** for post-processor radius (optional probe deflections **`X`/`Y`**, optional **`mosTT[n][2]`** / **`[3]`** for flute count **`F`** and flute length mm **`L`**; **`-1`** = unset). The **nxt DWC Tool Library** treats **`tools[n]`** as the primary record and **enriches display** with **`nxtRadiusMm`** / **`nxtDiameterMm`** and **`nxtFluteCount`** / **`nxtFluteLengthMm`** via **`augmentRrfToolForNxtUi`** in the plugin (OM-first for radius if a future RRF adds native fields, else **`mosTT`**).
+Standard RepRapFirmware **does not** put cutter radius or diameter on **`machine.model.tools[n]`** in the object model (tool name, spindle mapping, offsets, etc. are there; geometry is not). **`M4000`** uses **`M563`** for the real tool row and **`global.nxtTT`** for post-processor radius (optional probe deflections **`X`/`Y`**, optional **`nxtTT[n][2]`** / **`[3]`** for flute count **`F`** and flute length mm **`L`**; **`-1`** = unset). The **nxt DWC Tool Library** treats **`tools[n]`** as the primary record and **enriches display** with **`nxtRadiusMm`** / **`nxtDiameterMm`** and **`nxtFluteCount`** / **`nxtFluteLengthMm`** via **`augmentRrfToolForNxtUi`** in the plugin (OM-first for radius if a future RRF adds native fields, else **`nxtTT`**).
 
-**Persisting the library:** Use **Tool Library → Save to board** to replace **`0:/sys/nxt-user-tools.g`** (HTTP path **`/sys/nxt-user-tools.g`** for `rr_upload`). The file contains one **`M4000`** line per tool (name, radius, spindle override, optional **`X`/`Y`** and **`F`/`L`** from **`mosTT`** when set) and, when present in the OM, a **`G10 L1 P…`** line with axis offsets (**`tools[n].offsets`** vs **`move.axes`** order). **`nxt.g`** runs **`M98 P"nxt-user-tools.g"`** after **`nxt-user-vars.g`** when the file exists, so definitions survive **M999** and power cycles. **Reload from SD** runs the same macro without a full restart.
+**Persisting the library:** Use **Tool Library → Save to board** to replace **`0:/sys/nxt-user-tools.g`** (HTTP path **`/sys/nxt-user-tools.g`** for `rr_upload`). The file contains one **`M4000`** line per tool (name, radius, spindle override, optional **`X`/`Y`** and **`F`/`L`** from **`nxtTT`** when set) and, when present in the OM, a **`G10 L1 P…`** line with axis offsets (**`tools[n].offsets`** vs **`move.axes`** order). **`nxt.g`** runs **`M98 P"nxt-user-tools.g"`** after **`nxt-user-vars.g`** when the file exists, so definitions survive **M999** and power cycles. **Reload from SD** runs the same macro without a full restart.
 
 **Auto-save from CAM / console / toolsetter:** After each successful **`M4000`** or **`M4001`**, and after a successful measured **`G10 L1`** in **`tpost`**, **`nxt-user-tools-sync.g`** rewrites **`nxt-user-tools.g`** from the live **`tools[]`** / **`nxtTT`** (same idea as the DWC save). This is skipped while the persistence file itself is **`M98`**-loading: the file must start with the **`nxtUserToolsLoadDepth`** wrapper (Tool Library save emits it; **`nxt-user-tools-sync.g`** always emits it) so **`M4000`** lines inside the file do not truncate it mid-load. Disable repeated SD writes with **`set global.nxtAutoPersistTools = false`** in **`nxt-user-overrides.g`** (copy `nxt-user-overrides.g.example` to create it). Don't put it in `nxt-user-vars.g`: **Save Configuration** rewrites that file. **Upgrading from an earlier nxt:** `nxt-vars.g` now declares `nxtAutoPersistTools`, so an old `global nxtAutoPersistTools = false` line stops boot with "variable already exists". Change it to `set global.nxtAutoPersistTools = false`. Bare console **`G10 L1`** (no **`M4000`** / **`tpost`**) is not auto-captured until the next **`M4000`**/**`M4001`**, successful **`tpost`** measure, UI save, or manual **`M98 P"nxt-user-tools-sync.g"`**.
 
-**Optional daemon reload:** Meta G-code exposes **`fileexists()`** but not a portable SD “file changed” / mtime, so nxt cannot poll **`nxt-user-tools.g`** for edits by itself. To have **`daemon.g`** re-run **`M98 P"nxt-user-tools.g"`** after you upload a new library (refreshing **`tools[]`** / **`mosTT`** without **`M999`**), set **`global nxtUserToolsDaemonReload = true`** in **`nxt-user-vars.g`**. Then create an empty sentinel **`0:/sys/nxt-user-tools.reload.requested`** (zero-byte file via **`rr_upload`** or any editor). While **`state.status`** is **`idle`** and **`nxtUserToolsLoadDepth`** is inactive, **`nxt/nxt-user-tools-reload-daemon.g`** (under **`0:/sys/nxt/`**, called from **`macros/daemon/nxt-daemon.g`**) removes the sentinel with **`M472`** and runs **`M98 P"nxt-user-tools.g"`**. At boot, **`nxt.g`** still loads the file only when **`fileexists("0:/sys/nxt-user-tools.g")`**, echoes status, and sets **`global.nxtUserToolsFilePresent`**.
+**Optional daemon reload:** Meta G-code exposes **`fileexists()`** but not a portable SD “file changed” / mtime, so nxt cannot poll **`nxt-user-tools.g`** for edits by itself. To have **`daemon.g`** re-run **`M98 P"nxt-user-tools.g"`** after you upload a new library (refreshing **`tools[]`** / **`nxtTT`** without **`M999`**), add **`set global.nxtUserToolsDaemonReload = true`** to **`nxt-user-overrides.g`**. Then create an empty sentinel **`0:/sys/nxt-user-tools.reload.requested`** (zero-byte file via **`rr_upload`** or any editor). While **`state.status`** is **`idle`** and **`nxtUserToolsLoadDepth`** is inactive, **`nxt/nxt-user-tools-reload-daemon.g`** (under **`0:/sys/nxt/`**, called from **`macros/daemon/nxt-daemon.g`**) removes the sentinel with **`M472`** and runs **`M98 P"nxt-user-tools.g"`**. At boot, **`nxt.g`** still loads the file only when **`fileexists("0:/sys/nxt-user-tools.g")`**, echoes status, and sets **`global.nxtUserToolsFilePresent`**.
 
 ### Optional tool changer extension
 
-If you install a **compatible macro pack** on the machine (same object-model wire format as the legacy mos-atc-style pack), the firmware may expose globals such as:
+The ATC macro pack and its **MosAtc** DWC plugin are separate from nxt and not published yet. If you install a **compatible macro pack** on the machine (same object-model wire format as the legacy mos-atc-style pack), the firmware may expose globals such as:
 
 - `atcMagazineCount`, `atcSlotsPerMagazine`, `atcPocketCount`
 - `atcPocketToTool`, `atcToolToPocket`
@@ -94,7 +88,7 @@ The Tool Library highlights the touch probe using, in order:
 
 ## 4. Tool radius in the object model
 
-The panel prefers **RRF tool object fields** (`radius` / `diameter` from `state.tools[]`) when present, then falls back to optional legacy **`mosTT[tool][0]`** if the extension defines it. See **`resolveToolRadiusMm`** in `nxtToolChangerOm.ts`.
+The panel uses **RRF tool object fields** (`radius` / `diameter` on `tools[]`) if a future RRF adds them, and otherwise **`nxtTT[tool][0]`**, the radius `M4000` stores. See **`resolveToolRadiusMm`** in `nxtToolChangerOm.ts`.
 
 ---
 
@@ -102,9 +96,9 @@ The panel prefers **RRF tool object fields** (`radius` / `diameter` from `state.
 
 | Area | Path |
 |------|------|
-| nxt default globals | `macros/system/nxt-vars.g`, `macros/system/nxt-tooltable.g` (mosTT) |
+| nxt default globals | `macros/system/nxt-vars.g`, `macros/system/nxt-tooltable.g` (nxtTT / nxtET) |
 | Persisted tool library (optional) | `0:/sys/nxt-user-tools.g` — `M4000` + `G10 L1`; written from DWC Tool Library or by hand; see `macros/system/nxt-user-tools.g.example` |
-| Tooling hooks (examples) | `macros/tooling/tfree.g`, `tpre.g`, `tpost.g` |
+| Tool-change macros (installed on `0:/sys/`) | `macros/tooling/tfree.g`, `tpre.g`, `tpost.g` |
 | DWC OM helpers + key map | `ui/src/utils/nxtToolChangerOm.ts` |
 | Tool Library (configured RRF tools only) | `ui/src/components/panels/ToolManagementPanel.vue` |
 | `nxt-user-tools.g` builder | `ui/src/utils/nxtUserToolsFile.ts` |

@@ -1,6 +1,6 @@
 # Documentation index
 
-All product documentation lives in **`docs/`** in this repository.
+Most documentation lives in **`docs/`**. [GCODE.md](../GCODE.md) is at the repository root, and the CAM posts and helpers have their own READMEs (listed below).
 
 ## Core reference
 
@@ -16,6 +16,9 @@ All product documentation lives in **`docs/`** in this repository.
 | [RRF_3.7_MIGRATION.md](RRF_3.7_MIGRATION.md) | Upgrading from RRF 3.6 to 3.7 with nxt |
 | [NAMING.md](NAMING.md) | Product (`nxt`), repo (`MOS-nxt`), DWC wiring |
 | [RRF_LINE_LENGTH.md](RRF_LINE_LENGTH.md) | Macro line-length limits (gates: `.cursor/rules/gcode-line-length.mdc`) |
+| [RRF_META_PITFALLS.md](RRF_META_PITFALLS.md) | RRF meta G-code pitfalls found while writing the probe cycles |
+| [RRF_META.txt](RRF_META.txt) | RRF meta G-code and arrays quick reference |
+| [OM_GLOBAL_SIZE.md](OM_GLOBAL_SIZE.md) | Object model `global` size budget |
 
 ## Machine setup and operation
 
@@ -27,13 +30,23 @@ All product documentation lives in **`docs/`** in this repository.
 | [CALIBRATION.md](CALIBRATION.md) | Probe repeatability (M6523) |
 | [NXT_BOARD_CONFIG.md](NXT_BOARD_CONFIG.md) | Board packs, platform profile |
 | [NXT_BOARD_HOMING.md](NXT_BOARD_HOMING.md) | Homing deploy |
-| [STOCK_PREPARATION.md](STOCK_PREPARATION.md) | Facing / stock prep feature |
+| [STOCK_PREPARATION.md](STOCK_PREPARATION.md) | Facing / stock prep feature (no menu entry in v0.7.0) |
+
+## CAM post-processors and helpers
+
+| Doc | Audience |
+|-----|----------|
+| [Fusion post](../post-processors/fusion-360/README.md) | Installing and using `nxt.cps` |
+| [FreeCAD posts](../post-processors/freecad/README.md) | Machine post and legacy post for FreeCAD |
+| [FreeCAD post developer notes](../post-processors/freecad/DEVELOPMENT.md) | Working on the FreeCAD machine post |
+| [MQTT.md](../post-processors/MQTT.md) | Job progress over MQTT from the posts |
+| [Fusion tools → M4000](../helpers/fusion-tools-m4000/README.md) | Converting a Fusion tool library to `nxt-user-tools.g` |
 
 ## UI and plugin development
 
 | Doc | Audience |
 |-----|----------|
-| [UI.md](UI.md) | UI architecture overview |
+| [UI.md](UI.md) | Legacy MillenniumOS UI components (historical) |
 | [UI_DEVELOPMENT.md](UI_DEVELOPMENT.md) | DWC plugin dev loop |
 | [UI_IMPLEMENTATION.md](UI_IMPLEMENTATION.md) | UI implementation notes |
 | [CONFIGURATION_UI.md](CONFIGURATION_UI.md) | DWC Configuration panel |
@@ -46,6 +59,8 @@ All product documentation lives in **`docs/`** in this repository.
 | Doc | Audience |
 |-----|----------|
 | [BUILD.md](BUILD.md) | CI build policy; legacy MOS build notes |
+| [BRANCH_PORTING.md](BRANCH_PORTING.md) | Moving changes between `v0.6.0` and `v0.7.0` |
+| [DWC_M292_NOWAIT.md](DWC_M292_NOWAIT.md) | Standalone `M292` hang on DWC 3.7 betas (history) |
 | [DETAILS.md](DETAILS.md) | Legacy MillenniumOS reference (large; historical) |
 | [PHASE3_SUMMARY.md](PHASE3_SUMMARY.md) | Historical probing phase summary |
 | [future-state-plugin-template.md](future-state-plugin-template.md) | Future plugin template |

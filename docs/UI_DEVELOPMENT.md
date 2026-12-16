@@ -10,13 +10,6 @@ This guide explains how to develop the nxt UI plugin within the DuetWebControl w
 > [!WARNING]
 > **NEVER** edit files within the `DuetWebControl` directory as the nxt plugin is symlinked into it already. All source code changes should be within the `MOS-nxt/ui` directory structure.
 
-## Instructions for AI Agents
-If you are an AI Agent or running in a CI/CD environment, there is a high chance you already have access to a running instance of DuetWebControl. You will need to make sure nxt is available and built in to the running DWC server, by running `node add-next.js`.
-
-You can then follow these instructions from [Accessing the nxt Plugin](#accessing-the-next-plugin), with the development server running at http://localhost:8080 - with server logs available at /tmp/dev-server.log
-
-If you are not able to access the DWC instance at that address, please assume that it did not run for some reason and start from [Start the Development Server](#1-start-the-development-server). the MOS-nxt repo and the DuetWebControl repository are siblings inside the GitHub workspace directory.
-
 ## Workspace Structure
 
 the MOS-nxt repo contains the UI plugin source code, which is **symlinked** into the DuetWebControl repository for development:
@@ -29,53 +22,43 @@ the MOS-nxt repo contains the UI plugin source code, which is **symlinked** into
 
 ```
 MOS-nxt/ui/
-├── index.ts                 # Plugin entry point (re-exports from src/index.ts)
 ├── plugin.json              # Plugin manifest (id, name, version, etc.)
+├── tsconfig.json            # Maps @/* to ../../DuetWebControl/src for editors
 └── src/
-    ├── index.ts            # Main plugin registration and setup
-    ├── nxt.vue            # Main plugin component
+    ├── index.ts            # Plugin entry point: registration and setup
+    ├── nxt.vue             # Main plugin component (Control → nxt tabs)
     ├── components/         # All Vue components
     │   ├── base/           # BaseComponent.vue and shared utilities
     │   ├── inputs/         # Input components
-    │   ├── panels/         # Panel components (Status, Config, Probing)
+    │   ├── panels/         # Panel components (Status, Configuration, Calibration, Probing, …)
     │   └── overrides/      # DWC component overrides
+    ├── layouts/            # NxtShell.vue (registerLayout)
+    ├── compat/             # Vue 2 / Vuex call shapes over DWC 3.7's Vue 3 and Pinia
+    ├── utils/              # OM helpers, file builders
     └── locales/
         └── en.json         # English translations
 
 DuetWebControl/
 ├── src/plugins/
-│   ├── nxt/              # Symlink to MOS-nxt/ui/
-│   └── imports.ts         # Auto-generated plugin registry
-└── webpack/lib/
-    └── auto-imports-plugin.js  # Plugin discovery system (modified for symlinks)
+│   └── nxt/               # MOS-nxt/ui (see the note on symlinks below)
+└── vite/
+    └── dwc-plugins.ts     # Discovers src/plugins/<id>/plugin.json as built-in plugins
 ```
+
+DWC finds the entry point at `index.ts`, `dwc-src/index.ts` or `src/index.ts` in the plugin folder (nxt uses `src/index.ts`). Restart `npm run dev` after adding or removing a plugin folder.
 
 ## Setting Up Development Environment
 
-### 1. Start the Development Server
+### Start the Development Server
 
-The DuetWebControl dev server must be started from the **DWC repository root**.
-This MUST be run in a background terminal so it can stay running.
+Start the DuetWebControl dev server from the **DWC repository root** and leave it running.
 
 ```bash
 cd DuetWebControl
 npm run dev
 ```
 
-**Important Notes:**
-- Initial compilation takes 50-60 seconds
-- The server will probably be available at `http://localhost:8080/` but read the terminal output when compilation completes for the correct URL.
-- Hot Module Replacement (HMR) will reload changes automatically
-
-### 2. Wait for Compilation
-
-Monitor the terminal output for something like the following:
-```
-DONE  Compiled successfully in 56000ms
-
-  App running at:
-  - Local:   http://localhost:8080/
-```
+Vite prints the local URL when it is ready, `http://localhost:3000/` by default (`server.port` in DWC's `vite.config.mts`). Changes hot-reload.
 
 ## Accessing the nxt Plugin
 
@@ -83,7 +66,7 @@ DONE  Compiled successfully in 56000ms
 
 When you first open DWC, the "Connect to Machine" modal dialog will appear. **Before connecting**, check if the nxt menu item exists in the sidebar:
 
-1. Navigate to `http://localhost:8080/`
+1. Navigate to `http://localhost:3000/`
 2. The "Connect to Machine" dialog will appear
 3. **Look at the sidebar behind the dialog** - under **Control**, check for **nxt** and **Tool Library** (separate entries)
 4. **If "nxt" menu item is NOT visible**:
@@ -97,7 +80,7 @@ When you first open DWC, the "Connect to Machine" modal dialog will appear. **Be
    - Enter hostname: `<server address>` (port 80 is default)
    - Leave password blank unless configured on the machine
    - Click **Connect**
-6. Once connected, use **nxt** (dashboard: Status, Configuration, Probing) or **Tool Library** (configured RRF tools; mos-atc plugin adds ATC UI) under **Control**
+6. Once connected, use **nxt** (tabs: Status, Configuration, Calibration, Probing, Maintenance, and VFD with ArborCTL) or **Tool Library** (configured RRF tools; mos-atc plugin adds ATC UI) under **Control**
 
 ### Every-page CNC status (`registerLayout`)
 
@@ -107,7 +90,7 @@ On DWC 3.7+, nxt registers a custom shell (`ui/src/layouts/NxtShell.vue`, layout
 
 If the plugin is already enabled (you can see "nxt" in the sidebar):
 
-1. Navigate to `http://localhost:8080/`
+1. Navigate to `http://localhost:3000/`
 2. The "Connect to Machine" dialog will appear
 3. Enter hostname: `<server address>`
 4. Leave password blank unless configured on the machine
@@ -116,17 +99,14 @@ If the plugin is already enabled (you can see "nxt" in the sidebar):
 
 **Note**: The plugin must be enabled (started) at least once. This setting persists in browser localStorage, so you typically only need to enable it once per browser/profile.
 
-**Warning**: Dialog boxes and other UI elements have animations associated with them. If you execute an action and then instantly take a snapshot, you may find that the snapshot still contains the previous content. It is worth waiting a second or two for the UI to update first.
-
 ## Development Workflow
 
 ### Making Changes
 
 1. Edit files in `MOS-nxt/ui/src/`
 2. Save the file
-3. Webpack will automatically detect changes and rebuild
-4. Monitor the background terminal output to check for any errors and confirm the files have updated
-4. The browser will hot-reload the updated component
+3. Vite detects the change and the browser hot-reloads the component
+4. Check the dev server's terminal for errors
 
 ### Common Development Tasks
 
@@ -156,8 +136,6 @@ Use Chrome DevTools or similar to check for:
 
 ### Testing With the CNC Machine
 
-**Default Machine**: The nxt development machine is typically at `192.168.1.126` on port 80 (the default).
-
 When connected to the machine:
 - Full nxt functionality is available
 - Real-time axis positions and machine state
@@ -175,17 +153,13 @@ The UI can also be developed while **disconnected** from a CNC machine:
 - The "Machine Restart Required" banner is expected when disconnected
 - This is useful for UI layout and styling work that doesn't require live machine data
 
-### 2. Plugin Entry Point
-
-DWC's plugin system expects an `index.js` or `index.ts` at the plugin root.
-
 ## Troubleshooting
 
 ### Plugin Not Appearing in Plugins List
 
-1. Check if symlink exists: `ls -la DuetWebControl/src/plugins/nxt`
-2. Verify `imports.ts` includes nxt: `grep -A5 "nxt" DuetWebControl/src/plugins/imports.ts`
-3. Restart dev server if needed
+1. Check that `DuetWebControl/src/plugins/nxt/plugin.json` exists
+2. DWC 3.7.1 skips **symlinked** folders in `src/plugins/` (its scan checks `isDirectory()`, which is false for a symlink), so a link made by `dist/setup-dwc-dev-symlink.sh` may not be picked up
+3. Restart the dev server after adding the plugin folder
 
 ### Compilation Errors
 
@@ -212,20 +186,20 @@ This is almost always **404**, **`dwcFiles`**, or **version skew** — see **[PL
 1. Ensure the symlink exists: `ls -la DuetWebControl/src/plugins/nxt` → should point at `MOS-nxt/ui`.
    - Create it: `./dist/setup-dwc-dev-symlink.sh [path-to-DuetWebControl]` from the MOS-nxt repo root.
 2. After `./dist/build-plugin.sh`, DWC’s `src/plugins/nxt` is removed again — re-run the symlink script (or dev against a fresh `npm run dev` only after the symlink is in place).
-3. Do **not** leave a stale nxt entry in `src/plugins/imports.ts` without `src/plugins/nxt/` on disk (regenerate: `node dist/regenerate-dwc-plugin-imports.cjs ../DuetWebControl`).
+3. DWC 3.6 only: do **not** leave a stale nxt entry in `src/plugins/imports.ts` without `src/plugins/nxt/` on disk (regenerate: `node dist/regenerate-dwc-plugin-imports.cjs ../DuetWebControl`).
 4. Hard-refresh the browser (Ctrl+Shift+R).
 
 **Installed ZIP on a mill / SBC:**
 
-1. Rebuild and reinstall the latest `dist/nxt-*.zip` (Settings → Plugins → upload). The ZIP must include `dwc/js/nxt.*.js` (and `.css`).
+1. Rebuild and reinstall the latest `dist/nxt-*.zip` (Settings → Plugins → upload). The ZIP must include `dwc/js/nxt-<hash>.js` (and `.css`).
 2. DWC on the machine must share the ZIP’s **`plugin.json` `dwcVersion` major.minor.patch** prefix (e.g. ZIP `3.7.1` ↔ host `3.7.1`). Run `./dist/verify-dwc-build-alignment.sh` before `./dist/build-plugin.sh`. See [PLUGIN_LOAD_TROUBLESHOOTING.md](PLUGIN_LOAD_TROUBLESHOOTING.md).
-3. Hard-refresh or clear site data for the DWC URL so old `nxt.<hash>.js` chunks are not cached.
+3. Hard-refresh or clear site data for the DWC URL so old `nxt-<hash>.js` chunks are not cached.
 
-If the error persists, open the browser devtools → **Sources**, enable the nxt source map, and note the first stack frame outside webpack runtime (that module is the real missing/broken import).
+If the error persists, open the browser devtools → **Sources**, enable the nxt source map, and note the first stack frame outside the bundler's runtime (that module is the real missing/broken import).
 
 ### Hot Reload Not Working
 
-1. Ensure dev server is still running: `pgrep -af vue-cli-service`
+1. Ensure the dev server is still running: `pgrep -af vite`
 2. Check for compilation errors in terminal
 3. Try a hard refresh in browser (Ctrl+Shift+R)
 4. Restart dev server if necessary
@@ -235,7 +209,7 @@ If the error persists, open the browser devtools → **Sources**, enable the nxt
 1. Plugin must be **started** via Settings → Plugins first
 2. Check that route is registered: Open browser console and run:
    ```javascript
-   document.querySelector('#app').__vue__.$router.options.routes.map(r => r.path)
+   document.querySelector('#app').__vue_app__.config.globalProperties.$router.getRoutes().map(r => r.path)
    ```
 3. Look for `/nxt` in the routes list
 
@@ -267,10 +241,7 @@ If the error persists, open the browser devtools → **Sources**, enable the nxt
 
 ## Stopping the Development Server
 
-```bash
-# Kill it
-pkill -f "npm run dev"
-```
+Press **Ctrl+C** in the terminal running `npm run dev`.
 
 ## Additional Resources
 
@@ -287,13 +258,7 @@ pkill -f "npm run dev"
 cd DuetWebControl && npm run dev
 
 # Check dev server status
-pgrep -af "vue-cli-service serve"
-
-# Stop dev server
-pkill -f "npm run dev"
-
-# View plugin imports
-cat DuetWebControl/src/plugins/imports.ts | grep -A7 nxt
+pgrep -af vite
 
 # Check compilation errors
 # (Monitor the terminal where npm run dev is running)
@@ -307,14 +272,14 @@ cd MOS-nxt/ui/src/
 To start developing the nxt UI:
 
 1. `cd DuetWebControl && npm run dev`
-2. Wait ~60 seconds for compilation
-3. Open `http://localhost:8080/` in browser
+2. Wait for Vite to print the local URL
+3. Open `http://localhost:3000/` in browser
 4. **First time only**: If "nxt" not in sidebar, cancel connect dialog → Settings → Plugins → Start "nxt"
 5. Connect to machine at `<server address>` (or work disconnected)
 6. Click "nxt" in sidebar to view plugin
 7. Edit files in `MOS-nxt/ui/src/` and see changes hot-reload
 
-The symlinked structure allows you to work directly on the MOS-nxt repo files while testing in the DWC environment.
+With `MOS-nxt/ui` in DWC's `src/plugins/nxt`, you work directly on the MOS-nxt files while testing in DWC.
 
 ## Code Quality
 

@@ -173,70 +173,9 @@ Use Reload to apply hand-edits on the SD card, discard unsaved form changes, or 
 
 **Note:** Field edits apply to the object model on every change (`set global.*`). You do **not** need to tab out of a field before **Save** — Save writes the current form (`configDraft`), not stale values from blur-only sync.
 
-## Probe Deflection Measurement Wizard
+## Probe deflection, steps/mm and backlash
 
-The wizard provides a step-by-step process for accurately measuring probe deflection using a precision reference block.
-
-### Prerequisites
-
-Before starting the wizard, ensure:
-1. ✅ Machine is homed (all axes)
-2. ✅ Touch probe is installed and configured
-3. ✅ Precision reference block is secured to work surface (e.g., 1-2-3 block)
-4. ✅ Machine is jogged to position probe over block center
-
-### Wizard Steps
-
-#### Step 1: Setup
-- Reviews prerequisites
-- Checks machine homing status
-- Verifies probe tool configuration
-
-#### Step 2: Block Dimensions
-- Enter known dimensions of your reference block
-- X Dimension: Width in X direction (default: 25.4mm / 1 inch)
-- Y Dimension: Width in Y direction (default: 50.8mm / 2 inches)
-
-**Tip:** Use precision-ground blocks like 1-2-3 blocks for best results.
-
-#### Step 3: Measure X
-- Click **"Probe X Surfaces"** button
-- Wizard executes G6504 to probe both X sides of the block
-- Measures actual X dimension
-- Displays result when complete
-
-#### Step 4: Measure Y
-- Click **"Probe Y Surfaces"** button
-- Wizard executes G6504 to probe both Y sides of the block
-- Measures actual Y dimension
-- Displays result when complete
-
-#### Step 5: Results
-View measurement results and calculated deflection:
-
-| Axis | Known Dimension | Measured Dimension | Deflection |
-|------|----------------|-------------------|------------|
-| X | (entered value) | (measured value) | `current + (actual − measured) / 2` |
-| Y | (entered value) | (measured value) | same residual form |
-| Z | (entered value) | (measured value) | same residual form |
-
-**Per-axis Deflection:** Applied into `nxtProbeDeflection = {X,Y,Z}` (not averaged). Recalibrate after the G6512 sign fix.
-
-### Deflection Warnings
-
-The wizard provides automatic validation:
-
-| Condition | Warning | Action |
-|-----------|---------|--------|
-| Deflection > 0.1mm | ⚠️ Excessive deflection | Check probe spring tension |
-| X and Y differ > 0.02mm | ⚠️ Inconsistent measurements | Verify reference block or measurement |
-
-### Applying Results
-
-Click **"Apply Deflection"** to:
-1. Update the selected linear axis in `nxtProbeDeflection = {X,Y,Z}`
-2. Close the wizard / continue calibration
-3. Update the configuration panel (Save to persist)
+These are measured in the **Calibration** tab, not here: the deflection and steps/mm with a 1-2-3 block, backlash with a dial or digital indicator. See [CALIBRATION.md](CALIBRATION.md). The Touch Probe section's **Go to Calibration** button opens that tab, and its deflection fields take a value measured another way.
 
 ## How Configuration is Stored
 
@@ -282,17 +221,15 @@ Object model updated
 ### Touch Probe Setup
 1. Configure touch probe sensor ID and tip radius
 2. Install touch probe on machine
-3. Run probe deflection wizard with precision reference block
-4. Verify deflection value is reasonable (typically 0.01-0.05mm)
-5. Enable touch probe feature
+3. Enable touch probe feature
+4. Measure the deflection in Calibration, step 2, with a 1-2-3 block ([CALIBRATION.md](CALIBRATION.md))
+5. Verify deflection value is reasonable (typically 0.01-0.05mm)
 
 ### Tool Setter Setup
 1. Configure tool setter sensor ID
-2. Install datum tool (known length tool)
-3. Jog to tool setter center position
-4. Record position using position editor
-5. Probe tool setter height with G6512
-6. Enable tool setter feature
+2. Enable tool setter feature
+3. Run datum setup (`M5016`) in Calibration, step 0: it measures the toolsetter and the reference surface ([TOOLSETTING.md](TOOLSETTING.md))
+4. Save
 
 ### Troubleshooting
 
@@ -300,12 +237,12 @@ Object model updated
 - Solution: Click "Save Configuration" button to persist to file
 
 **Problem: Probe deflection seems incorrect**
-- Solution: Re-run wizard with different reference block orientation
+- Solution: Measure the block again in Calibration, step 2; see the warnings table in [CALIBRATION.md](CALIBRATION.md)
 - Verify reference block dimensions are accurate
 - Check that probe tip radius is set correctly
 
 **Problem: Tool setter position incorrect**
-- Solution: Re-jog to tool setter and update position
+- Solution: Run datum setup (`M5016`) again in Calibration, step 0, or edit the position here
 - Verify position is in machine coordinates, not work coordinates
 
 **Problem: Feature toggle doesn't enable**
@@ -322,8 +259,8 @@ You can also set configuration variables manually via G-code:
 ; Enable touch probe
 set global.nxtFeatureTouchProbe = true
 
-; Set probe deflection {X,Y,Z} positive magnitudes (mm)
-set global.nxtProbeDeflection = {0.025, 0.025, 0.020}
+; Set probe deflection {X,Y,Z} positive magnitudes (mm); Z isn't used, keep it 0
+set global.nxtProbeDeflection = {0.025, 0.025, 0.0}
 
 ; Set spindle parameters
 set global.nxtSpindleID = 0

@@ -45,7 +45,7 @@ When RRF **3.8.x** is the target:
 1. Branch from the previous line: `git checkout -b v0.8.0`.
 2. Bump [`ci/dwc-build-ref`](../ci/dwc-build-ref) to the matching DWC tag (e.g. `v3.8.0`).
 3. Update [`RRF_REFERENCE.md`](RRF_REFERENCE.md), [`README.md`](../README.md), [`ui/src/index.ts`](../ui/src/index.ts), [`UI_DEVELOPMENT.md`](UI_DEVELOPMENT.md).
-4. Add [`RRF_3.8_MIGRATION.md`](RRF_3.8_MIGRATION.md) (or equivalent) from the upstream changelog.
+4. Add `RRF_3.8_MIGRATION.md` (or equivalent) from the upstream changelog.
 5. Run release gates: `./dist/audit-naming.sh`, `node dist/verify-nxt-plugin-contract.mjs`, `./dist/check-macro-line-length.sh`.
 
 ## Related docs

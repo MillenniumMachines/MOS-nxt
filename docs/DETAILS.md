@@ -1,6 +1,6 @@
 # Legacy MillenniumOS Custom G and M Codes Documentation
 
-This document outlines the custom G and M codes implemented in nxt, detailing their functionality, arguments, and operational specifics.
+The first section below describes nxt's own probing (workplace `U`, skew and `M6520`). The rest documents the MillenniumOS 0.5 macros nxt grew from, as background: nxt kept many of the codes, but its parameters, globals and behaviour differ. For the codes nxt implements now, see [GCODE.md](../GCODE.md).
 
 ---
 

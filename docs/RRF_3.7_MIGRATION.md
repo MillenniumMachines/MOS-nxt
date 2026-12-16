@@ -12,8 +12,8 @@ Guide for operators and maintainers moving from **RRF 3.6.x + nxt v0.6.x** to **
 
 ## Upgrade checklist
 
-1. Flash **RRF 3.7.1** or a later 3.7.x on the main board (a 3.7.1 release candidate is fine). 3.7.0 and its betas are not supported: see [3.7.1 changes](#371-changes).
-2. Upload new **IAP** files to SD (`Duet3_SDiap32_*.bin` for your board). New IAP works with 3.6.x too; required for future 3.7 upgrades.
+1. Flash **RRF 3.7.1** or a later 3.7.x on the main board (on Scylla, TeamGloomy's STM32 build). 3.7.0 and its betas are not supported: see [3.7.1 changes](#371-changes).
+2. **Duet 3 boards only:** upload new **IAP** files to SD (`Duet3_SDiap32_*.bin` for your board). New IAP works with 3.6.x too; required for future 3.7 upgrades. Scylla has no IAP file: it updates with `M997 S0`.
 3. **Verify HTTP** is enabled (see [Network configuration](#network-configuration-m586) below). RRF 3.7 disables HTTP by default.
 4. If you use **PanelDue** on the first serial port, update **M575** (see [Serial / PanelDue](#serial--paneldue-m575)).
 5. Install **nxt v0.7.x** macros on SD and the **plugin ZIP** built against **matching DWC 3.7.1*** (`auto-minor` `dwcVersion` in `plugin.json`).
@@ -22,7 +22,7 @@ Guide for operators and maintainers moving from **RRF 3.6.x + nxt v0.6.x** to **
 ```mermaid
 flowchart TD
   flashRRF[Flash RRF 3.7.x]
-  updateIAP[Update IAP bins on SD]
+  updateIAP[Duet 3: update IAP bins on SD]
   fixNetwork[Verify network.g or network-default.g has M586]
   panelDue[M575 in network.g if PanelDue]
   deployNxt[Deploy nxt v0.7.x macros + DWC 3.7 plugin ZIP]
@@ -102,9 +102,9 @@ else
 |--------|---------------|--------|
 | HTTP disabled by default | High for DWC | See [Network](#network-configuration-m586) |
 | M575 serial numbering | Medium if PanelDue | User `network.g` / `config.g` |
-| IAP file updates (Duet 3) | Required | Upload new IAP bins to SD |
+| IAP file updates (Duet 3) | Duet 3 boards only; Scylla has none | Upload new IAP bins to SD |
 | PanelDue ≥ 3.7.0 | Low for CNC-only DWC users | Upgrade PanelDue if attached |
-| Duet 2 dropped | nxt targets Duet 3 CNC | Out of support |
+| Duet 2 dropped | nxt's board packs are for Scylla | Out of support |
 | Fly CDYv3 (`cdy3_f4`) dropped | Not supported on RRF 3.7 | Select Scylla 24/48 V; re-save board in Configuration |
 | Duet 3 Mini: multi motion systems removed | Low | Note only unless your config uses it |
 | M408 withdrawn | None | nxt does not use M408 |

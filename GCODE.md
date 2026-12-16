@@ -7,6 +7,7 @@ This document provides reference documentation for custom G-codes and M-codes im
 - [G-codes](#g-codes)
   - [G27](#g27-parking)
   - [G37](#g37-tool-length-probe)
+  - [G73 / G80–G89 / G98 / G99](#g73-g81g85-g89-g80-g98-g99-canned-drilling-cycles)
   - [G6500](#g6500-bore-probe) … [G6600](#g6600-workpiece-probing-gateway)
 - [M-codes](#m-codes)
   - [M3.9 / M4.9 / M5.9](#m39-m49-m59-spindle-control)
@@ -14,6 +15,7 @@ This document provides reference documentation for custom G-codes and M-codes im
   - [M80.9 / M81.9](#m809-m819-machine-power-control)
   - [M7000 / M7001](#m7000-m7001-variable-spindle-speed-control)
   - [M4000](#m4000-define-tool) … [M6525](#m6525-prepare-for-plugin-update)
+  - [M7601](#m7601-print-workplace-details)
 - [Global Variables](#global-variables)
 - [Workflow Examples](#workflow-examples)
 
@@ -33,10 +35,12 @@ Moves the machine to a safe, known parking position. Echoes the table XY target.
 
 RRF homing uses `0:/sys/homeall.g`, `homex.g`, `homey.g`, `homez.g`, and optionally `homea.g`. nxt vendors homing sources under `nxt-config/machine/<profile>/` and deploys them from the Configuration panel (not loaded at boot). **Home all** order: Z → A (if `homea.g` present) → X+Y together. See [docs/NXT_BOARD_HOMING.md](docs/NXT_BOARD_HOMING.md) for axis directions and verification.
 
-**Usage:** `G27 [X<level>] [Y<level>] [Z<level>]`
+Turns off coolant (`M9`), raises Z to its maximum, stops the spindle (`M5.9`), then moves the table to the park position (X centre, Y maximum) if X and Y are homed.
+
+**Usage:** `G27 [Z1]`
 
 **Parameters:**
-- `X|Y|Z`: Parking level (0-2), where higher levels are safer/further from workpiece. **`Z1`**: raise/park Z only; do not move table XY.
+- `Z1`: Raise Z and stop the spindle only; don't move the table XY.
 
 ---
 
@@ -49,6 +53,31 @@ Stops the spindle and goes to Z max, moves over the setter, then probes down: a 
 **Usage:** `G37`
 
 **Requirements:** toolsetter enabled and set up with **M5016**, all axes homed, a tool selected. Not for the touch probe (its datum comes from **G6511** when it's loaded), and not while a job is paused.
+
+With the toolsetter disabled, `tpost` runs **`G37.1`** instead: you jog the new tool above the current workplace's Z origin, it probes down to the surface (`G6512.2`), and sets that workplace's Z origin there. `G37.1` is for tool changes only.
+
+---
+
+### G73, G81–G85, G89, G80, G98, G99: Canned Drilling Cycles
+
+Drilling and boring cycles as RRF macros (`macros/canned/`), following [LinuxCNC's canned cycles](https://linuxcnc.org/docs/html/gcode/g-code.html#gcode:g73) for XY drilling with Z as the hole axis. **Not supported:** G91 incremental hole patterns, `L` repeat, other planes (G18/G19), cutter compensation while cycling, and tapping (`G84` / `G74`). `G86`, `G76` and `G87`/`G88` are not implemented.
+
+**Modal state:** `global.nxtCannedCycle` holds the sticky `Z`, `R`, `Q`, `F`, the series' initial Z for G98, the retract mode and the optional `P` (dwell), so later holes in a series need only X/Y. **`G80`** clears it. Switching cycle type (e.g. `G81` → `G83`) starts fresh parameters.
+
+**Retract mode:** **`G98`**: final rapid retract to the higher of the series' start Z and `R`. **`G99`**: final retract to `R`. Default is **G98** (`global.nxtCannedRetractMode`).
+
+**Conventions:** absolute work coordinates (**G90**); **R** must be **above** **Z**. The spindle (`global.nxtSpindleID`) must be running (`M3`/`M4`), or the cycle aborts. Chip-break clearance between pecks is 0.254 mm, as in LinuxCNC; **G73** uses short retracts, **G83** a full retract to **R**.
+
+| Code | First block requires | Notes |
+|------|----------------------|--------|
+| `G81` | `Z`, `R`, `F` | Single feed to depth |
+| `G73` | `Z`, `R`, `Q`, `F` | Peck, chip break |
+| `G83` | `Z`, `R`, `Q`, `F` | Peck, full retract to R |
+| `G82` | `Z`, `R`, `F`, `P` | Dwell `P` in seconds at the bottom |
+| `G85` | `Z`, `R`, `F` | Feed out to R, then rapid clear |
+| `G89` | `Z`, `R`, `F`, `P` | Dwell, then feed out to clear height |
+
+**Pause and resume:** a pause during a cycle takes effect once the hole is finished. Each cycle ends with `M400`, and RRF holds a pause until the cycle macro returns (#78).
 
 ---
 
@@ -100,7 +129,7 @@ Probes all 4 walls of a rectangular pocket from inside to find the center and sk
 **Usage:** `G6502 P<index>|U<wcs> W<width> H<height> L<depth> [F] [R] [C] [O] [E] [N] [T] [Q]`
 
 **Parameters:**
-- `P`: Result table index (0-9) — required if `U` omitted
+- `P`: Result table index (0-8) — required if `U` omitted
 - `U`: Target workplace 1–9; stores at `P=U-1` and chains `M6520`
 - `W`: Pocket width in X (mm) — **REQUIRED**
 - `H`: Pocket height in Y (mm) — **REQUIRED**
@@ -143,59 +172,67 @@ Probes all 4 faces of a rectangular block from outside to find the center. **`N`
 
 ### G6504: Web Probe (X/Y)
 
-Probes a web (block) in either X or Y to find the center point on that axis.
+Probes a web (block) from both sides in X or Y to find its center on that axis.
 
-**Usage:** `G6504 P<index> N<axis> D<dimension> L<depth> [F<speed>] [R<retries>] [C<clearance>] [O<overtravel>]`
+**Usage:** `G6504 P<index>|U<wcs> N<axis> W<width> L<depth> [F] [R] [C] [O] [Q]`
 
 **Parameters:**
-- `P`: Result table index (0-9) - **REQUIRED**
+- `P`: Result table index (0-8) — required if `U` omitted
+- `U`: Target workplace 1–9; stores at `P=U-1` and chains `M6520` for the probed axis only
 - `N`: Axis to probe (0=X, 1=Y) - **REQUIRED**
-- `D`: Web dimension on specified axis (mm) - **REQUIRED**
+- `W`: Web width on that axis (mm) - **REQUIRED**
 - `L`: Depth to move down before probing (mm) - **REQUIRED**
 - `F`: Optional speed override (mm/min)
-- `R`: Number of retries for averaging
-- `C`: Clearance distance (default: 5mm)
-- `O`: Overtravel distance (default: 2mm)
+- `R`: Inner sample count per probe point
+- `C`: Clearance outside each face where the approach starts (default: 5 mm)
+- `O`: Overtravel past the expected face (default: 2 mm)
+- `Q`: Job-start **M5011** policy (via **M6520 Q**)
 
-**Results:** Stores coordinate on specified axis in the probe results table.
+**Results:** Stores the center on the probed axis; the other axis keeps its value (0 in a new slot), and rotation is 0. With `U`, only the probed axis of the workplace is set, so an origin probed earlier on the other axis is kept.
 
 ---
 
 ### G6505: Pocket Probe (X/Y)
 
-Probes a pocket in either X or Y to find the center point on that axis.
+Probes a pocket or slot from inside in X or Y to find its center on that axis. Start roughly centered.
 
-**Usage:** `G6505 P<index> N<axis> D<dimension> L<depth> [F<speed>] [R<retries>] [O<overtravel>]`
+**Usage:** `G6505 P<index>|U<wcs> N<axis> W<width> L<depth> [F] [R] [C] [O] [Q]`
 
 **Parameters:**
-- `P`: Result table index (0-9) - **REQUIRED**
+- `P`: Result table index (0-8) — required if `U` omitted
+- `U`: Target workplace 1–9; stores at `P=U-1` and chains `M6520` for the probed axis only
 - `N`: Axis to probe (0=X, 1=Y) - **REQUIRED**
-- `D`: Pocket dimension on specified axis (mm) - **REQUIRED**
-- `L`: Depth to move down into pocket (mm) - **REQUIRED**
+- `W`: Pocket width on that axis (mm) - **REQUIRED**
+- `L`: Depth to move down into the pocket (mm) - **REQUIRED**
 - `F`: Optional speed override (mm/min)
-- `R`: Number of retries for averaging
-- `O`: Overtravel distance (default: 2mm)
+- `R`: Inner sample count per probe point
+- `C`: Clearance inside each wall where the approach starts (default: 2 mm)
+- `O`: Overtravel past the expected wall (default: 2 mm)
+- `Q`: Job-start **M5011** policy (via **M6520 Q**)
 
-**Results:** Stores coordinate on specified axis in the probe results table.
+**Results:** As **G6504**: the center on the probed axis, rotation 0, and with `U` only that axis of the workplace is set.
 
 ---
 
 ### G6506: Rotation Probe
 
-Probes 2 points along a surface in X or Y to find the rotation angle. Stores the edge **midpoint** as the XY anchor. Finish: **`G6550 Z{startZ}`** (XY pinned) **then** **`G6550`** to midpoint XY, then **`M6520`** when **`U`** is set. Do not leave the stylus on the last hit.
+Probes 2 points `S` mm apart along a straight edge to find its angle to machine X. Start with the stylus above the edge, midway between the two points (each approach starts `O` + 1 mm off the edge). Stores the edge **midpoint** as the XY anchor. Finish: **`G6550 Z{startZ}`** (XY pinned) **then** **`G6550`** to midpoint XY, then **`M6520`** when **`U`** is set. Do not leave the stylus on the last hit.
 
-**Usage:** `G6506 P<index> N<axis> D<depth> S<spacing> [F<speed>] [R<retries>] [O<overtravel>]`
+**Usage:** `G6506 P<index>|U<wcs> N<axis> D<dir> S<spacing> L<depth> [F] [R] [O] [T] [Q]`
 
 **Parameters:**
-- `P`: Result table index (0-9) - **REQUIRED**
-- `N`: Axis to probe (0=X, 1=Y) - **REQUIRED**
-- `D`: Depth/distance parameter - **REQUIRED**
-- `S`: Spacing between probe points (mm) - **REQUIRED**
+- `P`: Result table index (0-8) — required if `U` omitted
+- `U`: Target workplace 1–9; stores at `P=U-1` and chains `M6520`
+- `N`: Edge direction - **REQUIRED**: 0 = edge along X (probes in Y), 1 = edge along Y (probes in X)
+- `D`: Approach side - **REQUIRED**: 1 = the stylus starts on the + side of the edge and probes toward −, 0 = the mirror
+- `S`: Spacing between the two probe points along the edge (mm) - **REQUIRED**
+- `L`: Depth to move down before probing (mm) - **REQUIRED**
 - `F`: Optional speed override (mm/min)
-- `R`: Number of retries for averaging
-- `O`: Overtravel distance (default: 2mm)
+- `R`: Inner sample count per probe point
+- `O`: Overtravel past the expected edge (default: 2 mm)
+- `T`, `Q`: Skew limit (default `nxtProbeMaxSkewDeg`) and job-start **M5011** policy (via **M6520 Q**)
 
-**Results:** Stores rotation angle in degrees in the probe results table.
+**Results:** Stores the edge midpoint and its angle in degrees in the probe results table.
 
 ---
 
@@ -256,7 +293,7 @@ Probes one workpiece face relative to an operator at the **front** of the mill (
 **Legacy:** `G6510 P|U X|Y|Z [S] [E] [F] [R] [Q]` — exactly one absolute machine target. Do not mix **`N`** with **`X|Y|Z`**.
 
 **Parameters:**
-- `P`: Result table index (0-9), or **`U`** 1–9 (store at `U−1` and apply that WCS)
+- `P`: Result table index (0-8), or **`U`** 1–9 (store at `U−1` and apply that WCS)
 - `N`: Face — **REQUIRED** unless using legacy **`X|Y|Z`** — `0` Left (+X), `1` Right (−X), `2` Front (+Y), `3` Back (−Y), `4` Top (−Z)
 - `O`: Travel toward that face from the current jog (mm). Default **5**. Must be positive when **`N`** is used.
 - `L`: Optional XY dive depth below jog Z (ignored for Top)
@@ -467,9 +504,9 @@ Safe, operator-confirmed motor/VFD contactor control. **Requires** `global.nxtFe
 
 ### M4000: Define Tool
 
-Registers a tool in RRF (`M563`) and stores CAM metadata in `global.mosTT` (radius, optional probe deflection, flute count/length). Used by CAM preamble and DWC Tool Library.
+Registers a tool in RRF (`M563`) and stores CAM metadata in `global.nxtTT` (radius, optional probe deflection, flute count/length). Used by CAM preamble and DWC Tool Library.
 
-**Usage:** `M4000 P<index> R<radius> S"description" [I<spindle>] [X] [Y] [F] [L]`
+**Usage:** `M4000 P<index> R<radius> S"description" [I<spindle>] [X] [Y] [F] [L] [C] [B] [K1]`
 
 **Parameters:**
 - `P`: Tool index (0 … `limits.tools−1`) — **required**
@@ -478,6 +515,8 @@ Registers a tool in RRF (`M563`) and stores CAM metadata in `global.mosTT` (radi
 - `I`: Spindle ID (default `global.nxtSpindleID`)
 - `X`, `Y`: Touch-probe deflection (mm) for probe tools
 - `F`: Flute count; `L`: Flute length (mm)
+- `C`, `B`: Tool-changer and tool-setter capable flags (0 or 1, default 1), kept in `nxtTT` for the Tool Library and the optional ATC pack
+- `K1`: Required to write the touch-probe slot (`nxtProbeToolID`); also skips the redefine prompt and the SD write
 
 When `global.nxtAutoPersistTools` is true, rewrites `0:/sys/nxt-user-tools.g` via `nxt-user-tools-sync.g` (also after a successful measured `G10 L1` in `tpost`).
 
@@ -492,7 +531,7 @@ Library loads (`nxt-user-tools.g`) and `K1` probe-slot writes don't prompt; they
 
 ### M4001: Remove Tool
 
-Removes tool index `P` from RRF and clears `mosTT` row.
+Removes tool index `P` from RRF and clears its `nxtTT` row.
 
 **Usage:** `M4001 P<index>`
 
@@ -623,7 +662,7 @@ Sets a Work Coordinate System (WCS) origin from the probe results table. **`G10 
 **Usage:** `M6520 P<resultIndex> W<wcsNumber> [X1] [Y1] [Z1] [A1] [Q<mode>] [T<maxSkewDeg>]`
 
 **Parameters:**
-- `P`: Probe results table index (0-9) — **required**
+- `P`: Probe results table index (0-8) — **required**
 - `W`: WCS number (1-9 for `G10 L2 P` / G54⋯) — **required**
 - `X1|Y1|Z1`: Axis **presence** flags — at least one of these or **A1** required. RRF meta needs a number after the letter (`X1`, not bare `X`); the value is ignored. See [`docs/RRF_META_PITFALLS.md`](docs/RRF_META_PITFALLS.md) §1c.
 - `A1`: Touch off the live rotary pose (not table slot 3). Same presence-flag form as **X1**.
@@ -634,7 +673,7 @@ Sets a Work Coordinate System (WCS) origin from the probe results table. **`G10 
 
 **Job scope:** **M5011** (not **M6520**) stores **`nxtJobG68Deg`** / **`nxtJobG68Wcs`** when **G68** is applied. Rotation **persists across toolchanges** (`tpost` re-asserts via `nxt-job-g68-restore.g` after paths that may `G69`). It is **cleared on cancel**, on **job finish** via `stop.g` (not while paused), **after probing** (**M6520** / **nxt-wcs-apply** **G69**), and on **Console M5011**. The job's **G68** is not written to `nxt-user-vars.g` or **`nxt-user-wcs.g`**; the stored skew (**`nxtWPDeg`**) is (below).
 
-**SD persist:** After a successful apply, **`nxt-user-wcs-sync.g`** rewrites **`0:/sys/nxt-user-wcs.g`** from live **`move.axes[].workplaceOffsets`** (`G10 L2` per workplace), the stored skews (`set global.nxtWPDeg[n]`, read by **M5011**) and the current WCS select. **`nxt.g`** loads that file after the board pack so origins and skews survive **M999** and power cycles. **M5010** (rotation bit, so also **nxt-wcs-clear**) saves too, so a cleared skew stays cleared. Disable with **`set global.nxtAutoPersistWcs = false`** in **`nxt-user-vars.g`**. UI edits go through **`nxt-wcs-set.g`** / **`nxt-wcs-clear.g`** (and Activate after **`nxt-select-wcs.g`**) so they persist. Bare **`G10 L2`** (console) is not auto-captured until the next apply/set/clear or **`M98 P"nxt-user-wcs-sync.g"`**.
+**SD persist:** After a successful apply, **`nxt-user-wcs-sync.g`** rewrites **`0:/sys/nxt-user-wcs.g`** from live **`move.axes[].workplaceOffsets`** (`G10 L2` per workplace), the stored skews (`set global.nxtWPDeg[n]`, read by **M5011**) and the current WCS select. **`nxt.g`** loads that file after the board pack so origins and skews survive **M999** and power cycles. **M5010** (rotation bit, so also **nxt-wcs-clear**) saves too, so a cleared skew stays cleared. Disable with **`set global.nxtAutoPersistWcs = false`** in **`nxt-user-overrides.g`**. UI edits go through **`nxt-wcs-set.g`** / **`nxt-wcs-clear.g`** (and Activate after **`nxt-select-wcs.g`**) so they persist. Bare **`G10 L2`** (console) is not auto-captured until the next apply/set/clear or **`M98 P"nxt-user-wcs-sync.g"`**.
 
 **Probe cycles:** With **`U`** on most **G650x**, the macro stores results at row **`U−1`** and calls **`M6520 P{U−1} W{U} …`** directly (not via **`M98`**, which cannot pass **`P`**). **G6500** / **G6501** / **G6508** / **G6509** / **G6510** / **G6520** instead call **`M98 P"nxt-wcs-apply.g" I{U−1} W{U} …`** after self-parking (apply-only; result index is **`I`** because **`M98`** steals **`P`**).
 
@@ -706,7 +745,7 @@ Clears one or all entries in the probe results table.
 **Usage:** `M6521 [P<resultIndex>]`
 
 **Parameters:**
-- `P`: Probe results table index (0-9) to clear. If omitted, clears all results.
+- `P`: Probe results table index (0-8) to clear. If omitted, clears all results.
 
 **Examples:**
 ```gcode
@@ -794,13 +833,22 @@ Pauses or resumes the nxt daemon forever-loop so DWC/DSF can install or upgrade 
 
 **When to use:** Before upgrading from a build that still shipped `sd/sys/daemon.g` in the plugin file list (DSF uninstall must delete that open file). Newer ZIPs ship `daemon.install` instead; after the one-time migration, routine updates usually do not need a pause. Reboot or `M98 P"nxt.g"` / `M6525 S1` applies a pending install.
 
+### M7601: Print Workplace Details
+
+Echoes what probing stored for a workplace: centre, radius, corner, surface and skew. With `global.nxtExpertMode` on, it prints the raw variables instead.
+
+**Usage:** `M7601 [W<index>]`
+
+**Parameters:**
+- `W`: Workplace index, 0-based (0 = G54); default is the current workplace
+
 ---
 
 ## Global Variables
 
 ### Probe Results Table
 
-- **`global.nxtProbeResults`**: Vector storing up to 10 probe results
+- **`global.nxtProbeResults`**: Vector storing up to 9 probe results (rows 0-8, one per workplace `U`1-9)
   - Each entry is a vector: `[X, Y, Z, A, rotation]`
   - Coordinates in mm, rotation in degrees
   - `null` indicates empty slot
@@ -819,7 +867,7 @@ Pauses or resumes the nxt daemon forever-loop so DWC/DSF can install or upgrade 
 
 ### Workplace persist
 
-- **`global.nxtAutoPersistWcs`**: When true (default), **M6520** / **nxt-wcs-apply** / **nxt-wcs-set** / **nxt-wcs-clear** / **M5010** (rotation reset) rewrite **`0:/sys/nxt-user-wcs.g`**. Set false in **`nxt-user-vars.g`** to skip SD writes. File is **`G10 L2`**, the stored skews (**`nxtWPDeg`**) and the current WCS select (not **G68**, **`nxtG68Policy`** or **`nxtProbeResults`**).
+- **`global.nxtAutoPersistWcs`**: When true (default), **M6520** / **nxt-wcs-apply** / **nxt-wcs-set** / **nxt-wcs-clear** / **M5010** (rotation reset) rewrite **`0:/sys/nxt-user-wcs.g`**. Set false in **`nxt-user-overrides.g`** to skip SD writes. File is **`G10 L2`**, the stored skews (**`nxtWPDeg`**) and the current WCS select (not **G68**, **`nxtG68Policy`** or **`nxtProbeResults`**).
 
 ---
 
@@ -843,10 +891,10 @@ M6520 P0 W1 X1 Y1 Z1
 
 ```gcode
 ; Probe vise corner twice for accuracy
-G6520 P0 N0          ; First probe
-G6520 P1 N0          ; Second probe
-M6522 P0 Q1          ; Average results
-M6520 P0 W1 X1 Y1 Z1    ; Push to G54
+G6520 P0 N0 L5 H50 I40   ; First probe (front-left corner, 50 x 40 mm part)
+G6520 P1 N0 L5 H50 I40   ; Second probe
+M6522 P0 Q1              ; Average results
+M6520 P0 W1 X1 Y1 Z1     ; Push to G54
 ```
 
 ### Sequential Feature Probing
@@ -855,7 +903,7 @@ M6520 P0 W1 X1 Y1 Z1    ; Push to G54
 ; Probe multiple features into different result slots
 G6500 P0 D25.4 L10   ; Bore 1
 G6500 P1 D12.7 L10   ; Bore 2
-G6508 P2 N0 L5       ; Outside corner Front Left (N=0)
+G6508 P2 N0 L5 H50 I40   ; Outside corner Front Left (N=0)
 
 ; Push each to different WCS
 M6520 P0 W1 X1 Y1      ; Bore 1 -> G54

@@ -2,7 +2,7 @@
 
 This document outlines the development roadmap for the complete rewrite of MillenniumOS as **nxt**. The primary goal is to refactor the system for simplicity, accuracy, and maintainability, starting from a clean slate.
 
-**Development repository:** [MillenniumMachines/MOS-nxt](https://github.com/MillenniumMachines/MOS-nxt) — active line on branch **`v0.7.0`**, pre-releases tagged `v0.7.0-beta.N`. See [VERSIONING.md](VERSIONING.md) for branch ↔ RRF/DWC alignment (`v0.7.0` ↔ **3.7.x**).
+**Development repository:** [MillenniumMachines/MOS-nxt](https://github.com/MillenniumMachines/MOS-nxt) — active line on branch **`v0.7.0`** (development on **`v0.7.0-dev`**), pre-releases tagged `v0.7.0-beta.N` and `v0.7.0-rcN`. See [VERSIONING.md](VERSIONING.md) for branch ↔ RRF/DWC alignment (`v0.7.0` ↔ **3.7.x**).
 
 ---
 
@@ -66,8 +66,8 @@ This phase focuses on implementing the most critical, non-UI backend functionali
     *   Design all probing cycle macros (`G6500`, `G6501`, etc.) to log their compensated results to this table instead of setting a WCS origin directly.
 
 5.  **Redesigned Tool Change Logic:** ✅
-    *   Implement the "probe-on-removal" logic in `tfree.g` for standard tools.
-    *   Implement the relative offset calculation in `tpre.g`.
+    *   Manual remove / install prompts in `tfree.g` / `tpre.g`.
+    *   Measure on install: `tpost.g` measures each new tool on the toolsetter and sets its offset relative to the `M5016` datum.
     *   Implement the special case for the touch probe in `tpost.g` (probing a reference surface).
 
 ---
@@ -103,7 +103,7 @@ This phase bridges Phase 1 and Phase 2 by implementing UI-controlled result mana
 **COMPLETED** for configuration and probing workflow UI. Optional control panels remain in the backlog (see Outstanding Work).
 
 1.  **UI Scaffolding & Core Layout:** ✅
-    *   Set up a new, clean Vue 2.7 plugin structure within the `ui/` directory.
+    *   Set up a new, clean plugin structure within the `ui/` directory (Vue 2.7 at the time; Vue 3 since DWC 3.7).
     *   Design and implement the new **Persistent UI Screen**, including the core **Status Widget** (Tool, WCS, Spindle, etc.) and the **Action Confirmation Widget**.
 
 2.  **UI-Based Configuration (CRITICAL):** ✅
@@ -149,9 +149,9 @@ This phase implements the advanced probing functionality and result management s
 This phase focuses on completing the tool change system and advanced features. **PARTIAL**
 
 1.  **Complete Tool Change Logic:** ✅ (baseline)
-    *   Implemented in `macros/tooling/tfree.g`, `tpre.g`, `tpost.g` — manual install/remove via `M291`, probe-on-removal / toolsetter (`G37`), relative offsets and touch-probe path in `tpost.g`. Optional ATC magazine pack remains separate; see `docs/TOOLCHANGING.md`.
+    *   Implemented in `macros/tooling/tfree.g`, `tpre.g`, `tpost.g` — manual install/remove via `M291`, measure on install and the touch-probe path in `tpost.g` (`G37` re-measures the loaded tool). Optional ATC magazine pack remains separate; see `docs/TOOLCHANGING.md`.
 
-2.  **Drilling Canned Cycles:** ✅ (see `docs/CODE.md` §8.1)
+2.  **Drilling Canned Cycles:** ✅ (see [GCODE.md](../GCODE.md#g73-g81g85-g89-g80-g98-g99-canned-drilling-cycles))
     *   `G80`, `G81`, `G73`, `G83`, `G82`, `G85`, `G89`, `G98`, `G99` in `macros/canned/` (LinuxCNC-oriented, absolute coordinates).
 
 3.  **VSSC (Variable Spindle Speed Control):** ✅
@@ -159,17 +159,12 @@ This phase focuses on completing the tool change system and advanced features. *
     *   Session globals `nxtVSEnabled` / `nxtVSP` / `nxtVSV` / `nxtVSPS` / `nxtVSPT` (not persisted).
     *   No Configuration operator-override UI yet.
 
-4.  **Machine Calibration System:** ⬜ Design only
-    *   Implement UI-based calibration wizard in Settings panel for guided step-by-step workflow.
-    *   Create backend M-code macros for querying and updating calibration parameters (M9001-M9004).
-    *   Implement automated steps-per-mm calibration using dual-dimension measurement method.
-    *   Implement automated backlash measurement and compensation workflow.
-    *   Implement automated probe deflection measurement procedure.
-    *   Add calibration verification tests and accuracy reporting.
-    *   Store calibration data and history in nxt-user-vars.g.
-    *   Design documentation: `docs/CALIBRATION.md` (macros not yet implemented).
+4.  **Machine Calibration System:** ✅
+    *   **Calibration** tab: guided probe deflection, steps/mm and backlash measurement.
+    *   Saved results are applied at boot (`nxt-cal-apply.g`: `M92` / `M425`).
+    *   Guide: `docs/CALIBRATION.md`.
 
-5.  **Stock Preparation UI (Issue #34):** ✅
+5.  **Stock Preparation UI (Issue #34):** ⏸ Panel built, but it has no menu entry in v0.7.0
     *   Panel: `ui/src/components/panels/StockPreparationPanel.vue` (facing toolpaths, worker-backed generation).
     *   Algorithms: `ui/src/utils/toolpath.ts` — rectilinear, zigzag, spiral; rectangular and circular stock.
     *   Preview: 2D **SVG** plan view (rapids vs cuts) via `ui/src/utils/stockPreparationSvgPreview.ts`; 3D viewer stays off for plugin stability.
@@ -180,9 +175,9 @@ This phase focuses on completing the tool change system and advanced features. *
 
 ---
 
-## v0.7.0 beta release track (in progress)
+## v0.7.0 release track
 
-Pre-releases on **`v0.7.0`** (`v0.7.0-beta.1` …). Targets **RRF / DWC 3.7.x** ([VERSIONING.md](VERSIONING.md), [RRF_3.7_MIGRATION.md](RRF_3.7_MIGRATION.md)). Themes:
+Pre-releases on **`v0.7.0`** (`v0.7.0-beta.1` … `v0.7.0-rc9`). Targets **RRF / DWC 3.7.x** ([VERSIONING.md](VERSIONING.md), [RRF_3.7_MIGRATION.md](RRF_3.7_MIGRATION.md)). Themes:
 
 | Theme | Status |
 |-------|--------|
@@ -195,7 +190,7 @@ Pre-releases on **`v0.7.0`** (`v0.7.0-beta.1` …). Targets **RRF / DWC 3.7.x** 
 | Configuration panel save to SD via DWC upload API | ✅ |
 | CI: nxt-only checkout; DWC via read-only tarball (`ci/dwc-build-ref`) | ✅ |
 
-Manual DWC install and smoke-test remain required before treating a beta as release-ready (see `.cursor/rules/release-plugin-verify.mdc`).
+Manual DWC install and smoke-test remain required before treating a pre-release as release-ready (see `.cursor/rules/release-plugin-verify.mdc`).
 
 ## v0.6.0 release track (previous line)
 
@@ -210,11 +205,9 @@ Shipped on branch `v0.6.0`; RRF/DWC **3.6.x** (`ci/dwc-build-ref` was `v3.6.2`).
 | High | **Public site manual** | [millenniummachines.github.io](https://github.com/MillenniumMachines/millenniummachines.github.io) `millennium-os/` chapters still describe legacy MOS (G8000 wizard, old repo links). Staging branch: `next-docs`. |
 | High | **Migration guide** | `nxt-mos-import.g` exists; user-facing `docs/MIGRATION.md` not written. |
 | Medium | **VSSC UI override** | CAM `M7000`/`M7001` + daemon implemented; no operator toggle in Configuration yet. |
-| Medium | **Machine calibration** | `docs/CALIBRATION.md` only; M9001–M9004 macros missing. |
-| Medium | **`M4005` post version check** | Documented in `DETAILS.md`; macro not implemented (post-processors in `post-processors/`). |
 | Low | **Spindle/coolant control UI** | Optional panels beyond status widget. |
 | Low | **Spindle feedback** | Nice-to-have (`FEATURES.md`). |
-| Low | **Stock prep material calculator** | Future enhancement. |
+| Low | **Stock preparation** | Panel exists but has no route in v0.7.0; material calculator is a future enhancement. |
 
 ---
 
