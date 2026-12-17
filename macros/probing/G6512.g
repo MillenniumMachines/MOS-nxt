@@ -11,9 +11,10 @@
 ; pair-checked, averaged or put in the H hit sums, and retries repeat the fine touches only.
 ; With F every touch counts, as before.
 ;
-; USAGE: G6512 [X|Y|Z|A]<pos> I<probeID> [F] [R] [L] [O] [H]
+; USAGE: G6512 [X|Y|Z|A]<pos> I<probeID> [F] [R] [L] [O] [H] [B]
 ;   L = tolerance limit override in mm (default global.nxtProbeMaxSampleSpreadMm)
 ;   O = extra 3-touch retry cycles when tolerance is enabled
+;   B = back-off feed in mm/min (default: rapid). The 1-2-3 block test uses it so the block isn't shaken
 
 if { !inputs[state.thisInput].active }
     M99
@@ -47,6 +48,10 @@ if { exists(param.L) && param.L < 0 }
     abort { "G6512: Tolerance limit L must be >= 0" }
 if { exists(param.O) && param.O < 0 }
     abort { "G6512: Outer retries O must be >= 0" }
+; Callers may pass B{null}: treat that as no B, like F.
+var hasB = { exists(param.B) && param.B != null }
+if { var.hasB && param.B <= 0 }
+    abort { "G6512: Back-off feed B must be above 0" }
 
 var toleranceLimitMm = { exists(param.L) ? param.L : global.nxtProbeMaxSampleSpreadMm }
 var outerRetries = { exists(param.O) ? floor(param.O) : global.nxtProbeSampleOuterRetries }
@@ -278,11 +283,17 @@ while { var.attempt < var.outerLimit && var.toleranceOk == false }
                     set var.backoffVector[#var.backoffVector] = 0
             set var.backoffVector[var.probeAxisIndex] = var.backoffTarget
 
-            ; Rapid backoff — full pose so leftover G38 cannot resume a wall
-            if { var.hasA }
-                G53 G0 X{var.backoffVector[0]} Y{var.backoffVector[1]} Z{var.backoffVector[2]} A{var.backoffVector[3]}
+            ; Backoff, rapid unless B gives a feed — full pose so leftover G38 cannot resume a wall
+            if { var.hasB }
+                if { var.hasA }
+                    G53 G1 X{var.backoffVector[0]} Y{var.backoffVector[1]} Z{var.backoffVector[2]} A{var.backoffVector[3]} F{param.B}
+                else
+                    G53 G1 X{var.backoffVector[0]} Y{var.backoffVector[1]} Z{var.backoffVector[2]} F{param.B}
             else
-                G53 G0 X{var.backoffVector[0]} Y{var.backoffVector[1]} Z{var.backoffVector[2]}
+                if { var.hasA }
+                    G53 G0 X{var.backoffVector[0]} Y{var.backoffVector[1]} Z{var.backoffVector[2]} A{var.backoffVector[3]}
+                else
+                    G53 G0 X{var.backoffVector[0]} Y{var.backoffVector[1]} Z{var.backoffVector[2]}
         M400
 
         if { sensors.probes[param.I].recoveryTime > 0 }

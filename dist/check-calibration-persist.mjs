@@ -178,6 +178,22 @@ const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 			if (overrides < 0 || overrides < apply) {
 				failures.push(`${at} nxt-cal-apply.g must run before nxt-user-overrides.g`);
 			}
+			// What the machine started with, after the overrides, so the panel can tell an M92 or
+			// M425 sent by hand since (it counts as applied and Save keeps it).
+			const START =
+				"{ move.axes[0].stepsPerMm, move.axes[1].stepsPerMm, move.axes[2].stepsPerMm, move.axes[0].backlash, move.axes[1].backlash, move.axes[2].backlash }";
+			const decl = lines.findIndex((l) => l.code === "if { !exists(global.nxtCalAtStart) }");
+			if (
+				decl < 0 ||
+				lines[decl].indent !== 0 ||
+				lines[decl + 1]?.code !== `global nxtCalAtStart = ${START}` ||
+				lines[decl + 2]?.code !== "else" ||
+				lines[decl + 3]?.code !== `set global.nxtCalAtStart = ${START}`
+			) {
+				failures.push(`${rel}: must declare-or-set nxtCalAtStart = ${START} at top level`);
+			} else if (overrides >= 0 && decl < findLast('M98 P"nxt-user-overrides.g"')) {
+				failures.push(`${rel}:${lines[decl].n} nxtCalAtStart must be recorded after nxt-user-overrides.g`);
+			}
 		}
 	}
 }
@@ -227,9 +243,10 @@ const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 		const body = m ? m[1] : "";
 		const elseAt = body.search(/\}\s*else\s*\{/);
 		const tail = elseAt >= 0 ? body.slice(elseAt) : "";
+		// applied* = this session's pending values plus any M92 / M425 sent by hand since the start.
 		for (const [key, pending] of [
-			["nxtCalSteps", "pendingSteps"],
-			["nxtCalBacklash", "pendingBacklash"],
+			["nxtCalSteps", "appliedSteps"],
+			["nxtCalBacklash", "appliedBacklash"],
 		]) {
 			if (!new RegExp(`draft\\.${key} = mergeCalAxisVector\\(draft\\.${key}, this\\.${pending}\\)`).test(tail)) {
 				failures.push(`${calPanel}: mergePendingIntoDraft must merge ${pending} into draft.${key} when not Custom`);
@@ -238,7 +255,7 @@ const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 				failures.push(`${calPanel}: Save must set ${key} live, so a later Save from the OM keeps it`);
 			}
 		}
-		const customPending = "customCalPendingKeys(this.pendingSteps, this.pendingBacklash)";
+		const customPending = "customCalPendingKeys(this.appliedSteps, this.appliedBacklash)";
 		const head = elseAt >= 0 ? body.slice(0, elseAt) : body;
 		if (!/if \(this\.isCustomPlatform\)/.test(head) || !head.includes(customPending)) {
 			failures.push(`${calPanel}: mergePendingIntoDraft must take Custom keys from ${customPending}`);
@@ -254,7 +271,7 @@ const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 		const save = calText.match(/async saveCalibration\(\) \{([\s\S]*?)\n    \}\n/);
 		const saveBody = save ? save[1] : "";
 		const liveAt = saveBody.indexOf("await this.setSavedCalibrationLive(draft)");
-		const clearAt = saveBody.indexOf("clearWizardProgressKeepConfirm(");
+		const clearAt = saveBody.indexOf("clearSessionAfterSave(this.session)");
 		if (liveAt < 0 || clearAt < 0 || liveAt > clearAt) {
 			failures.push(`${calPanel}: saveCalibration must await setSavedCalibrationLive(draft) before the pending values are cleared`);
 		}

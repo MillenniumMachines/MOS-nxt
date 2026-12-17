@@ -15,7 +15,7 @@
 ;                                and again after the RGB re-apply of user-vars below)
 ;   5) board pack, tools, workplaces (nxt-user-wcs.g), boot checks, plugins, RGB, …
 ;   5b) nxt-cal-apply.g        — Calibration Save's M92 / M425 (nxtCalSteps / nxtCalBacklash)
-;   6) nxt-user-overrides.g    — last wins, then nxtLoaded
+;   6) nxt-user-overrides.g    — last wins, then nxtCalAtStart, then nxtLoaded
 ; Arm motor/VFD via Status / M80.9 only — never block boot with M291 (locks nxt.g on SD).
 
 ; Set nxt Version
@@ -303,6 +303,14 @@ if { fileexists("0:/sys/nxt-user-overrides.g") }
     M98 P"nxt-user-overrides.g"
 elif { fileexists("0:/sys/nxt-user-overrides.g.example") }
     echo "nxt: nxt-user-overrides.g not found — copy nxt-user-overrides.g.example to nxt-user-overrides.g on SD to apply overrides"
+
+; Steps/mm and backlash the machine started with (X, Y, Z), after everything above. The
+; Calibration panel compares the live values with them to spot an M92 or M425 sent by hand,
+; which it then treats as applied and not saved.
+if { !exists(global.nxtCalAtStart) }
+    global nxtCalAtStart = { move.axes[0].stepsPerMm, move.axes[1].stepsPerMm, move.axes[2].stepsPerMm, move.axes[0].backlash, move.axes[1].backlash, move.axes[2].backlash }
+else
+    set global.nxtCalAtStart = { move.axes[0].stepsPerMm, move.axes[1].stepsPerMm, move.axes[2].stepsPerMm, move.axes[0].backlash, move.axes[1].backlash, move.axes[2].backlash }
 
 ; Flag loaded only after overrides (and the rest of boot) have run.
 if { global.nxtBootOk }

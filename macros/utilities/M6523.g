@@ -146,4 +146,4 @@ if { var.limitMm > 0 && var.rangeZ > var.limitMm }
     echo { var.nxtM6523Warn ^ " mm — tune nxt-user-overrides.g or Configuration" }
 elif { var.limitMm > 0 }
     echo "M6523: Range within configured pair limit L=" ^ var.limitMm ^ " mm"
-echo "M6523: Target repeatability < 0.005 mm — see docs/CALIBRATION.md"
+echo "M6523: Target repeatability: range 0.01 mm or less — see docs/CALIBRATION.md"

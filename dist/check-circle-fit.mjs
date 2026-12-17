@@ -24,6 +24,11 @@
  * disagree. G6500/G6501 used to abort when they did (never); now they compare the
  * fitted diameter with D, which catches a wrong D or a touch on something else.
  *
+ * The fit and G6513 read the deflection from the probe's tool-table row, every other cycle (G6512)
+ * from nxtProbeDeflection. A deflection calibrated with the probe loaded never reached the row: a
+ * 10 mm pin read 0.13 mm small until a restart (bench, 2026-12-17). So G6513 refreshes the row
+ * before using it, and M4000 K1 has to update the loaded probe's row instead of leaving it alone.
+ *
  * Usage (from repo root):
  *   node dist/check-circle-fit.mjs
  *
@@ -247,6 +252,74 @@ function touches({ bore, C, R, start, trX, trY, clearance = 5 }) {
 			"var compensate = { !exists(param.C) || param.C != 0 }",
 			"while { var.compensate && iterations < #var.pSfc }",
 		]);
+	}
+}
+
+/** Code lines with their indent; comments and blank lines dropped. */
+function indentedLines(text) {
+	return text
+		.split(/\r?\n/)
+		.map((raw) => raw.split(";")[0].replace(/\s+$/, ""))
+		.filter((c) => c.trim().length > 0)
+		.map((c) => ({ indent: c.length - c.trimStart().length, code: c.trim().replace(/\s+/g, " ") }));
+}
+
+/** The lines inside the block that lines[i] opens. */
+function bodyOf(lines, i) {
+	const out = [];
+	for (let j = i + 1; j < lines.length && lines[j].indent > lines[i].indent; j++) out.push(lines[j]);
+	return out;
+}
+
+// --- The probe's tool-table deflection is the calibrated one ---
+{
+	const rel = "macros/probing/G6513.g";
+	const text = read(rel);
+	if (text != null) {
+		const lines = indentedLines(text);
+		const g = lines.findIndex((l) => l.indent === 0 && l.code === "if { state.currentTool == global.nxtProbeToolID }");
+		const use = lines.findIndex((l) => /nxtTT\[state\.currentTool\]\[1\]/.test(l.code));
+		if (g < 0 || g > use || !bodyOf(lines, g).some((l) => l.code === 'M98 P"nxt-probe-tool-sync.g"')) {
+			failures.push(`${rel}: must run nxt-probe-tool-sync.g for the probe before it reads the tool table's deflection`);
+		}
+	}
+}
+{
+	const rel = "macros/system/nxt-probe-tool-sync.g";
+	const text = read(rel);
+	if (text != null) {
+		pin(rel, codeLines(text), [
+			"set var.deflX = global.nxtProbeDeflection[0]",
+			"set var.deflY = global.nxtProbeDeflection[1]",
+			'M4000 P{var.probeIdx} R{global.nxtProbeTipRadius} S"Touch Probe" X{var.deflX} Y{var.deflY} K1',
+		]);
+	}
+}
+{
+	const rel = "macros/utilities/M4000.g";
+	const text = read(rel);
+	if (text != null) {
+		const lines = indentedLines(text);
+		const g = lines.findIndex((l) => l.code === "if { var.nxtActiveRedef && var.nxtNoPrompt }");
+		const body = g < 0 ? [] : bodyOf(lines, g);
+		const own = body.findIndex((l) => l.code === "if { var.nxtSameProbe }");
+		const set = own < 0 ? [] : bodyOf(body, own).map((l) => l.code);
+		const want = [
+			"set global.nxtTT[param.P][0] = { param.R }",
+			"set global.nxtTT[param.P][1][0] = { param.X }",
+			"set global.nxtTT[param.P][1][1] = { param.Y }",
+		];
+		if (want.some((w) => !set.includes(w))) failures.push(`${rel}: K1 must update the loaded probe's radius and deflection`);
+		if (set.some((c) => /^(M563|G10|T|M98)\b/.test(c))) failures.push(`${rel}: updating the loaded probe's row must not touch the RRF tool`);
+		const last = body[body.length - 1];
+		if (last?.code !== "M99" || last.indent !== body[0].indent) failures.push(`${rel}: a K1 or library write for the loaded tool must still end there`);
+		pin(rel, codeLines(text), [
+			"var nxtSameProbe = { var.nxtActiveRedef && exists(param.K) && param.K == 1 && global.nxtTT[param.P] != null }",
+		]);
+		const name = lines.findIndex((l) => l.indent === 0 && l.code === "if { var.nxtSameProbe }");
+		if (name < 0 || name > g || bodyOf(lines, name)[0]?.code !== "set var.nxtSameProbe = { tools[param.P].name == param.S }") {
+			failures.push(`${rel}: only a K1 write with the loaded probe's own name may update its row`);
+		}
 	}
 }
 for (const [rel, s, who] of [

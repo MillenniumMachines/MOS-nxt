@@ -15,7 +15,7 @@ This document outlines the complete tool setting and Z-offsetting workflow for n
 
 ## 2. Phase 1: One-Time Static Datum Calibration
 
-This process is performed once via the **Calibration** tab (Phase 0 → `M5016`, then park + load probe tool) to establish the machine's core geometry. It is only re-run if the toolsetter or reference surface is physically moved. See [CALIBRATION.md](CALIBRATION.md) §4 for the UI path and probe-mode calibration (`G9000`).
+This process is performed once via the **Calibration** tab (step 0, Setup: `M5016`, then park + load probe tool) to establish the machine's core geometry. It is only re-run if the toolsetter or reference surface is physically moved. See [CALIBRATION.md](CALIBRATION.md#step-0-setup) for the Calibration tab's steps.
 
 1.  **Install Datum Tool:** The user installs a rigid, known-geometry datum tool (e.g., a gauge pin).
 2.  **Verify Toolsetter Input:** `M5016` requires `nxtToolSetterID` from Configuration, asks the operator to press and hold the platen, and confirms that configured probe input is active.

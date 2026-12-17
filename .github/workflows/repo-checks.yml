@@ -1,7 +1,7 @@
 name: Repo checks
 
-# Checks that read every tracked file, docs included. They run on every change,
-# including docs-only ones, which check.yml skips.
+# Checks that read docs as well as code. They run on every change, including
+# docs-only ones, which check.yml skips.
 on:
   push:
     branches:
@@ -36,3 +36,12 @@ jobs:
         run: |
           chmod +x dist/check-line-endings.sh
           ./dist/check-line-endings.sh
+
+  cal-removed:
+    name: Removed calibration codes
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check nothing refers to G9000, M5015, M5018 or the travel-table backlash
+        run: node dist/check-cal-removed.mjs
