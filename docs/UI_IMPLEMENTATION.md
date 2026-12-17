@@ -42,6 +42,7 @@ This directory contains the Vue.js-based UI plugin for **nxt** that integrates w
 - **`ActionConfirmationWidget.vue`**: Unused on dashboard (kept for a future DWC MessageBox hook); stock DWC modal owns M291 ack
 - **`MachineStatusPanel.vue`**: Detailed machine and nxt system status
 - **`ConfigurationPanel.vue`**: Comprehensive settings interface replacing G8000 wizard
+- **`StockPreparationPanel.vue`**: Facing toolpaths for the loaded tool in the active WCS, saved or run as a job ([STOCK_PREPARATION.md](STOCK_PREPARATION.md))
 
 ### Wizard Components
 - **`ProbeDeflectionWizard.vue`**: Guided wizard for measuring probe deflection using reference blocks
@@ -61,6 +62,7 @@ This directory contains the Vue.js-based UI plugin for **nxt** that integrates w
 4. **Global Variable Integration**: Direct access to nxt backend variables
 5. **Modular Design**: Component-based architecture for easy extension
 6. **Localization Ready**: i18n support with English strings
+7. **Remembers where you were**: the nxt page opens on the tab used last, and Stock Preparation keeps its settings. Both are in DWC's cache (`setPluginCache` in `ui/src/compat/dwcStore.ts`), so they don't write to the board's settings file
 
 # Dialog System Integration
 

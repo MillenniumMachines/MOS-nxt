@@ -1,262 +1,47 @@
 /**
  * Facing toolpath pattern algorithms (rectilinear, zigzag, spiral).
  * Public entry: toolpath.ts
+ *
+ * Checked by simulating the finished G-code: ui/scripts/stock-prep-gcode-tests.ts
  */
 
-import type {
-  CuttingParameters,
-  FacingPattern,
-  FeedRates,
-  StockGeometry,
-  ToolpathGenerationParams,
-  ToolpathPoint
-} from './toolpathTypes'
+import type { CuttingParameters, StockGeometry, ToolpathGenerationParams, ToolpathPoint } from './toolpathTypes'
 
-/**
- * Calculate effective cutting width based on stepover
- * Stepover is expressed as a percentage of tool diameter.
- * For example, 25% stepover means tool centers are 25% of diameter apart.
- * Higher stepover = more distance between passes = faster but rougher cut.
- */
-export function calculateEffectiveCuttingWidth(
-  toolRadius: number,
-  stepover: number
-): number {
-  const toolDiameter = toolRadius * 2
-  return toolDiameter * (stepover / 100)
+interface XY {
+  x: number
+  y: number
+}
+
+interface Segment {
+  a: XY
+  b: XY
 }
 
 /**
- * Calculate number of passes needed
+ * With "clear stock exit", how far the tool's edge goes past the stock at least (mm). Without it,
+ * stock a little bigger than the size entered was left with a strip along one edge.
  */
-export function calculateNumberOfPasses(
-  stockDimension: number,
-  effectiveCuttingWidth: number
-): number {
-  // Ensure we have at least one pass and handle edge cases
-  if (effectiveCuttingWidth <= 0 || stockDimension <= 0) {
-    return 1
-  }
-  // At 100% stepover (effectiveWidth = toolDiameter), we still need proper coverage
-  const passes = Math.ceil(stockDimension / effectiveCuttingWidth)
-  return Math.max(1, passes)
+const EXIT_CLEARANCE = 1
+
+/** Points closer than this are the same point. An arc that short would be read as a full circle. */
+const SAME_POINT = 1e-3
+
+/** Distance between passes. Stepover is a percentage of the tool's diameter. */
+export function calculateEffectiveCuttingWidth(toolRadius: number, stepover: number): number {
+  return toolRadius * 2 * (stepover / 100)
 }
 
 /**
- * Calculate tool-compensated boundaries
+ * Offset from the WCS origin (0,0) to the stock's front-left corner.
  */
-export function calculateBoundaries(
-  stockX: number,
-  stockY: number,
-  toolRadius: number,
-  clearStockExit: boolean,
-  originPosition: string = 'front-left'
-): { xMin: number; xMax: number; yMin: number; yMax: number } {
-  // Calculate origin offset from stock geometry
-  const originOffset = calculateOriginOffset(stockX, stockY, originPosition)
-
-  if (clearStockExit) {
-    // Exit stock by full diameter + 1mm clearance
-    const clearance = toolRadius * 2 + 1
-    return {
-      xMin: originOffset.x - clearance,
-      xMax: originOffset.x + stockX + clearance,
-      yMin: originOffset.y - clearance,
-      yMax: originOffset.y + stockY + clearance
-    }
-  } else {
-    // Standard tool center compensation
-    return {
-      xMin: originOffset.x + toolRadius,
-      xMax: originOffset.x + stockX - toolRadius,
-      yMin: originOffset.y + toolRadius,
-      yMax: originOffset.y + stockY - toolRadius
-    }
-  }
-}
-
-/**
- * Calculate origin offset based on origin position
- * Returns the offset from the WCS origin (0,0) to the front-left corner of the stock
- */
-export function calculateOriginOffset(
-  stockX: number,
-  stockY: number,
-  originPosition: string
-): { x: number; y: number } {
-  // Parse origin position to determine X and Y position
+export function calculateOriginOffset(stockX: number, stockY: number, originPosition: string): XY {
   const [yPos, xPos] = originPosition.split('-')
-
-  let xOffset = 0
-  let yOffset = 0
-
-  // Calculate X offset based on horizontal position
-  switch (xPos) {
-    case 'left':
-      xOffset = 0
-      break
-    case 'center':
-      xOffset = -stockX / 2
-      break
-    case 'right':
-      xOffset = -stockX
-      break
-  }
-
-  // Calculate Y offset based on vertical position
-  switch (yPos) {
-    case 'front':
-      yOffset = 0
-      break
-    case 'center':
-      yOffset = -stockY / 2
-      break
-    case 'back':
-      yOffset = -stockY
-      break
-  }
-
-  return { x: xOffset, y: yOffset }
+  const share = (pos: string, far: string) => (pos === 'center' ? 0.5 : pos === far ? 1 : 0)
+  // `|| 0` turns -0 into 0
+  return { x: -stockX * share(xPos, 'right') || 0, y: -stockY * share(yPos, 'back') || 0 }
 }
 
-
-/**
- * Apply pattern rotation around stock center
- */
-export function rotatePoint(
-  x: number,
-  y: number,
-  centerX: number,
-  centerY: number,
-  angleDegrees: number
-): { x: number; y: number } {
-  if (angleDegrees === 0) {
-    return { x, y }
-  }
-
-  const angleRadians = (angleDegrees * Math.PI) / 180
-  const cos = Math.cos(angleRadians)
-  const sin = Math.sin(angleRadians)
-
-  const translatedX = x - centerX
-  const translatedY = y - centerY
-
-  return {
-    x: translatedX * cos - translatedY * sin + centerX,
-    y: translatedX * sin + translatedY * cos + centerY
-  }
-}
-
-/**
- * Clip point to circular boundary
- */
-export function clipToCircle(
-  x: number,
-  y: number,
-  centerX: number,
-  centerY: number,
-  radius: number
-): { x: number; y: number } {
-  const dx = x - centerX
-  const dy = y - centerY
-  const distance = Math.sqrt(dx * dx + dy * dy)
-
-  if (distance <= radius) {
-    return { x, y }
-  }
-
-  const angle = Math.atan2(dy, dx)
-  return {
-    x: centerX + radius * Math.cos(angle),
-    y: centerY + radius * Math.sin(angle)
-  }
-}
-
-/**
- * Clip line segment to circular boundary
- * Returns null if line is entirely outside circle
- * Returns clipped start and end points if line intersects circle
- */
-export function clipLineToCircle(
-  x1: number,
-  y1: number,
-  x2: number,
-  y2: number,
-  centerX: number,
-  centerY: number,
-  radius: number
-): { x1: number; y1: number; x2: number; y2: number } | null {
-  // Check if both points are inside
-  const dx1 = x1 - centerX
-  const dy1 = y1 - centerY
-  const dist1 = Math.sqrt(dx1 * dx1 + dy1 * dy1)
-
-  const dx2 = x2 - centerX
-  const dy2 = y2 - centerY
-  const dist2 = Math.sqrt(dx2 * dx2 + dy2 * dy2)
-
-  const inside1 = dist1 <= radius
-  const inside2 = dist2 <= radius
-
-  // Both inside - no clipping needed
-  if (inside1 && inside2) {
-    return { x1, y1, x2, y2 }
-  }
-
-  // Both outside - check if line intersects circle
-  // Line equation: P = P1 + t * (P2 - P1), where 0 <= t <= 1
-  const dx = x2 - x1
-  const dy = y2 - y1
-
-  // Quadratic formula for circle-line intersection
-  const a = dx * dx + dy * dy
-  const b = 2 * (dx * dx1 + dy * dy1)
-  const c = dx1 * dx1 + dy1 * dy1 - radius * radius
-
-  const discriminant = b * b - 4 * a * c
-
-  // No intersection
-  if (discriminant < 0) {
-    return null
-  }
-
-  // Calculate intersection points
-  const sqrtDisc = Math.sqrt(discriminant)
-  const t1 = (-b - sqrtDisc) / (2 * a)
-  const t2 = (-b + sqrtDisc) / (2 * a)
-
-  // Clip to line segment bounds [0, 1]
-  const tMin = Math.max(0, Math.min(t1, t2))
-  const tMax = Math.min(1, Math.max(t1, t2))
-
-  // No intersection within segment
-  if (tMin > tMax || tMax < 0 || tMin > 1) {
-    return null
-  }
-
-  // Calculate clipped points
-  let clippedX1 = x1
-  let clippedY1 = y1
-  let clippedX2 = x2
-  let clippedY2 = y2
-
-  if (!inside1) {
-    clippedX1 = x1 + dx * tMin
-    clippedY1 = y1 + dy * tMin
-  }
-
-  if (!inside2) {
-    clippedX2 = x1 + dx * tMax
-    clippedY2 = y1 + dy * tMax
-  }
-
-  return { x1: clippedX1, y1: clippedY1, x2: clippedX2, y2: clippedY2 }
-}
-
-/**
- * Clip a line segment to an axis-aligned rectangular boundary using Liang–Barsky algorithm.
- * Returns null if the line lies completely outside the rectangle.
- */
+/** Clip a segment to a rectangle (Liang-Barsky). Null when it lies completely outside. */
 export function clipLineToRect(
   x1: number,
   y1: number,
@@ -267,762 +52,308 @@ export function clipLineToRect(
   xMax: number,
   yMax: number
 ): { x1: number; y1: number; x2: number; y2: number } | null {
-  let dx = x2 - x1
-  let dy = y2 - y1
+  const dx = x2 - x1
+  const dy = y2 - y1
   let t0 = 0
   let t1 = 1
   const p = [-dx, dx, -dy, dy]
   const q = [x1 - xMin, xMax - x1, y1 - yMin, yMax - y1]
   for (let i = 0; i < 4; i++) {
-    const pi = p[i]
-    const qi = q[i]
-    if (pi === 0) {
-      if (qi < 0) return null // Parallel and outside
-    } else {
-      const r = qi / pi
-      if (pi < 0) {
-        if (r > t1) return null
-        if (r > t0) t0 = r
-      } else {
-        if (r < t0) return null
-        if (r < t1) t1 = r
-      }
-    }
-  }
-  const nx1 = x1 + t0 * dx
-  const ny1 = y1 + t0 * dy
-  const nx2 = x1 + t1 * dx
-  const ny2 = y1 + t1 * dy
-  return { x1: nx1, y1: ny1, x2: nx2, y2: ny2 }
-}
-export function computeSegmentIntersectionRect(
-  x1: number,
-  y1: number,
-  x2: number,
-  y2: number,
-  xMin: number,
-  yMin: number,
-  xMax: number,
-  yMax: number
-): { x: number; y: number } | null {
-  const clipped = clipLineToRect(x1, y1, x2, y2, xMin, yMin, xMax, yMax)
-  if (!clipped) return null
-  const dx = x2 - x1
-  const dy = y2 - y1
-  const eps = 1e-9
-  const t1 = dx !== 0 ? (clipped.x1 - x1) / dx : (clipped.y1 - y1) / dy
-  const t2 = dx !== 0 ? (clipped.x2 - x1) / dx : (clipped.y2 - y1) / dy
-  let t: number | null = null
-  if (t1 > eps && t1 < 1 - eps) t = t1
-  if (t2 > eps && t2 < 1 - eps) t = t2
-  if (t === null) {
-    if (Math.abs(t1) > eps) t = t1
-    else if (Math.abs(t2) > eps) t = t2
-  }
-  if (t === null) return null
-  return { x: x1 + dx * t, y: y1 + dy * t }
-}
-
-
-/**
- * Compute an intersection point (x,y) where the line segment intersects the provided rect boundary.
- * Returns null if no intersection or if computation fails. This returns the first valid intersection point
- * lying between segment endpoints.
- */
-// Second duplicate of computeSegmentIntersectionRect removed (use module-level declaration above)
-
-/**
- * Compute an intersection point (x,y) where the line segment intersects the provided rect boundary.
- * Returns null if no intersection or if computation fails. This returns the first valid intersection point
- * lying between segment endpoints.
- */
-// Second duplicate of computeSegmentIntersectionRect removed (use module-level declaration above)
-
-// Duplicate computeSegmentIntersectionCircle removed; using module-level helper declared later
-
-/**
- * Generate rectilinear pattern toolpath
- */
-export function generateRectilinearPattern(
-  params: ToolpathGenerationParams
-): ToolpathPoint[][] {
-  const { stock, cutting, pattern, feeds } = params
-
-  // Handle circular stock differently
-  const isCircular = stock.shape === 'circular'
-  const stockX = isCircular ? stock.diameter || 0 : stock.x || 0
-  const stockY = isCircular ? stock.diameter || 0 : stock.y || 0
-
-  // Apply clearStockExit to circular stock
-  let circularRadius = 0
-  if (isCircular) {
-    circularRadius = (stock.diameter || 0) / 2 - cutting.toolRadius
-    if (cutting.clearStockExit) {
-      circularRadius += cutting.toolRadius * 2 + 1  // Full diameter + 1mm clearance
-    }
-  }
-
-  const effectiveWidth = calculateEffectiveCuttingWidth(cutting.toolRadius, cutting.stepover)
-
-  // Local boundaries for spiral clipping
-  const boundaries = calculateBoundaries(stockX, stockY, cutting.toolRadius, cutting.clearStockExit, stock.originPosition)
-
-  // For circular stock, center is at origin (0,0).
-  const centerX = 0
-  const centerY = 0
-
-  const zLevels = calculateZLevels(cutting)
-  const allPasses: ToolpathPoint[][] = []
-
-  for (const zLevel of zLevels) {
-    const levelPasses: ToolpathPoint[] = []
-
-    // Pre-compute passes
-    const validPasses: Array<{ finalStart: { x: number; y: number }; finalEnd: { x: number; y: number }; passIndex: number }> = []
-    // Boundaries (tool center compensated) - for rectangular stock this is used directly.
-    if (isCircular) {
-      // Circular: scan across diameter perpendicular to pattern angle
-      const angleRad = (pattern.angle * Math.PI) / 180
-      const dX = Math.cos(angleRad)
-      const dY = Math.sin(angleRad)
-      const scanDimension = stock.diameter || 0
-      if (cutting.clearStockExit) {
-        // For clear stock exit, extend scan to cover the enlarged radius
-        const enlargedDiameter = scanDimension + 2 * (cutting.toolRadius * 2 + 1)
-        const numPasses = calculateNumberOfPasses(enlargedDiameter, effectiveWidth)
-        for (let i = 0; i < numPasses; i++) {
-          const passOffset = (-(enlargedDiameter / 2) + i * effectiveWidth + effectiveWidth / 2)
-          // Create line perpendicular to pattern angle at this offset
-          const p0x = -dY * passOffset
-          const p0y = dX * passOffset
-          const x1 = p0x - dX * circularRadius
-          const y1 = p0y - dY * circularRadius
-          const x2 = p0x + dX * circularRadius
-          const y2 = p0y + dY * circularRadius
-          const clipped = clipLineToCircle(x1, y1, x2, y2, centerX, centerY, circularRadius)
-          if (!clipped) continue
-          validPasses.push({ finalStart: { x: clipped.x1, y: clipped.y1 }, finalEnd: { x: clipped.x2, y: clipped.y2 }, passIndex: i })
-        }
-      } else {
-        const numPasses = calculateNumberOfPasses(scanDimension, effectiveWidth)
-        for (let i = 0; i < numPasses; i++) {
-          const passOffset = (-(scanDimension / 2) + i * effectiveWidth + effectiveWidth / 2)
-          // Create line perpendicular to pattern angle at this offset
-          const p0x = -dY * passOffset
-          const p0y = dX * passOffset
-          const x1 = p0x - dX * circularRadius
-          const y1 = p0y - dY * circularRadius
-          const x2 = p0x + dX * circularRadius
-          const y2 = p0y + dY * circularRadius
-          const clipped = clipLineToCircle(x1, y1, x2, y2, centerX, centerY, circularRadius)
-          if (!clipped) continue
-          validPasses.push({ finalStart: { x: clipped.x1, y: clipped.y1 }, finalEnd: { x: clipped.x2, y: clipped.y2 }, passIndex: i })
-        }
-      }
-      // Respect milling direction for circular too
-      if (pattern.millingDirection === 'conventional') {
-        for (const vp of validPasses) {
-          const sx = vp.finalStart.x, sy = vp.finalStart.y
-          vp.finalStart = { x: vp.finalEnd.x, y: vp.finalEnd.y }
-          vp.finalEnd = { x: sx, y: sy }
-        }
-      }
-    } else {
-      // Rectangular: compute scan lines perpendicular to angle across the axis-aligned boundary
-      const angleRad = (pattern.angle * Math.PI) / 180
-      const dX = Math.cos(angleRad)
-      const dY = Math.sin(angleRad)
-      const nX = -dY
-      const nY = dX
-      const corners = [
-        { x: boundaries.xMin, y: boundaries.yMin },
-        { x: boundaries.xMax, y: boundaries.yMin },
-        { x: boundaries.xMax, y: boundaries.yMax },
-        { x: boundaries.xMin, y: boundaries.yMax }
-      ]
-      let tMin = Infinity, tMax = -Infinity
-      for (const c of corners) {
-        const t = nX * c.x + nY * c.y
-        if (t < tMin) tMin = t
-        if (t > tMax) tMax = t
-      }
-      const span = tMax - tMin
-      const numPasses = Math.max(1, Math.ceil(span / effectiveWidth))
-      const diag = Math.hypot(boundaries.xMax - boundaries.xMin, boundaries.yMax - boundaries.yMin)
-      for (let i = 0; i < numPasses; i++) {
-        const t = tMin + (i + 0.5) * effectiveWidth
-        // Point on line closest to rectangle center
-        const cX = (boundaries.xMin + boundaries.xMax) / 2
-        const cY = (boundaries.yMin + boundaries.yMax) / 2
-        const cProj = nX * cX + nY * cY
-        const delta = cProj - t
-        const p0x = cX - delta * nX
-        const p0y = cY - delta * nY
-        // Long segment along direction d
-        const p1x = p0x - dX * diag
-        const p1y = p0y - dY * diag
-        const p2x = p0x + dX * diag
-        const p2y = p0y + dY * diag
-        const clipped = clipLineToRect(p1x, p1y, p2x, p2y, boundaries.xMin, boundaries.yMin, boundaries.xMax, boundaries.yMax)
-        if (!clipped) continue
-        validPasses.push({ finalStart: { x: clipped.x1, y: clipped.y1 }, finalEnd: { x: clipped.x2, y: clipped.y2 }, passIndex: i })
-      }
-      // Respect milling direction: reverse segment ordering if conventional
-      if (pattern.millingDirection === 'conventional') {
-        for (const vp of validPasses) {
-          const sx = vp.finalStart.x, sy = vp.finalStart.y
-          vp.finalStart = { x: vp.finalEnd.x, y: vp.finalEnd.y }
-          vp.finalEnd = { x: sx, y: sy }
-        }
-      }
-    }
-
-    // Now generate moves for valid passes
-    for (let validIdx = 0; validIdx < validPasses.length; validIdx++) {
-      const { finalStart, finalEnd, passIndex } = validPasses[validIdx]
-      const isLastPass = validIdx === validPasses.length - 1
-
-      // Rapid to start
-      levelPasses.push({
-        x: finalStart.x,
-        y: finalStart.y,
-        z: cutting.zOffset + cutting.safeZHeight,
-        feedRate: 0,
-        type: 'rapid'
-      })
-      // Plunge
-      levelPasses.push({
-        x: finalStart.x,
-        y: finalStart.y,
-        z: zLevel.depth,
-        feedRate: feeds.z,
-        type: 'linear'
-      })
-      // Cutting move
-      levelPasses.push({
-        x: finalEnd.x,
-        y: finalEnd.y,
-        z: zLevel.depth,
-        feedRate: feeds.xy,
-        type: 'linear'
-      })
-      // Retract
-      levelPasses.push({
-        x: finalEnd.x,
-        y: finalEnd.y,
-        z: cutting.zOffset + cutting.safeZHeight,
-        feedRate: 0,
-        type: 'rapid'
-      })
-
-      // Rapid back to start of next pass (only if not the last pass)
-      if (!isLastPass) {
-        const nextPass = validPasses[validIdx + 1]
-        levelPasses.push({
-          x: nextPass.finalStart.x,
-          y: nextPass.finalStart.y,
-          z: cutting.zOffset + cutting.safeZHeight,
-          feedRate: 0,
-          type: 'rapid'
-        })
-      }
-    }
-
-    allPasses.push(levelPasses)
-  }
-
-  return allPasses
-}
-
-export function computeSegmentIntersectionCircle(
-  x1: number,
-  y1: number,
-  x2: number,
-  y2: number,
-  cx: number,
-  cy: number,
-  radius: number
-): { x: number; y: number } | null {
-  const clipped = clipLineToCircle(x1, y1, x2, y2, cx, cy, radius)
-  if (!clipped) return null
-  const dx = x2 - x1
-  const dy = y2 - y1
-  const eps = 1e-9
-  const t1 = dx !== 0 ? (clipped.x1 - x1) / dx : (clipped.y1 - y1) / dy
-  const t2 = dx !== 0 ? (clipped.x2 - x1) / dx : (clipped.y2 - y1) / dy
-  let t: number | null = null
-  if (t1 > eps && t1 < 1 - eps) t = t1
-  if (t2 > eps && t2 < 1 - eps) t = t2
-  if (t === null) {
-    if (Math.abs(t1) > eps) t = t1
-    else if (Math.abs(t2) > eps) t = t2
-  }
-  if (t === null) return null
-  return { x: x1 + dx * t, y: y1 + dy * t }
-}
-
-/**
- * Generate zigzag pattern toolpath (continuous motion)
- */
-export function generateZigzagPattern(
-  params: ToolpathGenerationParams
-): ToolpathPoint[][] {
-  const { stock, cutting, pattern, feeds } = params
-
-  // Handle circular stock differently
-  const isCircular = stock.shape === 'circular'
-  const stockX = isCircular ? stock.diameter || 0 : stock.x || 0
-  const stockY = isCircular ? stock.diameter || 0 : stock.y || 0
-
-  // Apply clearStockExit to circular stock
-  let circularRadius = 0
-  if (isCircular) {
-    circularRadius = (stock.diameter || 0) / 2 - cutting.toolRadius
-    if (cutting.clearStockExit) {
-      circularRadius += cutting.toolRadius * 2 + 1  // Full diameter + 1mm clearance
-    }
-  }
-
-  const effectiveWidth = calculateEffectiveCuttingWidth(cutting.toolRadius, cutting.stepover)
-  const boundaries = calculateBoundaries(stockX, stockY, cutting.toolRadius, cutting.clearStockExit, stock.originPosition)
-
-  // For circular stock, center is at origin (0,0).
-  const centerX = 0
-  const centerY = 0
-
-  const zLevels = calculateZLevels(cutting)
-  const allPasses: ToolpathPoint[][] = []
-
-  for (const zLevel of zLevels) {
-    const levelPasses: ToolpathPoint[] = []
-
-    if (isCircular) {
-      // Circular: compute scan segments perpendicular to pattern angle with direction based on millingDirection
-      const angleRad = (pattern.angle * Math.PI) / 180
-      const dX = Math.cos(angleRad)
-      const dY = Math.sin(angleRad)
-      const scanDimension = stock.diameter || 0
-      const effectiveScanDimension = cutting.clearStockExit
-        ? scanDimension + 2 * (cutting.toolRadius * 2 + 1)
-        : scanDimension
-      const numPasses = calculateNumberOfPasses(effectiveScanDimension, effectiveWidth)
-      const baseForward = pattern.millingDirection === 'climb'
-      const segments: Array<{ a: { x: number; y: number }; b: { x: number; y: number } }> = []
-      for (let i = 0; i < numPasses; i++) {
-        const passOffset = (-(effectiveScanDimension / 2) + (i * effectiveWidth) + effectiveWidth / 2)
-        // Create line perpendicular to pattern angle at this offset
-        const p0x = -dY * passOffset
-        const p0y = dX * passOffset
-        const x1 = p0x - dX * circularRadius
-        const y1 = p0y - dY * circularRadius
-        const x2 = p0x + dX * circularRadius
-        const y2 = p0y + dY * circularRadius
-        const seg = clipLineToCircle(x1, y1, x2, y2, centerX, centerY, circularRadius)
-        if (!seg) continue
-        const forward = baseForward ? (i % 2 === 0) : (i % 2 !== 0)
-        const a = forward ? { x: seg.x1, y: seg.y1 } : { x: seg.x2, y: seg.y2 }
-        const b = forward ? { x: seg.x2, y: seg.y2 } : { x: seg.x1, y: seg.y1 }
-        segments.push({ a, b })
-      }
-      if (segments.length > 0) {
-        const s0 = segments[0].a
-        levelPasses.push({ x: s0.x, y: s0.y, z: cutting.zOffset + cutting.safeZHeight, feedRate: 0, type: 'rapid' })
-        levelPasses.push({ x: s0.x, y: s0.y, z: zLevel.depth, feedRate: feeds.z, type: 'linear' })
-        let current = s0
-        for (let segIdx = 0; segIdx < segments.length; segIdx++) {
-          const seg = segments[segIdx]
-          // Connect to start of this segment using arc along circle boundary
-          if (current.x !== seg.a.x || current.y !== seg.a.y) {
-            // Both points should lie on circle; create shortest arc between them
-            const a1 = Math.atan2(current.y - centerY, current.x - centerX)
-            const a2 = Math.atan2(seg.a.y - centerY, seg.a.x - centerX)
-            let delta = a2 - a1
-            // Normalize to [-PI, PI] to get the shortest angular distance
-            while (delta > Math.PI) delta -= 2 * Math.PI
-            while (delta < -Math.PI) delta += 2 * Math.PI
-            // For G-code arcs: G2 is clockwise (CW), G3 is counter-clockwise (CCW)
-            // When delta is negative, we go clockwise; when positive, counter-clockwise
-            // But if |delta| > PI, we want the other direction (the shorter arc)
-            const clockwise = delta < 0
-            // Center offsets relative to start point (I,J in G-code semantics)
-            const iOff = centerX - current.x
-            const jOff = centerY - current.y
-            levelPasses.push({
-              x: seg.a.x,
-              y: seg.a.y,
-              z: zLevel.depth,
-              feedRate: feeds.xy,
-              type: 'arc',
-              i: iOff,
-              j: jOff,
-              clockwise
-            })
-          }
-          // Cut to end of this segment
-          levelPasses.push({ x: seg.b.x, y: seg.b.y, z: zLevel.depth, feedRate: feeds.xy, type: 'linear' })
-          current = seg.b
-        }
-      }
-    } else {
-      // Rectangular: angle-true zigzag using projection lines
-      const angleRad = (pattern.angle * Math.PI) / 180
-      const dX = Math.cos(angleRad)
-      const dY = Math.sin(angleRad)
-      const nX = -dY
-      const nY = dX
-      const corners = [
-        { x: boundaries.xMin, y: boundaries.yMin },
-        { x: boundaries.xMax, y: boundaries.yMin },
-        { x: boundaries.xMax, y: boundaries.yMax },
-        { x: boundaries.xMin, y: boundaries.yMax }
-      ]
-      let tMin = Infinity, tMax = -Infinity
-      for (const c of corners) {
-        const t = nX * c.x + nY * c.y
-        if (t < tMin) tMin = t
-        if (t > tMax) tMax = t
-      }
-      const span = tMax - tMin
-      const numPasses = Math.max(1, Math.ceil(span / effectiveWidth))
-      const diag = Math.hypot(boundaries.xMax - boundaries.xMin, boundaries.yMax - boundaries.yMin)
-      // Determine initial direction
-      const baseForward = pattern.millingDirection === 'climb'
-      // Build segments list first
-      const segments: Array<{ a: { x: number; y: number }; b: { x: number; y: number } }> = []
-      for (let i = 0; i < numPasses; i++) {
-        const t = tMin + (i + 0.5) * effectiveWidth
-        const cX = (boundaries.xMin + boundaries.xMax) / 2
-        const cY = (boundaries.yMin + boundaries.yMax) / 2
-        const cProj = nX * cX + nY * cY
-        const delta = cProj - t
-        const p0x = cX - delta * nX
-        const p0y = cY - delta * nY
-        const p1x = p0x - dX * diag
-        const p1y = p0y - dY * diag
-        const p2x = p0x + dX * diag
-        const p2y = p0y + dY * diag
-        const clipped = clipLineToRect(p1x, p1y, p2x, p2y, boundaries.xMin, boundaries.yMin, boundaries.xMax, boundaries.yMax)
-        if (!clipped) continue
-        // Order endpoints along +/-d depending on pass parity and baseForward
-        const s1 = dX * clipped.x1 + dY * clipped.y1
-        const s2 = dX * clipped.x2 + dY * clipped.y2
-        const forward = baseForward ? (i % 2 === 0) : (i % 2 !== 0)
-        const a = forward ? (s1 <= s2 ? { x: clipped.x1, y: clipped.y1 } : { x: clipped.x2, y: clipped.y2 })
-          : (s1 > s2 ? { x: clipped.x1, y: clipped.y1 } : { x: clipped.x2, y: clipped.y2 })
-        const b = (a.x === clipped.x1 && a.y === clipped.y1) ? { x: clipped.x2, y: clipped.y2 } : { x: clipped.x1, y: clipped.y1 }
-        segments.push({ a, b })
-      }
-      if (segments.length > 0) {
-        // Rapid and plunge to first segment start
-        const s0 = segments[0].a
-        levelPasses.push({ x: s0.x, y: s0.y, z: cutting.zOffset + cutting.safeZHeight, feedRate: 0, type: 'rapid' })
-        levelPasses.push({ x: s0.x, y: s0.y, z: zLevel.depth, feedRate: feeds.z, type: 'linear' })
-        // Traverse all segments, connecting endpoints
-        let current = s0
-        for (const seg of segments) {
-          // Move to start if not already there
-          if (current.x !== seg.a.x || current.y !== seg.a.y) {
-            levelPasses.push({ x: seg.a.x, y: seg.a.y, z: zLevel.depth, feedRate: feeds.xy, type: 'linear' })
-          }
-          // Cut to end
-          levelPasses.push({ x: seg.b.x, y: seg.b.y, z: zLevel.depth, feedRate: feeds.xy, type: 'linear' })
-          current = seg.b
-        }
-      }
-    }
-
-    // Final retract for this Z level
-    if (levelPasses.length > 0) {
-      const lastPoint = levelPasses[levelPasses.length - 1]
-      levelPasses.push({
-        x: lastPoint.x,
-        y: lastPoint.y,
-        z: zLevel.depth + cutting.safeZHeight,
-        feedRate: 0,
-        type: 'rapid'
-      })
-    }
-
-    allPasses.push(levelPasses)
-  }
-
-  return allPasses
-}
-
-/**
- * Generate spiral pattern toolpath
- */
-export function generateSpiralPattern(
-  params: ToolpathGenerationParams
-): ToolpathPoint[][] {
-  const { stock, cutting, pattern, feeds } = params
-
-  // Handle both circular and rectangular stock
-  const isCircular = stock.shape === 'circular'
-  const stockX = isCircular ? stock.diameter || 0 : stock.x || 0
-  const stockY = isCircular ? stock.diameter || 0 : stock.y || 0
-
-  const effectiveWidth = calculateEffectiveCuttingWidth(cutting.toolRadius, cutting.stepover)
-
-  // For circular stock, center is at origin (0,0)
-  // For rectangular stock, calculate based on origin position
-  const centerX = isCircular ? 0 : (calculateOriginOffset(stockX, stockY, stock.originPosition).x + stockX / 2)
-  const centerY = isCircular ? 0 : (calculateOriginOffset(stockX, stockY, stock.originPosition).y + stockY / 2)
-
-  const zLevels = calculateZLevels(cutting)
-  const allPasses: ToolpathPoint[][] = []
-  const exitTolerance = 1 // mm outside boundary to consider as exit
-  // Precompute boundaries and allowed radii once per call (stock doesn't change per z-level)
-  let boundaries = calculateBoundaries(stockX, stockY, cutting.toolRadius, cutting.clearStockExit, stock.originPosition)
-  const allowedRadius = (stock.diameter || 0) / 2 - cutting.toolRadius
-  const allowedRadiusTol = allowedRadius + exitTolerance
-
-  for (const zLevel of zLevels) {
-    const levelPasses: ToolpathPoint[] = []
-
-    // Use higher resolution for finishing passes (1.5x segments, max 60 segments/rev)
-    const segmentsMultiplier = zLevel.isFinishing ? 1.5 : 1
-
-    // Determine spiral direction: climb = CCW (positive angle), conventional = CW (negative angle)
-    const spiralDirectionMultiplier = pattern.millingDirection === 'climb' ? 1 : -1
-
-    // Determine if we're going outside-in or inside-out
-    const isOutsideIn = pattern.spiralDirection !== 'inside-out'
-
-    // Calculate initial radius based on stock shape
-    let outerRadius: number
-    let innerRadius: number = cutting.toolRadius
-
-    if (isCircular) {
-      // For circular stock, outer edge is stock radius minus tool radius
-      outerRadius = (stock.diameter || 0) / 2 - cutting.toolRadius
-
-      // Add clearance if clear stock exit is enabled
-      if (cutting.clearStockExit) {
-        outerRadius += cutting.toolRadius * 2 + 1  // Full diameter + 1mm clearance
-      }
-    } else {
-      // For rectangular stock, use diagonal to encompass entire stock
-      boundaries = calculateBoundaries(stockX, stockY, cutting.toolRadius, cutting.clearStockExit, stock.originPosition)
-      const halfWidth = (boundaries.xMax - boundaries.xMin) / 2
-      const halfHeight = (boundaries.yMax - boundaries.yMin) / 2
-      outerRadius = Math.sqrt(halfWidth * halfWidth + halfHeight * halfHeight)
-    }
-    // Ensure we have boundaries defined even for circular stock so later code can refer to it
-    if (isCircular) {
-      const allowedRadius = (stock.diameter || 0) / 2 - cutting.toolRadius
-      boundaries = {
-        xMin: centerX - allowedRadius,
-        xMax: centerX + allowedRadius,
-        yMin: centerY - allowedRadius,
-        yMax: centerY + allowedRadius
-      }
-    }
-
-    // Set starting radius based on spiral direction
-    const initialRadius = isOutsideIn ? outerRadius : innerRadius
-    const finalRadius = isOutsideIn ? innerRadius : outerRadius
-
-    // Start at the appropriate edge of the spiral at the pattern angle
-    const startAngle = pattern.angle * Math.PI / 180
-    const startX = centerX + initialRadius * Math.cos(startAngle)
-    const startY = centerY + initialRadius * Math.sin(startAngle)
-
-    // We'll determine the starting point after we build the spiral points
-
-    // Generate spiral as a series of line segments
-    // Total segments per revolution controlled by spiralSegmentsPerRevolution parameter
-    const baseSegments = pattern.spiralSegmentsPerRevolution || 30  // Default to 30 if not specified
-    const segmentsPerRevolution = baseSegments * segmentsMultiplier  // 1.5x for finishing passes (max 60)
-    const anglePerSegment = spiralDirectionMultiplier * (2 * Math.PI) / segmentsPerRevolution
-    const radiusDecrementPerRevolution = effectiveWidth
-    const radiusChangePerSegment = (isOutsideIn ? -1 : 1) * radiusDecrementPerRevolution / segmentsPerRevolution
-
-    // Number of complete revolutions based on stepover
-    const totalRadialDistance = Math.abs(outerRadius - innerRadius)
-    const numRevolutions = totalRadialDistance / effectiveWidth
-    const totalSegments = Math.floor(numRevolutions * segmentsPerRevolution)
-
-    let currentRadius = initialRadius
-    let currentAngle = startAngle
-    // Build list of spiral points first
-    const spiralPoints: Array<{ x: number; y: number }> = []
-    spiralPoints.push({ x: startX, y: startY })
-    for (let seg = 0; seg < totalSegments; seg++) {
-      // Calculate next radius
-      const nextRadius = currentRadius + radiusChangePerSegment
-
-      // Stop if we've reached the final radius (with small tolerance)
-      if (isOutsideIn && nextRadius < finalRadius) break
-      if (!isOutsideIn && nextRadius > finalRadius) break
-
-      // Calculate end angle for this segment
-      const endAngle = currentAngle + anglePerSegment
-
-      // Calculate endpoint for this line segment
-      const endX = centerX + nextRadius * Math.cos(endAngle)
-      const endY = centerY + nextRadius * Math.sin(endAngle)
-
-      spiralPoints.push({ x: endX, y: endY })
-
-      // Update for next iteration
-      currentRadius = nextRadius
-      currentAngle = endAngle
-    }
-    // Inside predicate uses already-precomputed boundaries and allowed radius/tolerance
-    const pointInside = (x: number, y: number) => {
-      if (isCircular) {
-        const dx = x - centerX
-        const dy = y - centerY
-        return Math.sqrt(dx * dx + dy * dy) <= allowedRadiusTol
-      }
-      return (
-        x >= (boundaries.xMin - exitTolerance) &&
-        x <= (boundaries.xMax + exitTolerance) &&
-        y >= (boundaries.yMin - exitTolerance) &&
-        y <= (boundaries.yMax + exitTolerance)
-      )
-    }
-
-    // Helper: compute intersection on segment between inside->outside with expanded rectangle/circle
-    // Note: local segment -> boundary intersection helpers removed; using module-level computeSegmentIntersectionRect / Circle
-
-
-
-    // Now walk the points, inserting only cutting lines for 'inside' points and G0 moves for outside re-entry
-    const L = spiralPoints.length
-    // Find first index where we are inside
-    let firstInsideIdx = spiralPoints.findIndex(p => pointInside(p.x, p.y))
-    if (firstInsideIdx === -1) {
-      // The whole spiral doesn't touch the stock - skip
-      allPasses.push(levelPasses)
+    if (p[i] === 0) {
+      if (q[i] < 0) return null // Parallel and outside
       continue
     }
-
-    // Rapid to first inside point at safeZ and plunge
-    const firstPt = spiralPoints[firstInsideIdx]
-    levelPasses.push({ x: firstPt.x, y: firstPt.y, z: cutting.zOffset + cutting.safeZHeight, feedRate: 0, type: 'rapid' })
-    levelPasses.push({ x: firstPt.x, y: firstPt.y, z: zLevel.depth, feedRate: feeds.z, type: 'linear' })
-
-    let idx = firstInsideIdx
-    while (idx < L - 1) {
-      const nextIdx = idx + 1
-      const nextPt = spiralPoints[nextIdx]
-      const currPt = spiralPoints[idx]
-      if (pointInside(nextPt.x, nextPt.y)) {
-        // normal cutting linear
-        levelPasses.push({ x: nextPt.x, y: nextPt.y, z: zLevel.depth, feedRate: feeds.xy, type: 'linear' })
-        idx = nextIdx
-        continue
-      }
-
-      // next point is outside: find next re-entry; compute exit intersection point at the expanded boundary
-      let reentryIdx = -1
-      for (let j = nextIdx + 1; j < L; j++) {
-        if (pointInside(spiralPoints[j].x, spiralPoints[j].y)) {
-          reentryIdx = j
-          break
-        }
-      }
-      if (reentryIdx === -1) {
-        // no re-entry found: end spiral
-        break
-      }
-
-      // First, compute exact exitIntersection for current segment (idx -> nextIdx)
-      let exitIntersection: { x: number; y: number } | null = null
-      if (isCircular) {
-        exitIntersection = computeSegmentIntersectionCircle(currPt.x, currPt.y, nextPt.x, nextPt.y, centerX, centerY, allowedRadius)
-      } else {
-        exitIntersection = computeSegmentIntersectionRect(currPt.x, currPt.y, nextPt.x, nextPt.y, boundaries.xMin, boundaries.yMin, boundaries.xMax, boundaries.yMax)
-      }
-      // If we found an exit intersection, push a cutting linear to it; otherwise, push a linear to nextPt as before
-      if (exitIntersection) {
-        levelPasses.push({ x: exitIntersection.x, y: exitIntersection.y, z: zLevel.depth, feedRate: feeds.xy, type: 'linear' })
-      } else {
-        // fallback: do not cut to an outside point — safely raise and rapid to next point at safeZ
-        const last = levelPasses[levelPasses.length - 1]
-        if (last && last.z !== zLevel.depth + cutting.safeZHeight) {
-          levelPasses.push({ x: last.x, y: last.y, z: zLevel.depth + cutting.safeZHeight, feedRate: 0, type: 'rapid' })
-        }
-        levelPasses.push({ x: nextPt.x, y: nextPt.y, z: zLevel.depth + cutting.safeZHeight, feedRate: 0, type: 'rapid' })
-      }
-
-      // Move up to safe height before rapid
-      const last = levelPasses[levelPasses.length - 1]
-      if (last && last.z !== zLevel.depth + cutting.safeZHeight) {
-        levelPasses.push({ x: last.x, y: last.y, z: zLevel.depth + cutting.safeZHeight, feedRate: 0, type: 'rapid' })
-      }
-
-      // Compute reentry outside intersection (1mm outside the stock) for the segment reentryIdx-1 -> reentryIdx
-      const preReentry = spiralPoints[reentryIdx - 1]
-      const reentry = spiralPoints[reentryIdx]
-      let reentryOutside: { x: number; y: number } | null = null
-      let reentryInside: { x: number; y: number } | null = null
-      if (isCircular) {
-        reentryOutside = computeSegmentIntersectionCircle(preReentry.x, preReentry.y, reentry.x, reentry.y, centerX, centerY, allowedRadiusTol)
-        reentryInside = computeSegmentIntersectionCircle(preReentry.x, preReentry.y, reentry.x, reentry.y, centerX, centerY, allowedRadius)
-      } else {
-        reentryOutside = computeSegmentIntersectionRect(preReentry.x, preReentry.y, reentry.x, reentry.y, boundaries.xMin - exitTolerance, boundaries.yMin - exitTolerance, boundaries.xMax + exitTolerance, boundaries.yMax + exitTolerance)
-        reentryInside = computeSegmentIntersectionRect(preReentry.x, preReentry.y, reentry.x, reentry.y, boundaries.xMin, boundaries.yMin, boundaries.xMax, boundaries.yMax)
-      }
-      // Rapid to the outside intersection point and plunge to the inside re-entry point
-      if (reentryOutside) {
-        levelPasses.push({ x: reentryOutside.x, y: reentryOutside.y, z: zLevel.depth + cutting.safeZHeight, feedRate: 0, type: 'rapid' })
-      } else {
-        // fallback to reentry — still do rapid to reentry at safeZ, better than plunging blindly
-        levelPasses.push({ x: reentry.x, y: reentry.y, z: zLevel.depth + cutting.safeZHeight, feedRate: 0, type: 'rapid' })
-      }
-      // Plunge to cutting depth at exact inside intersection if available, else the first spiral in-point
-      if (reentryInside) {
-        levelPasses.push({ x: reentryInside.x, y: reentryInside.y, z: zLevel.depth, feedRate: feeds.z, type: 'linear' })
-      } else {
-        levelPasses.push({ x: reentry.x, y: reentry.y, z: zLevel.depth, feedRate: feeds.z, type: 'linear' })
-      }
-      idx = reentryIdx
+    const r = q[i] / p[i]
+    if (p[i] < 0) {
+      if (r > t1) return null
+      if (r > t0) t0 = r
+    } else {
+      if (r < t0) return null
+      if (r < t1) t1 = r
     }
-    // Final retract for this Z level
-    if (levelPasses.length > 0) {
-      const lastPoint = levelPasses[levelPasses.length - 1]
-      levelPasses.push({
-        x: lastPoint.x,
-        y: lastPoint.y,
-        z: zLevel.depth + cutting.safeZHeight,
-        feedRate: 0,
-        type: 'rapid'
-      })
-    }
+  }
+  return { x1: x1 + t0 * dx, y1: y1 + t0 * dy, x2: x1 + t1 * dx, y2: y1 + t1 * dy }
+}
 
-    allPasses.push(levelPasses)
+/** The stock, and the region the tool's centre may move in: past its edges, or a radius inside them. */
+interface Face {
+  centre: XY
+  /** Radius of the circle around the whole stock */
+  stockRadius: number
+  /** Region edge minus stock edge: positive when the tool exits the stock */
+  margin: number
+  /** Extent to cut along a unit vector when the tool exits the stock: the stock and EXIT_CLEARANCE */
+  cutSpan(n: XY): [number, number]
+  /** Extent of the tool-centre region along a unit vector */
+  regionSpan(n: XY): [number, number]
+  /** The part of a segment inside the tool-centre region */
+  clip(a: XY, b: XY): Segment | null
+  /** Set for round stock: passes are joined with arcs of this radius around `centre` */
+  arcRadius: number | null
+}
+
+function buildFace(stock: StockGeometry, cutting: CuttingParameters): Face {
+  const margin = cutting.clearStockExit ? cutting.toolRadius + EXIT_CLEARANCE : -cutting.toolRadius
+
+  if (stock.shape === 'circular') {
+    const stockRadius = (stock.diameter || 0) / 2
+    const r = stockRadius + margin
+    return {
+      centre: { x: 0, y: 0 },
+      stockRadius,
+      margin,
+      cutSpan: () => [-stockRadius - EXIT_CLEARANCE, stockRadius + EXIT_CLEARANCE],
+      regionSpan: () => [-r, r],
+      clip(a, b) {
+        const dx = b.x - a.x
+        const dy = b.y - a.y
+        const len = Math.hypot(dx, dy)
+        if (len === 0) return Math.hypot(a.x, a.y) <= r ? { a, b } : null
+        const ux = dx / len
+        const uy = dy / len
+        const along = -(a.x * ux + a.y * uy)
+        const away = Math.abs(a.x * uy - a.y * ux)
+        if (away > r + SAME_POINT) return null
+        const half = Math.sqrt(Math.max(0, r * r - away * away))
+        const t0 = Math.max(0, along - half)
+        const t1 = Math.min(len, along + half)
+        if (t0 > t1) return null
+        return { a: { x: a.x + ux * t0, y: a.y + uy * t0 }, b: { x: a.x + ux * t1, y: a.y + uy * t1 } }
+      },
+      arcRadius: r
+    }
   }
 
-  return allPasses
+  const w = stock.x || 0
+  const h = stock.y || 0
+  const o = calculateOriginOffset(w, h, stock.originPosition)
+  const span = (n: XY, m: number): [number, number] => {
+    const mid = n.x * (o.x + w / 2) + n.y * (o.y + h / 2)
+    const half = Math.abs(n.x) * (w / 2 + m) + Math.abs(n.y) * (h / 2 + m)
+    return [mid - half, mid + half]
+  }
+  return {
+    centre: { x: o.x + w / 2, y: o.y + h / 2 },
+    stockRadius: Math.hypot(w, h) / 2,
+    margin,
+    cutSpan: (n) => span(n, EXIT_CLEARANCE),
+    regionSpan: (n) => span(n, margin),
+    clip(a, b) {
+      const c = clipLineToRect(
+        a.x, a.y, b.x, b.y,
+        o.x - margin, o.y - margin, o.x + w + margin, o.y + h + margin
+      )
+      return c && { a: { x: c.x1, y: c.y1 }, b: { x: c.x2, y: c.y2 } }
+    },
+    arcRadius: null
+  }
 }
+
 /**
- * Calculate Z levels for roughing and finishing passes
+ * Positions of the passes across the stock.
+ * `shift` moves them sideways (the finishing pass uses it) without leaving anything uncut.
+ */
+function passPositions(face: Face, n: XY, cutting: CuttingParameters, shift: number): number[] {
+  const R = cutting.toolRadius
+  const step = calculateEffectiveCuttingWidth(R, cutting.stepover)
+  const s = ((shift % step) + step) % step
+  const out: number[] = []
+
+  if (cutting.clearStockExit) {
+    // Every pass takes one stepover, the first included, until the tool covers the far edge
+    const [near, far] = face.cutSpan(n)
+    let t = near - R + step - s
+    out.push(t)
+    while (t + R < far - SAME_POINT) {
+      t += step
+      out.push(t)
+    }
+    return out
+  }
+
+  // Stay inside: a pass along each edge, and the rest between them
+  const [first, last] = face.regionSpan(n)
+  out.push(first + SAME_POINT / 10)
+  for (let t = first + (s > 0 ? s : step); t < last - SAME_POINT; t += step) out.push(t)
+  if (last - first > SAME_POINT) out.push(last - SAME_POINT / 10)
+  return out
+}
+
+/** Straight passes across the stock, in cutting order. */
+function straightPasses(
+  params: ToolpathGenerationParams,
+  face: Face,
+  shift: number,
+  alternate: boolean
+): Segment[] {
+  const angle = (params.pattern.angle * Math.PI) / 180
+  const d = { x: Math.cos(angle), y: Math.sin(angle) }
+  const n = { x: -d.y, y: d.x }
+  const reach = face.stockRadius + Math.abs(face.margin) * 2 + 1
+  const mid = n.x * face.centre.x + n.y * face.centre.y
+  // The passes step towards n, so that's the side the material is on. Climb milling with a
+  // clockwise spindle (M3) needs it on the tool's right, which means travelling along -d.
+  const climb = params.pattern.millingDirection === 'climb'
+
+  const passes: Segment[] = []
+  passPositions(face, n, params.cutting, shift).forEach((t, i) => {
+    const c = { x: face.centre.x + n.x * (t - mid), y: face.centre.y + n.y * (t - mid) }
+    const seg = face.clip(
+      { x: c.x - d.x * reach, y: c.y - d.y * reach },
+      { x: c.x + d.x * reach, y: c.y + d.y * reach }
+    )
+    if (!seg) return
+    const backwards = alternate && i % 2 === 1 ? !climb : climb
+    passes.push(backwards ? { a: seg.b, b: seg.a } : seg)
+  })
+  return passes
+}
+
+/** Move builders for one Z level. Rapids are at the safe height above the stock top, except `rapidTo`. */
+function levelMoves(params: ToolpathGenerationParams, depth: number) {
+  const { cutting, feeds } = params
+  const safeZ = cutting.zOffset + cutting.safeZHeight
+  const points: ToolpathPoint[] = []
+  let at: XY = { x: 0, y: 0 }
+  const add = (p: XY, z: number, feedRate: number, type: ToolpathPoint['type'], arc = {}) => {
+    points.push({ x: p.x, y: p.y, z, feedRate, type, ...arc })
+    at = p
+  }
+  return {
+    points,
+    plungeAt(p: XY) {
+      add(p, safeZ, 0, 'rapid')
+      add(p, depth, feeds.z, 'linear')
+    },
+    cutTo: (p: XY) => add(p, depth, feeds.xy, 'linear'),
+    /** Without lifting: only for a move that's clear of the stock */
+    rapidTo: (p: XY) => add(p, depth, 0, 'rapid'),
+    arcTo(p: XY, centre: XY) {
+      const cross = (at.x - centre.x) * (p.y - centre.y) - (at.y - centre.y) * (p.x - centre.x)
+      add(p, depth, feeds.xy, 'arc', { i: centre.x - at.x, j: centre.y - at.y, clockwise: cross < 0 })
+    },
+    retract: () => add(at, safeZ, 0, 'rapid'),
+    isAt: (p: XY) => Math.hypot(p.x - at.x, p.y - at.y) < SAME_POINT
+  }
+}
+
+/** One toolpath per Z level. The finishing level is shifted sideways by the finishing pass offset. */
+function forEachLevel(
+  params: ToolpathGenerationParams,
+  build: (moves: ReturnType<typeof levelMoves>, shift: number, isFinishing: boolean) => void
+): ToolpathPoint[][] {
+  return calculateZLevels(params.cutting).map((level) => {
+    const moves = levelMoves(params, level.depth)
+    build(moves, level.isFinishing ? params.cutting.finishingPassOffset : 0, level.isFinishing)
+    return moves.points
+  })
+}
+
+/** Every pass in the same direction, with a retract between them. */
+export function generateRectilinearPattern(params: ToolpathGenerationParams): ToolpathPoint[][] {
+  const face = buildFace(params.stock, params.cutting)
+  return forEachLevel(params, (moves, shift) => {
+    for (const pass of straightPasses(params, face, shift, false)) {
+      moves.plungeAt(pass.a)
+      moves.cutTo(pass.b)
+      moves.retract()
+    }
+  })
+}
+
+/** Back and forth without lifting. The joins follow the edge of the region. */
+export function generateZigzagPattern(params: ToolpathGenerationParams): ToolpathPoint[][] {
+  const face = buildFace(params.stock, params.cutting)
+  return forEachLevel(params, (moves, shift) => {
+    straightPasses(params, face, shift, true).forEach((pass, i) => {
+      if (i === 0) {
+        moves.plungeAt(pass.a)
+      } else if (!moves.isAt(pass.a)) {
+        if (face.arcRadius !== null) moves.arcTo(pass.a, face.centre)
+        else moves.cutTo(pass.a)
+      }
+      moves.cutTo(pass.b)
+    })
+    moves.retract()
+  })
+}
+
+/**
+ * A spiral around the stock's centre. On rectangular stock, the parts outside the region are skipped
+ * with a rapid along the region's edge.
+ */
+export function generateSpiralPattern(params: ToolpathGenerationParams): ToolpathPoint[][] {
+  const { stock, cutting, pattern } = params
+  const face = buildFace(stock, cutting)
+  const step = calculateEffectiveCuttingWidth(cutting.toolRadius, cutting.stepover)
+  const outsideIn = pattern.spiralDirection !== 'inside-out'
+  const climb = pattern.millingDirection === 'climb'
+
+  const outer = face.stockRadius + face.margin
+  const inner = Math.min(outer, cutting.toolRadius / 2)
+  // Staying inside the stock, the edge needs one full turn before the spiral closes in
+  const edgeTurns = cutting.clearStockExit ? 0 : 1
+  const turns = edgeTurns + (outer - inner) / step
+  // Climb milling (M3) keeps the remaining material on the tool's right: clockwise when it's in
+  // the middle (outside in), counter-clockwise when it's around the tool (inside out)
+  const turnSign = outsideIn === climb ? -1 : 1
+
+  return forEachLevel(params, (moves, shift, isFinishing) => {
+    const perTurn = (pattern.spiralSegmentsPerRevolution || 30) * (isFinishing ? 1.5 : 1)
+    const count = Math.max(1, Math.ceil(turns * perTurn))
+    // Turning the whole spiral moves its passes sideways, and it still covers everything
+    const start = (pattern.angle * Math.PI) / 180 + (2 * Math.PI * shift) / step
+
+    const pointAt = (k: number): XY => {
+      const turn = (outsideIn ? k : count - k) / perTurn
+      const r = Math.max(inner, outer - Math.max(0, turn - edgeTurns) * step)
+      const a = start + (turnSign * 2 * Math.PI * k) / perTurn
+      return { x: face.centre.x + r * Math.cos(a), y: face.centre.y + r * Math.sin(a) }
+    }
+
+    let lowered = false
+    let prev = pointAt(0)
+    for (let k = 1; k <= count; k++) {
+      const next = pointAt(k)
+      // Round stock: the whole spiral is inside the region
+      const seg = face.arcRadius !== null ? { a: prev, b: next } : face.clip(prev, next)
+      prev = next
+      if (!seg) continue
+      if (!lowered) {
+        moves.plungeAt(seg.a)
+        lowered = true
+      } else if (!moves.isAt(seg.a)) {
+        // The spiral never reaches the region's corners, so it comes back in on the side it left
+        // by. Past the edges that side is clear of the stock; staying inside, it's on the stock.
+        if (cutting.clearStockExit) {
+          moves.rapidTo(seg.a)
+        } else {
+          moves.retract()
+          moves.plungeAt(seg.a)
+        }
+      }
+      moves.cutTo(seg.b)
+    }
+    if (lowered) moves.retract()
+  })
+}
+
+/**
+ * Z levels, top to bottom. The finishing pass, if any, is the last one.
  */
 export function calculateZLevels(
   cutting: CuttingParameters
 ): Array<{ depth: number; isFinishing: boolean }> {
+  const roughingDepth = cutting.totalDepth - (cutting.finishingPass ? cutting.finishingPassHeight : 0)
+  // Without the small allowance, 1.1 / 0.1 rounds up to 12 passes
+  const passes = Math.ceil(roughingDepth / cutting.stepdown - 1e-6)
+
   const levels: Array<{ depth: number; isFinishing: boolean }> = []
-
-  let roughingDepth = cutting.totalDepth
-
+  for (let i = 1; i <= passes; i++) {
+    levels.push({ depth: cutting.zOffset - Math.min(i * cutting.stepdown, roughingDepth), isFinishing: false })
+  }
   if (cutting.finishingPass) {
-    roughingDepth = cutting.totalDepth - cutting.finishingPassHeight
+    levels.push({ depth: cutting.zOffset - cutting.totalDepth, isFinishing: true })
   }
-
-  const numRoughingPasses = Math.ceil(roughingDepth / cutting.stepdown)
-
-  for (let i = 0; i < numRoughingPasses; i++) {
-    const depth = cutting.zOffset - Math.min((i + 1) * cutting.stepdown, roughingDepth)
-    levels.push({ depth, isFinishing: false })
-  }
-
-  if (cutting.finishingPass) {
-    const finishDepth = cutting.zOffset - cutting.totalDepth
-    levels.push({ depth: finishDepth, isFinishing: true })
-  }
-
   return levels
 }

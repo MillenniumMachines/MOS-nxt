@@ -21,7 +21,6 @@ export interface StockGeometry {
   shape: 'rectangular' | 'circular'
   x?: number  // For rectangular
   y?: number  // For rectangular
-  z?: number  // Height (used for both rectangular and circular in viewer)
   diameter?: number  // For circular
   originPosition: string
 }
@@ -51,6 +50,7 @@ export interface FeedRates {
   xy: number
   z: number
   spindleSpeed: number
+  coolant: 'off' | 'air' | 'mist' | 'flood'
 }
 
 export interface ToolpathGenerationParams {

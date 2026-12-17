@@ -5,45 +5,7 @@
  * Includes safety features and proper header/footer structure.
  */
 
-import { ToolpathPoint, ToolpathGenerationParams, calculateZLevels, calculateOriginOffset } from './toolpath'
-
-/**
- * Generate stock metadata M-codes
- * These M-codes store stock dimensions in the object model for the G-code viewer
- * Format: M7500 K"key" V{values} - stores key-value pair in global.nxtMetadata
- * Values are passed as vectors for RRF compatibility
- */
-function generateStockMetadata(params: ToolpathGenerationParams): string {
-  const { stock, cutting } = params
-  const lines: string[] = []
-
-  lines.push('; Stock metadata for G-code viewer')
-
-  if (stock.shape === 'rectangular') {
-    // Cuboid stock: X, Y, Z dimensions as 3-element vector
-    const x = formatNumber(stock.x || 0)
-    const y = formatNumber(stock.y || 0)
-    const z = formatNumber(stock.z || 20)
-    lines.push(`M7500 K"stock_cuboid" V{${x},${y},${z}}`)
-    // Provide origin offset so the viewer can position the stock correctly relative to WCS
-    const off = calculateOriginOffset(stock.x || 0, stock.y || 0, stock.originPosition)
-    const ox = formatNumber(off.x)
-    const oy = formatNumber(off.y)
-    lines.push(`M7500 K"stock_origin" V{${ox},${oy}}`)
-  } else {
-    // Cylindrical stock: Diameter, Z height as 2-element vector
-    const d = formatNumber(stock.diameter || 0)
-    const z = formatNumber(stock.z || 20)
-    lines.push(`M7500 K"stock_cylinder" V{${d},${z}}`)
-    // Provide origin offset (center) for consistency (circular stock is centered at origin)
-    const ox = formatNumber(0)
-    const oy = formatNumber(0)
-    lines.push(`M7500 K"stock_origin" V{${ox},${oy}}`)
-  }
-
-  lines.push('')
-  return lines.join('\n')
-}
+import { ToolpathPoint, ToolpathGenerationParams, calculateZLevels } from './toolpath'
 
 /**
  * Format a number for G-code output
@@ -81,37 +43,35 @@ function generateHeader(params: ToolpathGenerationParams, currentTool: number): 
   return lines.join('\n')
 }
 
+const COOLANT_ON = { air: 'M7.1 ; Air blast on', mist: 'M7 ; Mist on', flood: 'M8 ; Flood on' }
+
+/** G54 to G59, then G59.1 to G59.3 for workplaces 7 to 9. */
+function wcsCode(workplace: number): string {
+  return workplace <= 6 ? `G${53 + workplace}` : `G59.${workplace - 6}`
+}
+
 /**
- * Generate G-code setup section
+ * Generate G-code setup section, in the order nxt's post-processors use
  */
 function generateSetup(
   currentTool: number,
-  spindleSpeed: number,
-  workplace: number
+  { spindleSpeed, coolant }: ToolpathGenerationParams['feeds'],
+  workplace: number,
+  firstPoint: ToolpathPoint | undefined
 ): string {
   const lines: string[] = []
 
   lines.push('; Setup')
-  lines.push(`G${53 + workplace} ; Use WCS ${workplace}`)
-  lines.push(`T${currentTool} ; Confirm tool selection`)
-  lines.push(`M3.9 S${formatNumber(spindleSpeed, 0)} ; Start spindle with safety wrapper`)
-  lines.push('')
-
-  return lines.join('\n')
-}
-
-/**
- * Generate positioning section
- */
-function generatePositioning(
-  firstPoint: ToolpathPoint,
-  safeZ: number
-): string {
-  const lines: string[] = []
-
-  lines.push('; Position to start')
-  lines.push(`G0 Z${formatNumber(safeZ)} ; Move to safe height above stock top`)
-  lines.push(`G0 X${formatNumber(firstPoint.x)} Y${formatNumber(firstPoint.y)} ; Rapid to start position`)
+  lines.push('G53 G0 Z{move.axes[2].max} ; Raise Z')
+  lines.push(`${wcsCode(workplace)} ; Use WCS ${workplace}`)
+  lines.push('M5011 ; Probed rotation for this WCS, if any')
+  lines.push(`T${currentTool} ; Changes tool only if another one is loaded`)
+  lines.push(`M3.9 S${formatNumber(spindleSpeed, 0)} ; Start spindle and wait`)
+  if (coolant !== 'off') lines.push(COOLANT_ON[coolant])
+  if (firstPoint) {
+    // Before Z comes down: after a tool change the machine is parked over the toolsetter
+    lines.push(`G0 X${formatNumber(firstPoint.x)} Y${formatNumber(firstPoint.y)} ; Above the first cut, with Z still raised`)
+  }
   lines.push('')
 
   return lines.join('\n')
@@ -122,24 +82,17 @@ function generatePositioning(
  */
 function generateCuttingMoves(
   points: ToolpathPoint[],
+  depth: number,
   levelIndex: number,
-  isFinishing: boolean,
-  safeZ: number,
-  finishingOffset: number = 0
+  isFinishing: boolean
 ): string {
   if (points.length === 0) {
     return ''
   }
 
   const lines: string[] = []
-  const firstPoint = points[0]
-
-  const passType = isFinishing ? 'Finishing Pass' : `Roughing Z Level ${levelIndex + 1}`
-  lines.push(`; ${passType}: ${formatNumber(firstPoint.z)}mm (Safe Z: ${formatNumber(safeZ)}mm)`)
-
-  if (isFinishing && finishingOffset !== 0) {
-    lines.push(`; Offset: ${formatNumber(finishingOffset)}mm`)
-  }
+  const passType = isFinishing ? 'Finishing pass' : `Roughing level ${levelIndex + 1}`
+  lines.push(`; ${passType}: Z${formatNumber(depth)}`)
 
   let lastCommandType: string | null = null
   let lastFeedRate: number | null = null
@@ -150,18 +103,9 @@ function generateCuttingMoves(
       lines.push(`; ${point.comment}`)
       lastPrintedComment = point.comment
     }
-    let x = point.x
-    let y = point.y
-
-    // Apply finishing pass offset if applicable
-    if (isFinishing && finishingOffset !== 0) {
-      // Offset is applied radially from center - simplified for now
-      x += finishingOffset
-      y += finishingOffset
-    }
+    const { x, y } = point
 
     let currentCommand = ''
-    let needsFeedRate = false
 
     if (point.type === 'rapid') {
       currentCommand = 'G0'
@@ -214,13 +158,14 @@ function generateCuttingMoves(
 /**
  * Generate cleanup section
  */
-function generateCleanup(zOffset: number, safeZHeight: number): string {
+function generateCleanup({ cutting, feeds }: ToolpathGenerationParams): string {
   const lines: string[] = []
 
   lines.push('; Cleanup')
-  lines.push(`G0 Z${formatNumber(zOffset + safeZHeight)} ; Final retract to safe height above stock top`)
+  lines.push(`G0 Z${formatNumber(cutting.zOffset + cutting.safeZHeight)} ; Final retract to safe height above stock top`)
+  if (feeds.coolant !== 'off') lines.push('M9 ; Coolant off')
   lines.push('M5.9 ; Stop spindle with safety wrapper')
-  lines.push('G27 Z1 ; Park machine')
+  lines.push('G27 ; Park: raise Z fully, then move the table to its park position')
   lines.push('; Program ends automatically at end of file')
 
   return lines.join('\n')
@@ -228,56 +173,32 @@ function generateCleanup(zOffset: number, safeZHeight: number): string {
 
 /**
  * Generate complete G-code program
+ * @param currentTool Tool the program cuts with. There's no default: a wrong T would change tool.
+ * @param workplace 1-based WCS (1 = G54 ... 9 = G59.3)
  */
 export function generateGCode(
   toolpath: ToolpathPoint[][],
   params: ToolpathGenerationParams,
-  currentTool: number = 0,
-  workplace: number = 1
+  currentTool: number,
+  workplace: number
 ): string {
+  if (!Number.isInteger(currentTool) || currentTool < 0) {
+    throw new Error('A tool must be loaded to generate G-code')
+  }
+  if (!Number.isInteger(workplace) || workplace < 1 || workplace > 9) {
+    throw new Error(`WCS ${workplace} isn't valid`)
+  }
+
   const { cutting, feeds } = params
-  const sections: string[] = []
-
-  // Header
-  sections.push(generateHeader(params, currentTool))
-
-  // Stock metadata M-codes
-  sections.push(generateStockMetadata(params))
-
-  // Setup
-  sections.push(generateSetup(currentTool, feeds.spindleSpeed, workplace))
-
-  // Positioning (if we have toolpath)
-  if (toolpath.length > 0 && toolpath[0].length > 0) {
-    const firstPoint = toolpath[0][0]
-    sections.push(generatePositioning(firstPoint, cutting.zOffset + cutting.safeZHeight))
-  }
-
-  // Cutting moves for each Z level
   const zLevels = calculateZLevels(cutting)
-
-  for (let i = 0; i < toolpath.length; i++) {
-    const levelPoints = toolpath[i]
-    const zLevel = zLevels[i]
-
-    if (levelPoints.length > 0) {
-      const safeZ = zLevel.depth + cutting.safeZHeight
-      const finishingOffset = zLevel.isFinishing ? cutting.finishingPassOffset : 0
-
-      sections.push(
-        generateCuttingMoves(
-          levelPoints,
-          i,
-          zLevel.isFinishing,
-          safeZ,
-          finishingOffset
-        )
-      )
-    }
-  }
-
-  // Cleanup
-  sections.push(generateCleanup(cutting.zOffset, cutting.safeZHeight))
+  const sections = [
+    generateHeader(params, currentTool),
+    generateSetup(currentTool, feeds, workplace, toolpath[0]?.[0])
+  ]
+  toolpath.forEach((points, i) => {
+    sections.push(generateCuttingMoves(points, zLevels[i].depth, i, zLevels[i].isFinishing))
+  })
+  sections.push(generateCleanup(params))
 
   return sections.join('\n')
 }
@@ -302,17 +223,17 @@ export function validateGCodeParameters(params: ToolpathGenerationParams): strin
     if (!stock.y || stock.y <= 0) {
       errors.push('Stock Y dimension must be positive')
     }
-    if (stock.x && cutting.toolRadius >= stock.x / 2) {
+    if (!cutting.clearStockExit && stock.x && cutting.toolRadius >= stock.x / 2) {
       errors.push('Tool radius exceeds half of stock X dimension')
     }
-    if (stock.y && cutting.toolRadius >= stock.y / 2) {
+    if (!cutting.clearStockExit && stock.y && cutting.toolRadius >= stock.y / 2) {
       errors.push('Tool radius exceeds half of stock Y dimension')
     }
   } else {
     if (!stock.diameter || stock.diameter <= 0) {
       errors.push('Stock diameter must be positive')
     }
-    if (stock.diameter && cutting.toolRadius >= stock.diameter / 2) {
+    if (!cutting.clearStockExit && stock.diameter && cutting.toolRadius >= stock.diameter / 2) {
       errors.push('Tool radius exceeds stock radius')
     }
   }

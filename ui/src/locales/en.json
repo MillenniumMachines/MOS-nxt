@@ -458,7 +458,9 @@
       "runM6523": "Check repeatability (M6523)"
     },
     "stockPreparation": {
-      "caption": "Stock Preparation"
+      "caption": "Stock Preparation",
+      "experimental": "Experimental",
+      "experimentalHint": "New, and only tested on one machine so far, with rectangular stock. Check the preview, do an air cut first (raise Z offset so it cuts above the stock), and stay near the emergency stop."
     },
     "probing": {
       "caption": "Probing"

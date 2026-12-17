@@ -8,7 +8,7 @@
  *   import { MachineStatusPanel } from './components/panels'
  *   export default defineNxtComponent({ components: { NxtMachineStatusPanel: MachineStatusPanel }, ... })
  *
- * Route-only panels (Stock prep, Tool library, etc.) are NOT imported here so they
+ * Route-only panels (Tool library, etc.) are NOT imported here so they
  * do not run at plugin startup — they load when their route is registered via a static import
  * in ui/src/index.ts.
  */

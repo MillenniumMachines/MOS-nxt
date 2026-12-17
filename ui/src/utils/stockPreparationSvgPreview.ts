@@ -16,7 +16,15 @@ export interface StockPreparationSvgPreview {
   rapidPathD: string
   cutPathD: string
   hasToolpath: boolean
+  /** The X0 Y0 mark: its position and the length of its axis arrows, in viewBox units */
+  origin: { x: number; y: number; arrow: number }
 }
+
+/** Roughly how large the stock and toolpath are on screen, in pixels, so that the mark gets a readable size */
+const SCREEN = { width: 750, height: 230 }
+const ARROW_PIXELS = 40
+/** Space kept free around X0 Y0 for the arrows and their labels, in arrow lengths */
+const MARK_SPACE = 1.5
 
 function bump(
   minX: number,
@@ -78,9 +86,15 @@ export function buildStockPreparationSvgPreview(
       stockPathD: '',
       rapidPathD: '',
       cutPathD: '',
-      hasToolpath: false
+      hasToolpath: false,
+      origin: { x: 0, y: 0, arrow: 0 }
     }
   }
+
+  const arrow = ARROW_PIXELS * Math.max((maxX - minX) / SCREEN.width, (maxY - minY) / SCREEN.height)
+  const space = arrow * MARK_SPACE
+  ;({ minX, minY, maxX, maxY } = bump(minX, minY, maxX, maxY, -space, -space))
+  ;({ minX, minY, maxX, maxY } = bump(minX, minY, maxX, maxY, space, space))
 
   const span = Math.max(maxX - minX, maxY - minY, 1)
   const pad = span * 0.08
@@ -143,6 +157,8 @@ export function buildStockPreparationSvgPreview(
     stockPathD,
     rapidPathD: rapidSegs.join(' '),
     cutPathD: cutSegs.join(' '),
-    hasToolpath
+    hasToolpath,
+    // The toolpath is in WCS coordinates, so X0 Y0 is simply 0,0
+    origin: { x: -vbMinX, y: vbMaxY, arrow }
   }
 }

@@ -110,6 +110,7 @@
               <v-tab value="configuration">{{ $t('plugins.nxt.panels.configuration.caption') }}</v-tab>
               <v-tab value="calibration">{{ $t('plugins.nxt.panels.calibration.caption') }}</v-tab>
               <v-tab value="probing">{{ $t('plugins.nxt.panels.probing.caption') }}</v-tab>
+              <v-tab value="stockPreparation">{{ $t('plugins.nxt.panels.stockPreparation.caption') }}</v-tab>
               <v-tab value="maintenance">{{ $t('plugins.nxt.panels.maintenance.caption') }}</v-tab>
               <v-tab v-if="arborCtlAvailable" value="vfd">{{ $t('plugins.nxt.panels.vfd.caption') }}</v-tab>
             </v-tabs>
@@ -159,6 +160,13 @@
                 </div>
               </v-window-item>
 
+              <!-- Stock Preparation Tab -->
+              <v-window-item value="stockPreparation">
+                <div class="pa-4">
+                  <nxt-stock-preparation-panel />
+                </div>
+              </v-window-item>
+
               <!-- Maintenance Tab -->
               <v-window-item value="maintenance">
                 <div class="pa-4">
@@ -182,6 +190,7 @@
 
 <script lang="ts">
 import { defineNxtComponent } from './components/base/BaseComponent.vue'
+import { pluginCache, setPluginCache } from './compat/dwcStore'
 import { readFirmwareGlobal } from './utils/nxtToolChangerOm'
 import {
   isArborCtlFirmwareLive,
@@ -192,6 +201,7 @@ import ConfigurationPanel from './components/panels/ConfigurationPanel.vue'
 import ProbingCyclesPanel from './components/panels/ProbingCyclesPanel.vue'
 import ProbeResultsPanel from './components/panels/ProbeResultsPanel.vue'
 import WorkplaceOriginsPanel from './components/panels/WorkplaceOriginsPanel.vue'
+import StockPreparationPanel from './components/panels/StockPreparationPanel.vue'
 import MaintenancePanel from './components/panels/MaintenancePanel.vue'
 import CalibrationPanel from './components/panels/CalibrationPanel.vue'
 import VfdPanel from './components/panels/VfdPanel.vue'
@@ -211,12 +221,14 @@ export default defineNxtComponent({
     NxtProbingCyclesPanel: ProbingCyclesPanel,
     NxtProbeResultsPanel: ProbeResultsPanel,
     NxtWorkplaceOriginsPanel: WorkplaceOriginsPanel,
+    NxtStockPreparationPanel: StockPreparationPanel,
     NxtMaintenancePanel: MaintenancePanel,
     NxtVfdPanel: VfdPanel
   },
   data() {
     return {
-      activeTab: 'status' as string,
+      // The tab open last time. Vuetify opens the first one if it's gone, such as VFD without ArborCTL
+      activeTab: (pluginCache('nxt', 'activeTab') ?? 'status') as string,
       restarting: false,
       preparingDaemon: false,
       resumingDaemon: false,
@@ -322,12 +334,12 @@ export default defineNxtComponent({
     pageTitle(): string {
       const path = this.$route?.path || ''
       if (path.startsWith('/nxt/Configuration')) return this.configurationCaption
-      if (path.startsWith('/nxt/StockPreparation')) return this.stockPreparationCaption
       if (path.startsWith('/nxt/Probing')) return this.probingCaption
       if (path === '/nxt' || path === '/nxt/') {
         if (this.activeTab === 'configuration') return this.configurationCaption
         if (this.activeTab === 'calibration') return this.calibrationCaption
         if (this.activeTab === 'probing') return this.probingCaption
+        if (this.activeTab === 'stockPreparation') return this.stockPreparationCaption
         if (this.activeTab === 'maintenance') return this.maintenanceCaption
         if (this.activeTab === 'vfd') return this.vfdCaption
       }
@@ -336,6 +348,9 @@ export default defineNxtComponent({
   },
 
   watch: {
+    activeTab(tab: string) {
+      setPluginCache('nxt', 'activeTab', tab)
+    },
     arborCtlAvailable(available: boolean) {
       if (!available && this.activeTab === 'vfd') {
         this.activeTab = 'status'

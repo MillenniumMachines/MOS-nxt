@@ -21,7 +21,7 @@
  */
 
 import { registerRoute, registerPluginMessages, registerLayout } from '@/plugins'
-import { registerPluginData, PluginDataType } from './compat/dwcStore'
+import { registerPluginCache, registerPluginData, PluginDataType } from './compat/dwcStore'
 import { defaultNxtCalSessionPluginData } from './utils/nxtCalSession'
 import { installNxtM292NoWaitPatch } from './utils/nxtPatchM292NoWait'
 import i18n from '@/i18n'
@@ -83,6 +83,9 @@ function registerNxtSideEffects(): void {
       'nxtCalSession',
       defaultNxtCalSessionPluginData()
     )
+
+    registerPluginCache('nxt', 'activeTab', 'status')
+    registerPluginCache('nxt', 'stockPreparation', {})
 
     registerRoute(nxt, {
       Control: {
