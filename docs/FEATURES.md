@@ -81,10 +81,10 @@ These features add value but are not part of the initial core rewrite. They can 
 - [x] **Drilling Canned Cycles:** `G80`, `G81`, `G73`, `G83`, plus `G82`, `G85`, `G89`, and `G98`/`G99` retract mode (see `docs/CODE.md` §8.1). LinuxCNC-oriented; absolute XY/Z only in v1.
 - [x] **Variable Spindle Speed Control (VSSC):** CAM `M7000 P… V…` / `M7001`; daemon sine around programmed RPM (`nxt-run-vssc.g`). No operator override UI yet.
 - [ ] **Spindle Feedback:** Use sensor input to detect when the spindle has reached target speed or stopped.
-- [x] **Stock Preparation UI (Issue #34):** A dedicated UI panel for generating facing toolpaths to prepare raw stock. Features include:
+- [x] **Stock Preparation UI (experimental):** A tab on the nxt page for generating facing toolpaths to prepare raw stock. Tested on a Miley with rectangular stock; round stock hasn't been cut yet. Features include:
   - [x] Multiple pattern types: rectilinear, zigzag, and spiral
   - [x] Support for rectangular and circular stock geometries
-  - [x] Configurable parameters: tool radius, stock dimensions, pattern angle, stepover/stepdown, feed rates, spindle speed
+  - [x] Configurable parameters: tool radius, stock dimensions, pattern angle, stepover/stepdown, feed rates, spindle speed, coolant
   - [x] Real-time 2D SVG plan-view preview (stock outline, rapids vs cuts); 3D preview off for plugin stability
   - [x] G-code generation with safety features (M3.9/M5.9 wrappers, parking)
   - [x] Save-as-file or run-immediately functionality

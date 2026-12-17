@@ -239,3 +239,12 @@ jobs:
 
       - name: Verify ci/dwc-build-ref matches DWC package.json
         run: ./dist/verify-dwc-build-alignment.sh dwc-build
+
+  stock-prep:
+    name: Stock Preparation G-code
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Simulate the facing programs
+        run: node dist/check-stock-prep.mjs

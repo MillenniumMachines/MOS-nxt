@@ -20,17 +20,19 @@ The Stock Preparation UI provides a guided interface for generating facing opera
 
 ## 2. Input Parameters
 
+The settings are kept for the next visit to the tab, reloads included. They're in DWC's cache, which the browser keeps unless DWC is set to store it on the board, so another computer has its own.
+
 ### 2.1 Tool Configuration
 **Tool Radius** (`toolRadius`)
 - **Type:** Number (mm)
-- **Default:** Current tool radius from `global.nxtToolRadius[nxtCurrentTool]` if tool is selected
+- **Default:** Current tool radius from nxt's tool table (`global.nxtTT[tool][0]`, set by `M4000`) if a tool is loaded
 - **Range:** 0.1mm - 50mm
 - **Purpose:** Determines stepover calculations and toolpath boundaries
-- **Source:** Read from nxt's tool radius vector (RRF does not store tool radius)
+- **Source:** Read from nxt's tool table again when another tool is loaded or the table's radius changes (RRF does not store tool radius). Until then, a radius typed by hand is kept
 - **Validation:** 
   - Must be positive
-  - Should be less than stock dimensions
-  - Warning if no tool selected
+  - Less than half the stock's size when the tool stays inside the stock
+  - The program can't be saved or run with no tool, or with the touch probe, loaded
 
 ### 2.2 Stock Geometry
 
@@ -100,14 +102,14 @@ The Stock Preparation UI provides a guided interface for generating facing opera
 **Milling Direction** (`millingDirection`)
 - **Type:** Enum
 - **Values:**
-  - `climb` - Tool rotates in direction of feed (recommended for most materials)
-  - `conventional` - Tool rotates opposite to feed direction
+  - `climb` - The material is on the tool's right as it travels (recommended for most materials)
+  - `conventional` - The material is on the tool's left
 - **Default:** `climb`
 - **Purpose:** Controls cutting direction relative to tool rotation
 - **Benefits:**
   - **Climb milling:** Better surface finish, reduced tool wear, less heat buildup
   - **Conventional milling:** Better for machines with backlash, more forgiving for soft materials
-- **Note:** Toolpath direction will be reversed based on spindle rotation direction (CW/CCW) to maintain selected milling type
+- **Note:** Assumes a clockwise spindle (`M3`), which is what the program starts. Zigzag alternates between the two, so the panel doesn't offer it there.
 
 ### 2.4 Cutting Parameters
 
@@ -140,32 +142,23 @@ The Stock Preparation UI provides a guided interface for generating facing opera
 - **Purpose:** Total material to remove (calculated from zOffset)
 - **Validation:** Must be positive
 
-**Clear Stock Exit** (`clearStockExit`)
+**Run off the edges of the stock** (`clearStockExit`)
 - **Type:** Boolean
-- **Default:** `false`
-- **Purpose:** Controls whether tool completely exits stock area during direction changes and stepdowns
+- **Default:** `true`
 - **Behavior:**
-  - When `true`: Tool moves outside stock boundary by full tool diameter + 1mm clearance
-  - When `false`: Tool stays within stock boundary (moves to tool radius from edge)
-- **Benefits:** 
-  - Cleaner surface finish when enabled
-  - Direction changes and stepdowns occur without stock contact
-  - Reduces marking from tool engagement/disengagement
-  - Prevents witness marks at pass boundaries
+  - When `true`: The tool's centre goes a tool radius + 1mm past each edge, so it plunges and turns clear of the stock and the whole face is cut
+  - When `false`: The tool stays inside the edges. It plunges into the stock, and a round tool leaves the corners and small scallops between the ends of the passes
 - **Considerations:**
-  - Increases cycle time due to additional travel moves
-  - Requires adequate clearance around stock
-  - May trigger protective boundaries if stock near machine limits
+  - Keep clamps clear of the tool's path past the edges
+  - RRF stops the job if the path leaves the machine's limits
 
 **Safe Z Height** (`safeZHeight`)
 - **Type:** Number (mm)
-- **Range:** 0mm - 100mm above current cutting depth
+- **Range:** 0mm - 100mm above the stock top
 - **Default:** 5mm
 - **Purpose:** Clearance height for rapid moves and retracts between passes
-- **Behavior:** Height above current cutting depth (currentZ + safeZHeight)
-- **Note:** Relative to current Z level - lowers as tool steps down to avoid large retractions
-- **Example:** At -10mm depth, safe Z = -10mm + 5mm = -5mm (not back to stock top)
-- **Validation:** Must be positive and sufficient to clear fixtures at all depths
+- **Behavior:** Height above the stock top (zOffset + safeZHeight), at every depth. It isn't lowered with the cut: a rapid could then run into stock that's still uncut.
+- **Validation:** Must be positive and sufficient to clear fixtures
 
 **Finishing Pass** (`finishingPass`)
 - **Type:** Boolean
@@ -189,19 +182,12 @@ The Stock Preparation UI provides a guided interface for generating facing opera
 
 **Finishing Pass Offset** (`finishingPassOffset`)
 - **Type:** Number (mm)
-- **Range:** -2mm to +2mm
-- **Default:** 0mm
-- **Purpose:** XY offset for finishing pass toolpath
-- **Behavior:** Shifts the finishing pass toolpath inward (negative) or outward (positive)
-- **Benefits:**
-  - Compensates for tool wear or deflection
-  - Fine-tunes final dimensions
-  - Improves surface finish on edges
-  - Accounts for spring pass effect
-- **Validation:** Total offset must not exceed stock boundaries
+- **Default:** Half the tool radius
+- **Purpose:** Moves the finishing passes sideways, so that they don't follow the roughing passes
+- **Behavior:** The passes shift across the cut and another one is added where needed, so the whole face is still cut. A spiral is turned by the same amount instead.
 - **Note:** Only active when finishingPass is enabled
 
-### 2.5 Feed and Speed
+### 2.5 Feed, Speed and Coolant
 
 **Horizontal Feed Rate** (`feedRateXY`)
 - **Type:** Number (mm/min)
@@ -225,6 +211,12 @@ The Stock Preparation UI provides a guided interface for generating facing opera
 - **Validation:** Must be within configured spindle's min/max range
 - **Note:** Range determined by `global.nxtSpindleID` setting
 
+**Coolant** (`coolant`)
+- **Type:** Enum
+- **Values:** `off`, `air` (`M7.1`), `mist` (`M7`), `flood` (`M8`); only the outputs set up on the Configuration tab are listed
+- **Default:** `off`
+- **Purpose:** Turns on once the spindle is running, and off (`M9`) after the last cut
+
 ---
 
 ## 3. Toolpath Generation Algorithms
@@ -246,210 +238,21 @@ All calculations are performed in a normalized coordinate space and transformed 
 4. Apply tool radius compensation
 5. Generate G-code with absolute coordinates
 
-### 3.2 Rectilinear Pattern
+### 3.2 Passes
 
-**Algorithm:**
-```
-Input: stockX, stockY, toolRadius, stepover, patternAngle, clearStockExit
-Output: Array of toolpath points
+`ui/src/utils/toolpathPatterns.ts` builds all three patterns from the stock and the region the tool's centre may move in (see *Run off the edges of the stock*). `dist/check-stock-prep.mjs` simulates the finished G-code for every combination: whole face cut, no rapid through stock, no plunge into it, and the right milling direction.
 
-1. Calculate effective cutting width = toolRadius * 2 * (stepover / 100)
-2. Calculate number of passes = ceil(stockY / effective cutting width)
-3. Compensate boundaries for tool radius:
-   - If clearStockExit is true:
-     - xMin = -(toolRadius * 2 + 1)  // Exit stock by full diameter + 1mm
-     - xMax = stockX + (toolRadius * 2 + 1)
-     - yMin = -(toolRadius * 2 + 1)
-     - yMax = stockY + (toolRadius * 2 + 1)
-   - If clearStockExit is false:
-     - xMin = toolRadius  // Standard tool center compensation
-     - xMax = stockX - toolRadius
-     - yMin = toolRadius
-     - yMax = stockY - toolRadius
+- **Stepover:** passes are `toolRadius * 2 * (stepover / 100)` apart, and the first takes the same width as the rest. They go on until the tool's edge is at least 1 mm past the far edge, so stock a little bigger than the size entered doesn't keep a strip. Staying inside the stock, there is also a pass along each edge.
+- **Angle:** the passes are laid out at the pattern angle and clipped to the region, not rotated as a block, so any angle covers the whole face.
+- **Rectilinear:** every pass goes the same way, with a retract between them.
+- **Zigzag:** back and forth without lifting. The joins follow the edge of the region: straight lines for rectangular stock, arcs for round stock.
+- **Spiral:** an Archimedean spiral of straight segments around the stock's centre, to half a tool radius from the middle. On rectangular stock the tool lifts over the parts outside the region. Inside out has to plunge into the middle, so it needs a centre-cutting tool.
 
-4. For each pass i from 0 to numPasses:
-   a. Calculate Y position = yMin + (i * effective cutting width)
-   b. If Y > yMax, clamp to yMax
-   c. If pass is even (i % 2 == 0):
-      - Move from (xMin, Y) to (xMax, Y)
-   d. If pass is odd:
-      - Move from (xMax, Y) to (xMin, Y)
-   e. Add retract move to Z safe height between passes if needed
+### 3.3 Z Levels
 
-5. Apply pattern rotation around stock center
-6. Transform to WCS coordinates
-```
-
-**Optimization Considerations:**
-- Minimize retracts by using continuous zigzag motion
-- Maintain selected climb/conventional milling by adjusting toolpath direction based on spindle rotation
-- Add lead-in/lead-out moves for smoother entry/exit
-- When clearStockExit is true, ensure adequate clearance around stock
-- Use rapid moves (G0) for moves outside stock boundary
-
-### 3.3 Zigzag Pattern
-
-The zigzag pattern is similar to rectilinear but ensures continuous motion without retracts between passes.
-
-**Algorithm:**
-```
-Input: stockX, stockY, toolRadius, stepover, patternAngle
-Output: Array of toolpath points
-
-**Algorithm:**
-```
-Input: stockX, stockY, toolRadius, stepover, patternAngle, clearStockExit
-Output: Array of toolpath points
-
-1. Calculate effective cutting width = toolRadius * 2 * (stepover / 100)
-2. Calculate number of passes = ceil(stockY / effective cutting width)
-3. Compensate boundaries for tool radius:
-   - If clearStockExit is true:
-     - xMin = -(toolRadius * 2 + 1)
-     - xMax = stockX + (toolRadius * 2 + 1)
-     - yMin = -(toolRadius * 2 + 1)
-     - yMax = stockY + (toolRadius * 2 + 1)
-   - If clearStockExit is false:
-     - xMin = toolRadius
-     - xMax = stockX - toolRadius
-     - yMin = toolRadius
-     - yMax = stockY - toolRadius
-
-4. Start at (xMin, yMin) - bottom left
-5. For each pass i from 0 to numPasses:
-   a. Calculate Y position = yMin + (i * effective cutting width)
-   b. If Y > yMax, clamp to yMax
-   c. If pass is even:
-      - Cut from current X to xMax at Y
-      - If not last pass, move to (xMax, Y + effective cutting width)
-   d. If pass is odd:
-      - Cut from current X to xMin at Y
-      - If not last pass, move to (xMin, Y + effective cutting width)
-
-6. Apply pattern rotation around stock center
-7. Transform to WCS coordinates
-```
-
-**Key Differences from Rectilinear:**
-- No Z retracts between passes
-- Continuous helical or ramping motion
-- Better for finishing operations
-- More efficient for large areas
-- When clearStockExit is true, step-over movements occur completely outside stock
-
-### 3.4 Spiral Pattern
-
-Spiral patterns work from outside to inside (or vice versa) in a continuous spiral motion.
-
-**Algorithm (Outside-In):**
-```
-Input: stockX, stockY, toolRadius, stepover, patternAngle, spiralDirection, clearStockExit
-Output: Array of toolpath points
-
-1. Calculate effective cutting width = toolRadius * 2 * (stepover / 100)
-2. Initialize boundary rectangle:
-   - If clearStockExit is true:
-     - xMin = -(toolRadius * 2 + 1)
-     - xMax = stockX + (toolRadius * 2 + 1)
-     - yMin = -(toolRadius * 2 + 1)
-     - yMax = stockY + (toolRadius * 2 + 1)
-   - If clearStockExit is false:
-     - xMin = toolRadius
-     - xMax = stockX - toolRadius
-     - yMin = toolRadius
-     - yMax = stockY - toolRadius
-
-3. Current position = (xMin, yMin) - bottom left corner
-
-4. While boundary rectangle has area > 0:
-   a. Move right along bottom edge: (xMin, yMin) to (xMax, yMin)
-   b. Move up along right edge: (xMax, yMin) to (xMax, yMax)
-   c. Move left along top edge: (xMax, yMax) to (xMin, yMax)
-   d. Move down along left edge: (xMin, yMax) to (xMin, yMin + effective cutting width)
-   
-   e. Shrink boundary inward by effective cutting width:
-      - xMin += effective cutting width
-      - xMax -= effective cutting width
-      - yMin += effective cutting width
-      - yMax -= effective cutting width
-   
-   f. If boundary invalid (xMin >= xMax or yMin >= yMax), break
-
-5. For circular stock, clip toolpath to circular boundary
-6. Apply pattern rotation
-7. Transform to WCS coordinates
-```
-
-**Circular Stock Optimization:**
-- Calculate spiral based on radius
-- Use polar coordinates for generation
-- Convert to Cartesian for G-code output
-- Ensure smooth radius reduction per revolution
-- When clearStockExit is true, start spiral outside stock diameter
-
-### 3.5 Circular Stock Considerations
-
-For circular stock, toolpaths must be clipped to stay within the circular boundary:
-
-**Boundary Clipping:**
-```
-For each toolpath point (x, y):
-1. Calculate distance from center: d = sqrt((x - centerX)^2 + (y - centerY)^2)
-2. Calculate max radius: maxR = stockRadius - toolRadius
-3. If d > maxR:
-   a. Calculate angle: θ = atan2(y - centerY, x - centerX)
-   b. Clip to boundary: 
-      - x = centerX + maxR * cos(θ)
-      - y = centerY + maxR * sin(θ)
-```
-
-### 3.6 Z Level Management
-
-**Multi-Pass Depth Strategy:**
-```
-Input: totalDepth, stepdown, zOffset, safeZHeight, finishingPass, finishingPassHeight, finishingPassOffset
-Output: Array of Z levels with retract heights
-
-1. If finishingPass is enabled:
-   a. Adjust roughing depth = totalDepth - finishingPassHeight
-   b. Calculate number of roughing passes: numPasses = ceil(roughingDepth / stepdown)
-   c. For each roughing pass i from 0 to numPasses:
-      - Calculate Z depth = zOffset - min(i * stepdown, roughingDepth)
-      - Calculate safe Z for this level = Z depth + safeZHeight (relative to cutting depth)
-      - Generate XY toolpath at this Z level
-      - Add lead-in at beginning of level
-      - Add lead-out and retract to safe Z if not final roughing pass
-   d. Generate finishing pass:
-      - Z depth = zOffset - totalDepth (final depth)
-      - Calculate safe Z = Z depth + safeZHeight
-      - Generate XY toolpath at finishing depth with finishingPassOffset applied
-      - Apply offset: shift all XY coordinates by finishingPassOffset (inward/outward)
-      - Use same pattern as roughing but potentially different feed rate
-
-2. If finishingPass is disabled:
-   a. Calculate number of Z passes: numPasses = ceil(totalDepth / stepdown)
-   b. For each pass i from 0 to numPasses:
-      - Calculate Z depth = zOffset - min(i * stepdown, totalDepth)
-      - Calculate safe Z for this level = Z depth + safeZHeight (relative to cutting depth)
-      - Generate XY toolpath at this Z level
-      - Add lead-in at beginning of level
-      - Add lead-out and retract to safe Z if not final pass
-```
-
-**Safe Z Height Behavior:**
-- Safe Z is calculated relative to current cutting depth: `safeZ = currentCuttingZ + safeZHeight`
-- As tool steps down, retract height lowers proportionally
-- Example with 5mm safe height:
-  - Pass 1 at Z=-1mm: Retract to Z=-1+5 = +4mm
-  - Pass 2 at Z=-2mm: Retract to Z=-2+5 = +3mm
-  - Pass 3 at Z=-3mm: Retract to Z=-3+5 = +2mm
-- Avoids unnecessary large retractions when cutting deep
-- Maintains constant clearance above cutting surface
-
-**Plunge Strategies:**
-- **Ramp Entry (over stock):** Linear or helical ramp into material when starting position is over stock
-- **Direct Plunge (at edge):** Rapid to Z safe height, then rapid to cutting depth at feedRateZ when starting at stock edge
-- **Preferred:** Ramp entry when possible for better tool life and finish; direct plunge when starting position is outside stock
+- Roughing levels go down by `stepdown` from `zOffset` to `totalDepth`, less `finishingPassHeight` when there is a finishing pass.
+- The finishing pass, if any, is one more level at `totalDepth`.
+- Between passes and levels the tool returns to `zOffset + safeZHeight`.
 
 ---
 
@@ -457,81 +260,40 @@ Output: Array of Z levels with retract heights
 
 ### 4.1 G-code Structure
 
-**Header Section:**
 ```gcode
 ; nxt Stock Preparation - Generated Facing Operation
-; Stock: [Rectangular/Circular] [dimensions]
-; Pattern: [pattern type] at [angle]°
-; Tool: T[number] R[radius]mm
-; Feed: XY=[feedRateXY] Z=[feedRateZ] mm/min
-; Spindle: [spindleSpeed] RPM
+; (stock, pattern, tool, feeds)
 
 G21 ; Metric units
 G90 ; Absolute positioning
 G94 ; Feed rate per minute
-```
 
-**Setup Section:**
-```gcode
 ; Setup
-G54 ; Use current WCS (or specified WCS)
-T[currentTool] ; Confirm tool selection
-M3.9 S[spindleSpeed] ; Start spindle with safety wrapper (handles acceleration wait)
-```
+G53 G0 Z{move.axes[2].max} ; Raise Z
+G54 ; The active WCS (G54 to G59.3)
+M5011 ; Probed rotation for this WCS, if any
+T3 ; The loaded tool
+M3.9 S10000 ; Start spindle and wait
+M7 ; Mist on (only with a coolant chosen, as is M9 below)
+G0 X47 Y1.2 ; Above the first cut, with Z still raised
 
-**Positioning Section:**
-```gcode
-; Position to start
-G0 Z[zOffset + safeZHeight] ; Move to safe height above stock top
-G0 X[startX] Y[startY] ; Rapid to start position
-```
+; Roughing level 1: Z-1
+G0 X47 Y1.2 Z5 ; Safe height above the stock top
+G1 X47 Y1.2 Z-1 F300
+G1 X-7 Y1.2 Z-1 F1000
+; ...
+G0 X-7 Y15.6 Z5
 
-**Cutting Section:**
-For each roughing Z level:
-```gcode
-; Roughing Z Level [i]: [currentZ]mm (Safe Z: [currentZ + safeZHeight]mm)
-G1 Z[currentZ] F[feedRateZ] ; Plunge to depth
-
-; XY toolpath
-G1 X[x1] Y[y1] F[feedRateXY]
-G1 X[x2] Y[y2]
-G1 X[x3] Y[y3]
-; ... (all toolpath points)
-
-G0 Z[currentZ + safeZHeight] ; Retract to safe height relative to current depth
-```
-
-**Finishing Pass Section (if enabled):**
-```gcode
-; Finishing Pass: [finalZ]mm (Safe Z: [finalZ + safeZHeight]mm)
-; Offset: [finishingPassOffset]mm
-G1 Z[finalZ] F[feedRateZ] ; Plunge to final depth
-
-; XY toolpath (with offset applied if finishingPassOffset != 0)
-G1 X[x1 + offset] Y[y1 + offset] F[feedRateXY]
-G1 X[x2 + offset] Y[y2 + offset]
-G1 X[x3 + offset] Y[y3 + offset]
-; ... (all toolpath points with offset)
-
-G0 Z[finalZ + safeZHeight] ; Retract to safe height
-```
-
-**Cleanup Section:**
-```gcode
 ; Cleanup
-G0 Z[zOffset + safeZHeight] ; Final retract to safe height above stock top
-M5.9 ; Stop spindle with safety wrapper
-G27 Z1 ; Park machine
-; Program ends automatically at end of file
+G0 Z5
+M9 ; Coolant off
+M5.9 ; Stop spindle
+G27 ; Park: raise Z fully, then move the table to its park position
 ```
 
-**Note on Safe Z Heights:**
-- During cutting: Safe Z is relative to each cutting depth (currentZ + safeZHeight)
-- At cleanup: Safe Z returns to stock top reference (zOffset + safeZHeight)
-- Example with zOffset=0, safeZHeight=5mm:
-  - Level 1 at Z=-1mm: Retract to -1+5 = +4mm
-  - Level 2 at Z=-2mm: Retract to -2+5 = +3mm
-  - Final cleanup: Retract to 0+5 = +5mm
+The first XY move comes before Z goes down because a tool change leaves the machine parked over the toolsetter. The post-processors do the same.
+
+The program is saved in `0:/gcodes/` and started with `M32`, so it runs as a job: pausing and DWC's job page work.
 
 ### 4.2 Safety Features
 
@@ -617,14 +379,7 @@ For spiral patterns and circular stock:
         fill="none" stroke="#888888" stroke-width="2"/>
 ```
 
-**WCS Origin Indicator:**
-```svg
-<g id="origin">
-  <line x1="-10" y1="0" x2="10" y2="0" stroke="red" stroke-width="1"/>
-  <line x1="0" y1="-10" x2="0" y2="10" stroke="green" stroke-width="1"/>
-  <circle cx="0" cy="0" r="3" fill="blue"/>
-</g>
-```
+**WCS Origin Indicator:** a red mark at X0 Y0, with arrows for +X and +Y. The line under the preview names the active WCS.
 
 **Toolpath:**
 ```svg
@@ -784,13 +539,14 @@ Cutting Parameters
 └─────────────────────────────────────────┘
 ```
 
-**Section 5: Feed and Speed**
+**Section 5: Feed, Speed and Coolant**
 ```
-Feed and Speed
+Feed, Speed and Coolant
 ┌─────────────────────────────────────────┐
 │ Horizontal Feed: [1000] mm/min          │
 │ Vertical Feed: [300] mm/min             │
 │ Spindle Speed: [10000] RPM              │
+│ Coolant: [Off ▼]                        │
 └─────────────────────────────────────────┘
 ```
 
@@ -875,7 +631,6 @@ Feed and Speed
 
 **Warnings (non-blocking):**
 ```
-ℹ No tool selected - using manual radius
 ℹ Pattern angle is not a multiple of 45°
 ℹ High stepdown may cause excessive tool load
 ℹ Consider reducing spindle speed for harder materials
@@ -883,7 +638,6 @@ Feed and Speed
 ℹ Clear Stock Exit may increase cycle time significantly
 ℹ Finishing pass enabled - cycle time will increase
 ℹ Finishing pass removes only [X]mm - consider adjusting height
-ℹ Safe Z height is relative to cutting depth - retracts lower as tool steps down
 ```
 
 ### 6.5 Responsive Design
@@ -1101,74 +855,12 @@ Feed and Speed
 
 ### 9.4 Integration Points
 
-**nxt Backend Integration:**
-- Read current tool from `global.nxtCurrentTool`
-- Read tool radius from `global.nxtToolRadius[nxtCurrentTool]` (indexed vector)
-- **Note:** RRF does not store tool radius. nxt uses `global.nxtToolRadius` vector to track tool radius for each tool
-- **Example:** `set global.nxtToolRadius[state.currentTool] = radius`
-- Read active WCS from `move.workplaceNumber`
-- Read spindle configuration from `spindles[global.nxtSpindleID]`
-- Read axis feed rate limits from `move.axes[].maxFeedrate`
-- Send G-code via `store.dispatch('machine/sendCode', code)`
-- Save files via RRF HTTP API: `rr_upload`
-
-**Object Model Queries:**
-```javascript
-// Get current tool and radius from nxt tool radius vector
-const currentToolNum = this.$store.state.machine.model.global.nxtCurrentTool;
-const toolRadiusVector = this.$store.state.machine.model.global.nxtToolRadius;
-const toolRadius = toolRadiusVector && toolRadiusVector[currentToolNum] 
-  ? toolRadiusVector[currentToolNum]
-  : null;
-
-// Get spindle min/max speeds
-const spindleId = this.$store.state.machine.model.global.nxtSpindleID;
-const spindle = this.$store.state.machine.model.spindles[spindleId];
-const minSpeed = spindle.min || 0;
-const maxSpeed = spindle.max || 30000;
-
-// Get axis feed rate limits
-const axes = this.$store.state.machine.model.move.axes;
-const maxFeedXY = Math.min(axes[0].maxFeedrate, axes[1].maxFeedrate);
-const maxFeedZ = axes[2].maxFeedrate;
-
-// Get spindle rotation direction
-const spindleDirection = spindle.current < 0 ? 'CCW' : 'CW';
-```
-
-**Store Integration:**
-```javascript
-computed: {
-  currentTool() {
-    return this.$store.state.machine.model.tools[this.nxtCurrentTool];
-  },
-  toolRadius() {
-    return this.currentTool?.offsets[0] / 2 || 0;
-  },
-  activeWCS() {
-    return this.$store.state.machine.model.move.workplaceNumber;
-  }
-}
-```
-
-**File Upload:**
-```javascript
-async saveGCodeFile(filename, gcode) {
-  const formData = new FormData();
-  const blob = new Blob([gcode], { type: 'text/plain' });
-  formData.append('file', blob, filename);
-  
-  const response = await fetch(
-    `/rr_upload?name=${encodeURIComponent(`/gcodes/${filename}`)}`,
-    {
-      method: 'POST',
-      body: formData
-    }
-  );
-  
-  return response.ok;
-}
-```
+- Loaded tool: `state.currentTool`; its radius: `global.nxtTT[tool][0]` (RRF does not store tool radius)
+- Active WCS: `move.motionSystems[0].workplaceNumber`
+- Spindle limits: `spindles[global.nxtSpindleID]`
+- Saving: DWC's own upload (`machine/upload` in `ui/src/compat/dwcStore.ts`), which works standalone and with an SBC
+- Running: `M32`, only when the machine is idle and homed
+- What blocks saving and running: `ui/src/utils/stockPreparationJob.ts`
 
 ---
 

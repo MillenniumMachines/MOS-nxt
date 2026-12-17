@@ -1,67 +1,29 @@
 <template>
     <v-card class="nxt-stock-preparation-panel">
-    <v-card-title>
-      <v-icon class="mr-2">mdi-cube-outline</v-icon>
-      {{ $t('plugins.nxt.panels.stockPreparation.caption') }}
-      <v-spacer />
-      <div v-if="!isConnected || !nxtReady" class="d-flex align-center mr-2">
-        <v-icon size="small" class="mr-2" color="warning">{{ !isConnected ? 'mdi-lan-disconnect' : 'mdi-alert-circle-outline' }}</v-icon>
-        <span class="text-caption mr-2">{{
-          !isConnected ? $t('plugins.nxt.messages.disconnectedShort') : $t('plugins.nxt.messages.notReadyShort')
-        }}</span>
-      </div>
-      <v-spacer />
-      <v-chip
-        v-if="pendingCount > 0"
-        color="warning"
-        text-color="white"
-        size="small"
-        class="mr-2"
-        @click.stop.prevent="commitAll"
-      >
-        Pending ({{ pendingCount }})
-      </v-chip>
-      <!-- Close button removed: navigation should be via the left-hand menu -->
-    </v-card-title>
-
-    <!-- Progress Dialog -->
-    <v-dialog
-      v-model="showProgressDialog"
-      persistent
-      max-width="400"
-    >
-      <v-card>
-        <v-card-title>
-          <v-icon class="mr-2">mdi-cog</v-icon>
-          Generating Toolpath
-        </v-card-title>
-        <v-card-text>
-          <div class="text-center mb-4">
-            {{ generationMessage }}
-          </div>
-          <v-progress-linear
-            :model-value="generationProgress"
-            color="primary"
-            height="25"
-            striped
-          >
-            <template v-slot:default="{ value }">
-              <strong>{{ Math.ceil(value) }}%</strong>
-            </template>
-          </v-progress-linear>
-        </v-card-text>
-      </v-card>
-    </v-dialog>
-
     <v-card-text>
+      <v-alert
+        type="warning"
+        density="compact"
+        variant="outlined"
+        class="mb-4"
+        :title="$t('plugins.nxt.panels.stockPreparation.experimental')"
+      >
+        {{ $t('plugins.nxt.panels.stockPreparation.experimentalHint') }}
+      </v-alert>
       <v-row>
-        <!-- Left Column: 3D Viewer (70-80% width) -->
+        <!-- Left Column: preview (2/3 width) -->
         <v-col cols="12" lg="8">
           <v-card flat>
-            <v-card-subtitle class="font-weight-bold d-flex align-center">
-              <v-icon class="mr-2" size="small">mdi-eye</v-icon>
-              Toolpath Preview
-            </v-card-subtitle>
+            <div class="nxt-sp-preview-heading d-flex align-center">
+              <v-card-subtitle class="font-weight-bold d-flex align-center">
+                <v-icon class="mr-2" size="small">mdi-eye</v-icon>
+                Toolpath Preview
+              </v-card-subtitle>
+              <v-spacer />
+              <v-chip v-if="pendingFields.length > 0" color="warning" size="small" class="mr-4" @click="commitAll">
+                Pending ({{ pendingFields.length }})
+              </v-chip>
+            </div>
             <v-card-text>
               <div class="toolpath-preview-container">
                 <svg
@@ -96,22 +58,36 @@
                     stroke-linecap="round"
                     stroke-linejoin="round"
                   />
+                  <!-- X0 Y0, drawn with arrows 40 units long and scaled to fit -->
+                  <g
+                    class="nxt-sp-svg-origin"
+                    :transform="`translate(${svgPreview.origin.x} ${svgPreview.origin.y}) scale(${svgPreview.origin.arrow / 40})`"
+                  >
+                    <path d="M 0,-32 V 0 H 32" class="nxt-sp-svg-origin-halo" />
+                    <path d="M 0,-32 V 0 H 32" class="nxt-sp-svg-origin-axes" />
+                    <path d="M 40,0 l -10,-5 v 10 z M 0,-40 l -5,10 h 10 z" />
+                    <circle r="4" />
+                    <text x="44" y="5">X</text>
+                    <text y="-45" text-anchor="middle">Y</text>
+                    <text x="-8" y="17" text-anchor="end">X0 Y0</text>
+                  </g>
                 </svg>
                 <div v-else class="text-caption pa-4 text-center">
-                  Configure valid stock dimensions to show preview.
+                  {{ errors[0] || 'Configure valid stock dimensions to show preview.' }}
                 </div>
               </div>
               <div class="text-caption mt-2 text-grey">
                 Top view. Orange dashed lines are rapid moves; teal solid lines are cuts.
+                The red mark is X0 Y0 of {{ workplaceLabel }}.
               </div>
             </v-card-text>
           </v-card>
         </v-col>
 
-        <!-- Right Column: Tool Configuration (20-30% width) -->
+        <!-- Right Column: settings (1/3 width) -->
         <v-col cols="12" lg="4">
           <v-form ref="setupForm" v-model="formValid">
-            <v-expansion-panels accordion multiple>
+            <v-expansion-panels v-model="openSettings" variant="accordion" multiple>
               <!-- Tool Configuration -->
               <v-expansion-panel>
                 <v-expansion-panel-title>
@@ -123,28 +99,19 @@
                 <v-expansion-panel-text>
                   <v-row>
                     <v-col cols="12">
-                      <v-alert
-                        v-if="!currentTool"
-                        type="warning"
-                        density="compact"
-                        variant="outlined"
-                        class="mb-2"
-                      >
-                        <v-icon class="mr-2" size="small">mdi-alert</v-icon>
-                        No tool selected; using the radius entered here
-                      </v-alert>
-                      <div v-else class="text-body-2 mb-2">
-                        Current tool: T{{ currentTool.number }}
+                      <div v-if="toolNumber !== null" class="text-body-2 mb-2">
+                        Loaded tool: T{{ toolNumber }}
                       </div>
+                      <v-alert v-else type="warning" density="compact" variant="outlined" class="mb-2">
+                        No tool loaded. You can preview a path, but not save or run it.
+                      </v-alert>
                     </v-col>
                     <v-col cols="12" md="6">
                       <v-text-field
-                        data-field="toolRadius"
                         v-model="toolRadiusInput"
-                        :append-outer-icon="isPending('toolRadius') ? 'mdi-timer-sand' : ''"
-                        @click:append-outer="applyPending('toolRadius')"
                         @blur="commit('toolRadius')"
-                        @keyup.enter.native="commitInput"
+                        @keyup.enter="commit('toolRadius')"
+                        :append-inner-icon="isPending('toolRadius') ? 'mdi-timer-sand' : undefined"
                         label="Tool radius *"
                         type="number"
                         step="0.1"
@@ -160,7 +127,7 @@
               </v-expansion-panel>
 
               <!-- Stock Geometry -->
-              <v-expansion-panel>
+              <v-expansion-panel value="stock">
                 <v-expansion-panel-title>
                   <div>
                     <v-icon class="mr-2" size="small">mdi-cube</v-icon>
@@ -170,7 +137,7 @@
                 <v-expansion-panel-text>
                   <v-row>
                     <v-col cols="12">
-                      <v-radio-group v-model="stockShape" row density="compact">
+                      <v-radio-group v-model="stockShape" inline density="compact">
                         <v-radio label="Rectangular" value="rectangular" />
                         <v-radio label="Circular" value="circular" />
                       </v-radio-group>
@@ -179,14 +146,12 @@
 
                   <!-- Rectangular Stock -->
                   <v-row v-if="stockShape === 'rectangular'">
-                    <v-col cols="12" md="4">
+                    <v-col cols="12" md="6">
                       <v-text-field
-                        data-field="stockX"
                         v-model="stockXInput"
-                        :append-outer-icon="isPending('stockX') ? 'mdi-timer-sand' : ''"
-                        @click:append-outer="applyPending('stockX')"
                         @blur="commit('stockX')"
-                        @keyup.enter.native="commitInput"
+                        @keyup.enter="commit('stockX')"
+                        :append-inner-icon="isPending('stockX') ? 'mdi-timer-sand' : undefined"
                         label="X size *"
                         type="number"
                         step="1"
@@ -195,14 +160,12 @@
                         :disabled="uiFrozen"
                       />
                     </v-col>
-                    <v-col cols="12" md="4">
+                    <v-col cols="12" md="6">
                       <v-text-field
-                        data-field="stockY"
                         v-model="stockYInput"
-                        :append-outer-icon="isPending('stockY') ? 'mdi-timer-sand' : ''"
-                        @click:append-outer="applyPending('stockY')"
                         @blur="commit('stockY')"
-                        @keyup.enter.native="commitInput"
+                        @keyup.enter="commit('stockY')"
+                        :append-inner-icon="isPending('stockY') ? 'mdi-timer-sand' : undefined"
                         label="Y size *"
                         type="number"
                         step="1"
@@ -211,26 +174,12 @@
                         :disabled="uiFrozen"
                       />
                     </v-col>
-                    <v-col cols="12" md="4">
-                      <v-text-field
-                        data-field="stockZ"
-                        v-model="stockZInput"
-                        :append-outer-icon="isPending('stockZ') ? 'mdi-timer-sand' : ''"
-                        @click:append-outer="applyPending('stockZ')"
-                        @blur="commit('stockZ')"
-                        @keyup.enter.native="commitInput"
-                        label="Z height *"
-                        type="number"
-                        step="1"
-                        suffix="mm"
-                        :rules="[v => v > 0 || 'Must be positive', v => v <= 500 || 'Must be <= 500mm']"
-                        :disabled="uiFrozen"
-                      />
-                    </v-col>
                     <v-col cols="12">
                       <v-select
                         v-model="originPosition"
                         :items="originPositions"
+                        item-title="text"
+                        item-value="value"
                         label="Origin position"
                         :disabled="uiFrozen"
                       />
@@ -239,14 +188,12 @@
 
                   <!-- Circular Stock -->
                   <v-row v-if="stockShape === 'circular'">
-                    <v-col cols="12" md="6">
+                    <v-col cols="12">
                       <v-text-field
-                        data-field="stockDiameter"
-                          v-model="stockDiameterInput"
-                          :append-outer-icon="isPending('stockDiameter') ? 'mdi-timer-sand' : ''"
-                          @click:append-outer="applyPending('stockDiameter')"
-                          @blur="commit('stockDiameter')"
-                          @keyup.enter.native="commitInput"
+                        v-model="stockDiameterInput"
+                        @blur="commit('stockDiameter')"
+                        @keyup.enter="commit('stockDiameter')"
+                        :append-inner-icon="isPending('stockDiameter') ? 'mdi-timer-sand' : undefined"
                         label="Diameter *"
                         type="number"
                         step="1"
@@ -254,35 +201,6 @@
                         :rules="[v => v > 0 || 'Must be positive', v => v <= 500 || 'Must be <= 500mm']"
                         :disabled="uiFrozen"
                       />
-                    </v-col>
-                    <v-col cols="12" md="6">
-                      <v-text-field
-                        data-field="stockZ"
-                        v-model="stockZInput"
-                        @blur="commit('stockZ')"
-                        @keyup.enter.native="commitInput"
-                        label="Z height *"
-                        type="number"
-                        step="1"
-                        suffix="mm"
-                        :rules="[v => v > 0 || 'Must be positive', v => v <= 500 || 'Must be <= 500mm']"
-                        :disabled="uiFrozen"
-                        :append-outer-icon="isPending('stockZ') ? 'mdi-timer-sand' : ''"
-                      >
-                        <template v-slot:append-outer>
-                          <v-tooltip location="bottom" v-if="isPending('stockZ')">
-                            <template v-slot:activator="{ props }">
-                              <v-icon
-                                v-bind="props"
-                                class="mr-2"
-                                size="small"
-                                @click.stop.prevent="applyPending('stockZ')"
-                              >mdi-timer-sand</v-icon>
-                            </template>
-                            <span>Pending: {{ stockZInput }}</span>
-                          </v-tooltip>
-                        </template>
-                      </v-text-field>
                     </v-col>
                     <v-col cols="12">
                       <v-alert density="compact" variant="outlined" type="info" class="ma-0">
@@ -305,22 +223,22 @@
                 </v-expansion-panel-title>
                 <v-expansion-panel-text>
                   <v-row>
-                    <v-col cols="12" md="6">
+                    <v-col cols="12">
                       <v-select
                         v-model="facingPattern"
                         :items="facingPatterns"
+                        item-title="text"
+                        item-value="value"
                         label="Pattern type"
                         :disabled="uiFrozen"
                       />
                     </v-col>
                     <v-col v-if="facingPattern !== 'spiral'" cols="12" md="6">
                       <v-text-field
-                        data-field="patternAngle"
                         v-model="patternAngleInput"
-                          :append-outer-icon="isPending('patternAngle') ? 'mdi-timer-sand' : ''"
-                          @click:append-outer="applyPending('patternAngle')"
                         @blur="commit('patternAngle')"
-                        @keyup.enter.native="commitInput"
+                        @keyup.enter="commit('patternAngle')"
+                        :append-inner-icon="isPending('patternAngle') ? 'mdi-timer-sand' : undefined"
                         label="Pattern angle"
                         type="number"
                         step="45"
@@ -329,32 +247,34 @@
                         :disabled="uiFrozen"
                       />
                     </v-col>
-                    <v-col cols="12">
-                      <v-radio-group v-model="millingDirection" row density="compact">
+                    <v-col v-if="facingPattern !== 'zigzag'" cols="12">
+                      <v-radio-group v-model="millingDirection" inline density="compact">
                         <v-radio label="Climb milling (recommended)" value="climb" />
                         <v-radio label="Conventional milling" value="conventional" />
                       </v-radio-group>
                     </v-col>
                     <v-col v-if="facingPattern === 'spiral'" cols="12">
-                      <v-radio-group v-model="spiralDirection" row density="compact">
+                      <v-radio-group v-model="spiralDirection" inline density="compact">
                         <v-radio label="Outside in (recommended)" value="outside-in" />
                         <v-radio label="Inside out" value="inside-out" />
                       </v-radio-group>
+                      <div v-if="spiralDirection === 'inside-out'" class="text-caption">
+                        Starts by plunging into the middle of the stock, so it needs a centre-cutting tool.
+                      </div>
                     </v-col>
                     <v-col v-if="facingPattern === 'spiral'" cols="12">
-                      <v-subheader class="px-0">
+                      <div class="d-flex align-center text-body-2">
                         Spiral resolution: {{ spiralSegmentsPerRevolution }} segments/revolution
                         <v-spacer />
                         <span class="text-caption">
                           {{ (360 / spiralSegmentsPerRevolution).toFixed(1) }}° per segment
                         </span>
-                      </v-subheader>
+                      </div>
                       <v-slider
                         v-model="spiralSegmentsPerRevolution"
                         :min="10"
                         :max="40"
                         :step="10"
-                        thumb-label="always"
                         :disabled="uiFrozen"
                       >
                         <template v-slot:prepend>
@@ -383,12 +303,10 @@
                   <v-row>
                     <v-col cols="12" md="6">
                       <v-text-field
-                        data-field="stepover"
                         v-model="stepoverInput"
-                          :append-outer-icon="isPending('stepover') ? 'mdi-timer-sand' : ''"
-                          @click:append-outer="applyPending('stepover')"
                         @blur="commit('stepover')"
-                        @keyup.enter.native="commitInput"
+                        @keyup.enter="commit('stepover')"
+                        :append-inner-icon="isPending('stepover') ? 'mdi-timer-sand' : undefined"
                         label="Stepover"
                         type="number"
                         step="5"
@@ -401,12 +319,10 @@
                     </v-col>
                     <v-col cols="12" md="6">
                       <v-text-field
-                        data-field="stepdown"
                         v-model="stepdownInput"
-                        :append-outer-icon="isPending('stepdown') ? 'mdi-timer-sand' : ''"
-                        @click:append-outer="applyPending('stepdown')"
                         @blur="commit('stepdown')"
-                        @keyup.enter.native="commitInput"
+                        @keyup.enter="commit('stepdown')"
+                        :append-inner-icon="isPending('stepdown') ? 'mdi-timer-sand' : undefined"
                         label="Stepdown"
                         type="number"
                         step="0.1"
@@ -417,12 +333,10 @@
                     </v-col>
                     <v-col cols="12" md="6">
                       <v-text-field
-                        data-field="totalDepth"
                         v-model="totalDepthInput"
-                        :append-outer-icon="isPending('totalDepth') ? 'mdi-timer-sand' : ''"
-                        @click:append-outer="applyPending('totalDepth')"
                         @blur="commit('totalDepth')"
-                        @keyup.enter.native="commitInput"
+                        @keyup.enter="commit('totalDepth')"
+                        :append-inner-icon="isPending('totalDepth') ? 'mdi-timer-sand' : undefined"
                         label="Total depth"
                         type="number"
                         step="0.1"
@@ -433,12 +347,10 @@
                     </v-col>
                     <v-col cols="12" md="6">
                       <v-text-field
-                        data-field="zOffset"
                         v-model="zOffsetInput"
-                        :append-outer-icon="isPending('zOffset') ? 'mdi-timer-sand' : ''"
-                        @click:append-outer="applyPending('zOffset')"
                         @blur="commit('zOffset')"
-                        @keyup.enter.native="commitInput"
+                        @keyup.enter="commit('zOffset')"
+                        :append-inner-icon="isPending('zOffset') ? 'mdi-timer-sand' : undefined"
                         label="Z offset"
                         type="number"
                         step="0.1"
@@ -450,18 +362,16 @@
                     </v-col>
                     <v-col cols="12" md="6">
                       <v-text-field
-                        data-field="safeZHeight"
                         v-model="safeZHeightInput"
-                        :append-outer-icon="isPending('safeZHeight') ? 'mdi-timer-sand' : ''"
-                        @click:append-outer="applyPending('safeZHeight')"
                         @blur="commit('safeZHeight')"
-                        @keyup.enter.native="commitInput"
+                        @keyup.enter="commit('safeZHeight')"
+                        :append-inner-icon="isPending('safeZHeight') ? 'mdi-timer-sand' : undefined"
                         label="Safe Z height"
                         type="number"
                         step="1"
                         suffix="mm"
                         :rules="[v => v > 0 && v <= 100 || 'Must be 0-100mm']"
-                        hint="Clearance for rapid moves (relative to cutting depth)"
+                        hint="Height above the stock top for rapid moves"
                         persistent-hint
                         :disabled="uiFrozen"
                       />
@@ -469,8 +379,10 @@
                     <v-col cols="12" md="6">
                       <v-checkbox
                         v-model="clearStockExit"
-                        label="Exit the stock to change direction"
-                        hint="Tool exits stock completely during direction changes"
+                        label="Run off the edges of the stock"
+                        :hint="clearStockExit
+                          ? `The tool goes ${(toolRadius + 1).toFixed(1)} mm past each edge, so keep clamps clear of it`
+                          : 'The tool stays inside the edges: it plunges into the stock and leaves the corners uncut'"
                         persistent-hint
                         :disabled="uiFrozen"
                       />
@@ -484,12 +396,10 @@
                     </v-col>
                     <v-col v-if="finishingPass" cols="12" md="6">
                       <v-text-field
-                        data-field="finishingPassHeight"
                         v-model="finishingPassHeightInput"
-                        :append-outer-icon="isPending('finishingPassHeight') ? 'mdi-timer-sand' : ''"
-                        @click:append-outer="applyPending('finishingPassHeight')"
                         @blur="commit('finishingPassHeight')"
-                        @keyup.enter.native="commitInput"
+                        @keyup.enter="commit('finishingPassHeight')"
+                        :append-inner-icon="isPending('finishingPassHeight') ? 'mdi-timer-sand' : undefined"
                         label="Finishing pass height"
                         type="number"
                         step="0.1"
@@ -500,17 +410,15 @@
                     </v-col>
                     <v-col v-if="finishingPass" cols="12" md="6">
                       <v-text-field
-                        data-field="finishingPassOffset"
                         v-model="finishingPassOffsetInput"
-                        :append-outer-icon="isPending('finishingPassOffset') ? 'mdi-timer-sand' : ''"
-                        @click:append-outer="applyPending('finishingPassOffset')"
                         @blur="commit('finishingPassOffset')"
-                        @keyup.enter.native="commitInput"
+                        @keyup.enter="commit('finishingPassOffset')"
+                        :append-inner-icon="isPending('finishingPassOffset') ? 'mdi-timer-sand' : undefined"
                         label="Finishing pass offset"
                         type="number"
                         step="0.1"
                         suffix="mm"
-                        hint="XY offset (negative = inward, positive = outward)"
+                        hint="Moves the finishing passes sideways, so they don't follow the roughing passes"
                         persistent-hint
                         :disabled="uiFrozen"
                       />
@@ -519,24 +427,22 @@
                 </v-expansion-panel-text>
               </v-expansion-panel>
 
-              <!-- Feed and Speed -->
+              <!-- Feed, Speed and Coolant -->
               <v-expansion-panel>
                 <v-expansion-panel-title>
                   <div>
                     <v-icon class="mr-2" size="small">mdi-speedometer</v-icon>
-                    Feed and Speed
+                    Feed, Speed and Coolant
                   </div>
                 </v-expansion-panel-title>
                 <v-expansion-panel-text>
                   <v-row>
-                    <v-col cols="12" md="4">
+                    <v-col cols="12" md="6">
                       <v-text-field
-                        data-field="feedRateXY"
                         v-model="feedRateXYInput"
-                        :append-outer-icon="isPending('feedRateXY') ? 'mdi-timer-sand' : ''"
-                        @click:append-outer="applyPending('feedRateXY')"
                         @blur="commit('feedRateXY')"
-                        @keyup.enter.native="commitInput"
+                        @keyup.enter="commit('feedRateXY')"
+                        :append-inner-icon="isPending('feedRateXY') ? 'mdi-timer-sand' : undefined"
                         label="Horizontal feed"
                         type="number"
                         step="100"
@@ -545,14 +451,12 @@
                         :disabled="uiFrozen"
                       />
                     </v-col>
-                    <v-col cols="12" md="4">
+                    <v-col cols="12" md="6">
                       <v-text-field
-                        data-field="feedRateZ"
                         v-model="feedRateZInput"
-                        :append-outer-icon="isPending('feedRateZ') ? 'mdi-timer-sand' : ''"
-                        @click:append-outer="applyPending('feedRateZ')"
                         @blur="commit('feedRateZ')"
-                        @keyup.enter.native="commitInput"
+                        @keyup.enter="commit('feedRateZ')"
+                        :append-inner-icon="isPending('feedRateZ') ? 'mdi-timer-sand' : undefined"
                         label="Vertical feed"
                         type="number"
                         step="50"
@@ -561,19 +465,30 @@
                         :disabled="uiFrozen"
                       />
                     </v-col>
-                    <v-col cols="12" md="4">
+                    <v-col cols="12" md="6">
                       <v-text-field
-                        data-field="spindleSpeed"
                         v-model="spindleSpeedInput"
-                        :append-outer-icon="isPending('spindleSpeed') ? 'mdi-timer-sand' : ''"
-                        @click:append-outer="applyPending('spindleSpeed')"
                         @blur="commit('spindleSpeed')"
-                        @keyup.enter.native="commitInput"
+                        @keyup.enter="commit('spindleSpeed')"
+                        :append-inner-icon="isPending('spindleSpeed') ? 'mdi-timer-sand' : undefined"
                         label="Spindle speed"
                         type="number"
                         step="1000"
                         suffix="RPM"
                         :rules="[v => v > 0 || 'Must be positive']"
+                        :disabled="uiFrozen"
+                      />
+                    </v-col>
+                    <v-col cols="12" md="6">
+                      <v-select
+                        :model-value="usableCoolant"
+                        @update:model-value="coolant = $event"
+                        :items="coolants"
+                        item-title="text"
+                        item-value="value"
+                        label="Coolant"
+                        hint="Lists the outputs set up on the Configuration tab"
+                        persistent-hint
                         :disabled="uiFrozen"
                       />
                     </v-col>
@@ -603,7 +518,7 @@
                   <div class="text-h6">{{ statistics.totalDistance }} mm</div>
                 </v-col>
                 <v-col cols="12">
-                  <div class="text-caption">Estimated time</div>
+                  <div class="text-caption">Estimated cutting time</div>
                   <div class="text-h6">{{ formatTime(statistics.estimatedTime) }}</div>
                 </v-col>
               </v-row>
@@ -620,467 +535,202 @@
               <v-row>
                 <v-col cols="12">
                   <v-text-field
-                    data-field="filename"
                     v-model="filenameInput"
-                    :append-outer-icon="isPending('filename') ? 'mdi-timer-sand' : ''"
-                    @click:append-outer="applyPending('filename')"
                     @blur="commit('filename')"
-                    @keyup.enter.native="commitInput"
+                    @keyup.enter="commit('filename')"
+                    :append-inner-icon="isPending('filename') ? 'mdi-timer-sand' : undefined"
                     label="Filename"
                     suffix=".gcode"
                     :rules="[v => !!v || 'Filename required', v => /^[a-zA-Z0-9_-]+$/.test(v) || 'Invalid filename']"
-                    hint="Alphanumeric, dash, and underscore only"
+                    hint="Saved in 0:/gcodes/. Replaces a file with the same name."
                     persistent-hint
                     density="compact"
                   />
                 </v-col>
-                <v-col cols="12">
-                  <v-select
-                    v-model="saveLocation"
-                    :items="saveLocations"
-                    label="Save location"
-                    density="compact"
-                  />
-                </v-col>
               </v-row>
-              <v-row>
-                <v-col cols="12">
-                  <v-btn
-                    block
-                    color="secondary"
-                    :disabled="!filename || uiFrozen"
-                    @click="saveAsFile"
-                    class="mb-2"
-                  >
-                    <v-icon class="mr-2">mdi-content-save</v-icon>
-                    Save as file
-                  </v-btn>
-                </v-col>
-                <v-col cols="12">
-                  <v-btn
-                    block
-                    color="primary"
-                    :disabled="!filename || uiFrozen"
-                    @click="runImmediately"
-                  >
-                    <v-icon class="mr-2">mdi-play</v-icon>
-                    Run now
-                  </v-btn>
-                </v-col>
-              </v-row>
+              <v-alert v-if="runBlocker" type="warning" density="compact" variant="outlined" class="my-3">
+                {{ runBlocker }}
+              </v-alert>
+              <v-btn
+                block
+                color="secondary"
+                class="my-3"
+                :disabled="!!saveBlocker"
+                :loading="saving"
+                @click="save"
+              >
+                <v-icon class="mr-2">mdi-content-save</v-icon>
+                Save as file
+              </v-btn>
+              <v-btn block color="primary" :disabled="!!runBlocker || saving" @click="askToRun">
+                <v-icon class="mr-2">mdi-play</v-icon>
+                Run now
+              </v-btn>
             </v-card-text>
           </v-card>
         </v-col>
       </v-row>
     </v-card-text>
+
+    <v-dialog v-model="confirmRun" max-width="480">
+      <v-card>
+        <v-card-title>Start facing?</v-card-title>
+        <v-card-text>
+          <p class="mb-3">The spindle starts and the machine moves as soon as you press Start.</p>
+          <ul class="ml-5">
+            <li>Tool T{{ toolNumber }}, radius {{ toolRadius }} mm, at {{ spindleSpeed }} RPM</li>
+            <li v-if="usableCoolant !== 'off'">{{ coolants.find((c) => c.value === usableCoolant).text }} coolant</li>
+            <li>{{ workplaceLabel }}, with the top of the stock at Z{{ zOffset }}</li>
+            <li>{{ stockLabel }}</li>
+            <li>{{ totalDepth }} mm deep, in {{ toolpath.length }} {{ toolpath.length === 1 ? 'pass' : 'passes' }}</li>
+            <li v-if="clearStockExit">The tool goes {{ (toolRadius + 1).toFixed(1) }} mm past each edge of the stock</li>
+          </ul>
+        </v-card-text>
+        <v-card-actions>
+          <v-spacer />
+          <v-btn variant="text" @click="confirmRun = false">Cancel</v-btn>
+          <v-btn color="primary" variant="flat" :disabled="!!runBlocker" @click="run">Start</v-btn>
+        </v-card-actions>
+      </v-card>
+    </v-dialog>
   </v-card>
 </template>
 
 <script lang="ts">
-// @ts-nocheck - Vue 2 component with Vuex store integration
+// @ts-nocheck - Options API component built through defineNxtComponent
 import { defineNxtComponent } from '../base/BaseComponent.vue'
-import {
-  generateToolpath,
-  calculateToolpathStatistics,
-  ToolpathGenerationParams,
-  ToolpathPoint
-} from '../../utils/toolpath'
+import store, { pluginCache, setPluginCache } from '../../compat/dwcStore'
+import { generateToolpath, calculateToolpathStatistics } from '../../utils/toolpath'
+import type { ToolpathGenerationParams, ToolpathPoint } from '../../utils/toolpath'
 import { generateGCode, validateGCodeParameters } from '../../utils/gcode'
+import { readFirmwareGlobal, readLegacyToolTableRadius } from '../../utils/nxtToolChangerOm'
+import { keptSettings, stockPrepJobPath, stockPrepRunBlocker, stockPrepSaveBlocker } from '../../utils/stockPreparationJob'
+import type { StockPrepState } from '../../utils/stockPreparationJob'
 import { buildStockPreparationSvgPreview } from '../../utils/stockPreparationSvgPreview'
 
+/** Settings typed into a text box. Each has a `<name>Input` buffer, applied on blur or Enter. */
+const TYPED = {
+  toolRadius: 3,
+  stockX: 100,
+  stockY: 75,
+  stockDiameter: 100,
+  patternAngle: 0,
+  stepover: 30,
+  stepdown: 1,
+  totalDepth: 2,
+  zOffset: 0,
+  safeZHeight: 5,
+  finishingPassHeight: 0.2,
+  finishingPassOffset: 1.5, // half the tool radius, see the toolRadius watcher
+  feedRateXY: 1000,
+  feedRateZ: 300,
+  spindleSpeed: 10000,
+  filename: 'stock-prep-001'
+}
+
+/** Every setting. They're kept for the next visit. */
+const SETTINGS = {
+  ...TYPED,
+  stockShape: 'rectangular',
+  originPosition: 'front-left',
+  facingPattern: 'zigzag',
+  millingDirection: 'climb',
+  spiralSegmentsPerRevolution: 30,
+  spiralDirection: 'outside-in',
+  clearStockExit: true,
+  finishingPass: false,
+  coolant: 'off',
+  /** The tool, and its radius in the tool table, when toolRadius was last filled in from there */
+  radiusFor: ''
+}
+
+/**
+ * Facing toolpaths for the loaded tool in the active WCS.
+ * The toolpath and G-code are computed from the settings, never stored, so what's saved
+ * always matches what's shown.
+ */
 export default defineNxtComponent({
   name: 'NxtStockPreparationPanel',
 
   data() {
+    const settings = keptSettings(SETTINGS, pluginCache('nxt', 'stockPreparation'))
     return {
-      formValid: false,
+      ...settings,
+      ...Object.fromEntries(Object.keys(TYPED).map((name) => [`${name}Input`, settings[name]])),
 
-      // Tool Configuration
-      toolRadius: 3.0,
-      toolRadiusInput: 3.0,
+      openSettings: ['stock'],
+      formValid: null as boolean | null,
+      saving: false,
+      confirmRun: false,
 
-      // Stock Geometry
-      stockShape: 'rectangular' as 'rectangular' | 'circular',
-      stockX: 100,
-      stockY: 75,
-      stockZ: 20,
-      stockXInput: 100,
-      stockYInput: 75,
-      stockZInput: 20,
-      stockDiameter: 100,
-      stockDiameterInput: 100,
-      originPosition: 'front-left',
       originPositions: [
         { text: 'Front Left', value: 'front-left' },
         { text: 'Front Center', value: 'front-center' },
         { text: 'Front Right', value: 'front-right' },
         { text: 'Center Left', value: 'center-left' },
-        { text: 'Center Center', value: 'center-center' },
+        { text: 'Center', value: 'center-center' },
         { text: 'Center Right', value: 'center-right' },
         { text: 'Back Left', value: 'back-left' },
         { text: 'Back Center', value: 'back-center' },
         { text: 'Back Right', value: 'back-right' }
       ],
 
-      // Facing Pattern
-      facingPattern: 'zigzag',
       facingPatterns: [
         { text: 'Rectilinear', value: 'rectilinear' },
         { text: 'Zigzag (Recommended)', value: 'zigzag' },
         { text: 'Spiral', value: 'spiral' }
-      ],
-      patternAngle: 0,
-      patternAngleInput: 0,
-      millingDirection: 'climb' as 'climb' | 'conventional',
-      spiralSegmentsPerRevolution: 30,
-      spiralDirection: 'outside-in' as 'outside-in' | 'inside-out',
-
-      // Cutting Parameters
-      stepover: 30,
-      stepoverInput: 30,
-      stepdown: 1.0,
-      stepdownInput: 1.0,
-      totalDepth: 2.0,
-      totalDepthInput: 2.0,
-      zOffset: 0.0,
-      zOffsetInput: 0.0,
-      safeZHeight: 5.0,
-      safeZHeightInput: 5.0,
-      clearStockExit: false,
-      finishingPass: false,
-      finishingPassHeight: 0.2,
-      finishingPassHeightInput: 0.2,
-      finishingPassOffset: 1.5,  // Default to half of default tool radius (3.0mm)
-      finishingPassOffsetInput: 1.5,
-
-      // Feed and Speed
-      feedRateXY: 1000,
-      feedRateXYInput: 1000,
-      feedRateZ: 300,
-      feedRateZInput: 300,
-      spindleSpeed: 10000,
-      spindleSpeedInput: 10000,
-
-      // Preview and Generation
-      generatedToolpath: [] as ToolpathPoint[][],
-      generatedGcode: '',
-      statistics: {
-        totalDistance: 0,
-        estimatedTime: 0,
-        materialRemoved: 0,
-        roughingPasses: 0,
-        finishingPass: false
-      },
-
-      // File Management
-      filename: 'stock-prep-001',
-      filenameInput: 'stock-prep-001',
-      saveLocation: '/gcodes/',
-      saveLocations: [
-        { text: '/gcodes/', value: '/gcodes/' },
-        { text: '/macros/', value: '/macros/' }
-      ],
-
-      // Viewer Options
-      highlightedGcodeLines: [] as number[],  // Array for multi-selection
-      lastClickedLine: null as number | null,  // Track last clicked line for shift-select
-
-      // Worker and Progress
-      toolpathWorker: null as Worker | null,
-      isGenerating: false,
-      showProgressDialog: false,
-      progressDialogTimer: null as NodeJS.Timeout | null,
-      generationProgress: 0,
-      generationMessage: '',
-      // Flag used to suppress auto-generation while batch-committing
-      suppressPreview: false,
+      ]
     }
   },
 
   computed: {
-    gcodeLines(): string[] {
-      return this.generatedGcode ? this.generatedGcode.split('\n') : []
+    toolNumber(): number | null {
+      return this.currentTool?.number ?? null
+    },
+
+    /** Radius of the loaded tool in nxt's tool table, or null when it has none */
+    tableRadius(): number | null {
+      if (this.toolNumber === null) return null
+      const radius = readLegacyToolTableRadius(this.globals, this.toolNumber)
+      return radius !== null && radius > 0 ? radius : null
     },
 
     toolRadiusHint(): string {
-      if (this.currentTool) {
-        const toolNum = this.currentTool.number
-        const radius = this.globals.nxtToolRadius?.[toolNum]
-        if (radius !== undefined && radius !== null) {
-          return `Tool T${toolNum} radius from nxt: ${radius}mm`
-        }
-      }
-      return 'Enter tool radius manually'
+      if (this.tableRadius === null) return 'Enter the tool radius'
+      return this.tableRadius === this.toolRadius
+        ? `From the tool table (T${this.toolNumber})`
+        : `The tool table has ${this.tableRadius} mm for T${this.toolNumber}`
     },
 
-    isSetupValid(): boolean {
-      return this.formValid && this.validateParameters().length === 0
+    spindle(): { min?: number; max?: number } | null {
+      const id = readFirmwareGlobal(this.globals, 'nxtSpindleID')
+      return store.state.machine.model.spindles?.[typeof id === 'number' ? id : 0] ?? null
     },
 
-    finishingPassRules(): Array<(v: number) => boolean | string> {
+    /** Off, and the coolant outputs this machine has */
+    coolants(): Array<{ text: string; value: string }> {
+      const has = (pin: string) => readFirmwareGlobal(this.globals, 'nxtFeatureCoolantControl') && readFirmwareGlobal(this.globals, pin) != null
       return [
-        (v: number) => v > 0 || 'Must be positive',
-        (v: number) => v < this.totalDepth || 'Must be less than total depth',
-        (v: number) => v < this.stepdown || 'Should be less than stepdown'
+        { text: 'Off', value: 'off' },
+        ...(has('nxtCoolantAirID') ? [{ text: 'Air', value: 'air' }] : []),
+        ...(has('nxtCoolantMistID') ? [{ text: 'Mist', value: 'mist' }] : []),
+        ...(has('nxtCoolantFloodID') ? [{ text: 'Flood', value: 'flood' }] : [])
       ]
     },
 
-    gcodeLineCount(): number {
-      return this.generatedGcode.split('\n').length
+    /** The chosen coolant, or off when the machine no longer has that output */
+    usableCoolant(): string {
+      return this.coolants.some((c) => c.value === this.coolant) ? this.coolant : 'off'
     },
 
-    // Computed property that combines all toolpath settings
-    // When this changes, we need to regenerate the preview
-    toolpathSettings(): string {
-      return JSON.stringify({
-        stockShape: this.stockShape,
-        stockX: this.stockX,
-        stockY: this.stockY,
-        stockZ: this.stockZ,
-        stockDiameter: this.stockDiameter,
-        originPosition: this.originPosition,
-        facingPattern: this.facingPattern,
-        patternAngle: this.patternAngle,
-        millingDirection: this.millingDirection,
-        spiralSegmentsPerRevolution: this.spiralSegmentsPerRevolution,
-        spiralDirection: this.spiralDirection,
-        stepover: this.stepover,
-        stepdown: this.stepdown,
-        totalDepth: this.totalDepth,
-        zOffset: this.zOffset,
-        safeZHeight: this.safeZHeight,
-        clearStockExit: this.clearStockExit,
-        finishingPass: this.finishingPass,
-        finishingPassHeight: this.finishingPassHeight,
-        finishingPassOffset: this.finishingPassOffset,
-        feedRateXY: this.feedRateXY,
-        feedRateZ: this.feedRateZ,
-        spindleSpeed: this.spindleSpeed,
-        toolRadius: this.toolRadius
-      })
-    }
-    ,
-    pendingFields(): string[] {
-      // Auto-detect buffered inputs by scanning component data for keys ending in 'Input'
-      const dataKeys = Object.keys(this.$data || {})
-      const inputKeys = dataKeys.filter(k => k.endsWith('Input'))
-      const fields: string[] = []
-      for (const inputKey of inputKeys) {
-        const field = inputKey.slice(0, -'Input'.length)
-        // Ensure the base field actually exists on the component
-        if (!(field in this)) continue
-        const baseVal = (this as any)[field]
-        const inputVal = (this as any)[inputKey]
-        // If base value is a number, compare numerically (empty input is not considered pending)
-        if (typeof baseVal === 'number') {
-          const parsed = parseFloat(inputVal as any)
-          if (!Number.isNaN(parsed) && parsed !== baseVal) {
-            fields.push(field)
-          }
-        } else {
-          // Compare as strings for other types (e.g., filename)
-          if (String(inputVal) !== String(baseVal)) fields.push(field)
-        }
-      }
-      return fields
-    },
-    pendingCount(): number {
-      return this.pendingFields.length
-    },
-
-    svgPreview() {
-      try {
-        return buildStockPreparationSvgPreview(
-          this.generatedToolpath || [],
-          this.buildGenerationParams()
-        )
-      } catch (e) {
-        console.warn('Stock prep SVG preview:', e)
-        return {
-          viewBox: '0 0 100 100',
-          strokeStock: 0.5,
-          strokeRapid: 0.35,
-          strokeCut: 0.5,
-          stockPathD: '',
-          rapidPathD: '',
-          cutPathD: '',
-          hasToolpath: false
-        }
-      }
-    }
-  },
-
-  watch: {
-    toolRadius(newRadius: number) {
-      // Update finishing pass offset to half of tool radius when tool radius changes
-      // Only update if user hasn't manually changed it from the default
-      if (this.finishingPassOffset === 0.0 || this.finishingPassOffset === 1.5) {
-        this.finishingPassOffset = newRadius / 2
-      }
-      this.toolRadiusInput = newRadius
-      if (!this.suppressPreview) this.generatePreview()
-    },
-    // stepover watcher temporarily used for debugging - removed
-
-    // Watch the computed toolpathSettings property
-    // Any change to toolpath parameters triggers regeneration
-    toolpathSettings() {
-      if (!this.suppressPreview) this.generatePreview()
-    }
-  },
-
-  mounted() {
-    this.initializeFromMachineState()
-    // Set initial finishing pass offset to half of tool radius
-    this.finishingPassOffset = this.toolRadius / 2
-    // Initialize input buffers from current state
-    this.toolRadiusInput = this.toolRadius
-    this.stockXInput = this.stockX
-    this.stockYInput = this.stockY
-    this.stockZInput = this.stockZ
-    this.stockDiameterInput = this.stockDiameter
-    this.patternAngleInput = this.patternAngle
-    this.stepoverInput = this.stepover
-    this.stepdownInput = this.stepdown
-    this.totalDepthInput = this.totalDepth
-    this.zOffsetInput = this.zOffset
-    this.safeZHeightInput = this.safeZHeight
-    this.finishingPassHeightInput = this.finishingPassHeight
-    this.finishingPassOffsetInput = this.finishingPassOffset
-    this.feedRateXYInput = this.feedRateXY
-    this.feedRateZInput = this.feedRateZ
-    this.spindleSpeedInput = this.spindleSpeed
-    this.filenameInput = this.filename
-
-    // Initialize Web Worker for toolpath generation
-    this.toolpathWorker = new Worker(
-      new URL('../../workers/toolpath.worker.ts', import.meta.url),
-      { type: 'module' }
-    )
-
-    // Set up worker message handler
-    this.toolpathWorker.onmessage = (event) => {
-      const message = event.data
-
-      if (message.type === 'progress') {
-        this.generationProgress = message.progress
-        this.generationMessage = message.message
-      } else if (message.type === 'complete') {
-        this.isGenerating = false
-        this.showProgressDialog = false
-        if (this.progressDialogTimer) {
-          clearTimeout(this.progressDialogTimer)
-          this.progressDialogTimer = null
-        }
-
-        this.generatedToolpath = message.toolpath || []
-        this.statistics = message.statistics || {
-          totalDistance: 0,
-          estimatedTime: 0,
-          materialRemoved: 0,
-          roughingPasses: 0,
-          finishingPass: false
-        }
-
-        // Generate G-code from the toolpath
-        const currentToolNum = this.currentTool?.number || 0
-        const workplace = this.currentWorkplace || 1
-        const params = this.buildGenerationParams()
-        this.generatedGcode = generateGCode(
-          this.generatedToolpath,
-          params,
-          currentToolNum,
-          workplace
-        )
-      } else if (message.type === 'error') {
-        this.isGenerating = false
-        this.showProgressDialog = false
-        if (this.progressDialogTimer) {
-          clearTimeout(this.progressDialogTimer)
-          this.progressDialogTimer = null
-        }
-        alert('Error generating toolpath: ' + message.error)
-      }
-    }
-
-    this.toolpathWorker.onerror = (error) => {
-      this.isGenerating = false
-      this.showProgressDialog = false
-      if (this.progressDialogTimer) {
-        clearTimeout(this.progressDialogTimer)
-        this.progressDialogTimer = null
-      }
-      console.error('Worker error:', error)
-      alert('Worker error: ' + error.message)
-    }
-
-    // Generate initial toolpath
-    this.generatePreview()
-  },
-
-  beforeUnmount() {
-    // Clean up worker when component is unmounted
-    if (this.toolpathWorker) {
-      this.toolpathWorker.terminate()
-      this.toolpathWorker = null
-    }
-
-    // Clean up progress dialog timer
-    if (this.progressDialogTimer) {
-      clearTimeout(this.progressDialogTimer)
-      this.progressDialogTimer = null
-    }
-  },
-
-  methods: {
-    initializeFromMachineState() {
-      // Initialize tool radius from current tool if available
-      if (this.currentTool) {
-        const toolNum = this.currentTool.number
-        const radius = this.globals.nxtToolRadius?.[toolNum]
-        if (radius !== undefined && radius !== null) {
-          this.toolRadius = radius
-        }
-      }
-
-      // Initialize feed rates from machine limits
-      const axes = this.$store.state.machine.model.move?.axes
-      if (axes) {
-        const maxFeedXY = Math.min(
-          axes[0]?.maxFeedrate || 10000,
-          axes[1]?.maxFeedrate || 10000
-        )
-        const maxFeedZ = axes[2]?.maxFeedrate || 1000
-
-        this.feedRateXY = Math.min(1000, maxFeedXY)
-        this.feedRateZ = Math.min(300, maxFeedZ * 0.5)
-      }
-
-      // Initialize spindle speed
-      const spindleId = this.globals.nxtSpindleID
-      if (spindleId !== undefined && spindleId !== null) {
-        const spindle = this.$store.state.machine.model.spindles?.[spindleId]
-        if (spindle) {
-          const minSpeed = spindle.min || 0
-          const maxSpeed = spindle.max || 30000
-          this.spindleSpeed = Math.min(10000, (minSpeed + maxSpeed) / 2)
-        }
-      }
-    },
-
-    validateParameters(): string[] {
-      const params = this.buildGenerationParams()
-      return validateGCodeParameters(params)
-    },
-
-    buildGenerationParams(): ToolpathGenerationParams {
+    params(): ToolpathGenerationParams {
+      const rectangular = this.stockShape === 'rectangular'
       return {
         stock: {
           shape: this.stockShape,
-          x: this.stockShape === 'rectangular' ? this.stockX : undefined,
-          y: this.stockShape === 'rectangular' ? this.stockY : undefined,
-          z: this.stockZ,
-          diameter: this.stockShape === 'circular' ? this.stockDiameter : undefined,
+          x: rectangular ? this.stockX : undefined,
+          y: rectangular ? this.stockY : undefined,
+          diameter: rectangular ? undefined : this.stockDiameter,
           originPosition: this.originPosition
         },
         cutting: {
@@ -1096,254 +746,168 @@ export default defineNxtComponent({
           finishingPassOffset: this.finishingPassOffset
         },
         pattern: {
-          type: this.facingPattern as any,
+          type: this.facingPattern,
           angle: this.patternAngle,
           millingDirection: this.millingDirection,
           spiralSegmentsPerRevolution: this.spiralSegmentsPerRevolution,
           spiralDirection: this.spiralDirection
         },
-        feeds: {
-          xy: this.feedRateXY,
-          z: this.feedRateZ,
-          spindleSpeed: this.spindleSpeed
-        }
+        feeds: { xy: this.feedRateXY, z: this.feedRateZ, spindleSpeed: this.spindleSpeed, coolant: this.usableCoolant }
       }
     },
 
-    generatePreview() {
-      // Don't generate if already generating
-      if (this.isGenerating) {
-        return
-      }
-
-      try {
-        const params = this.buildGenerationParams()
-
-        // Validate parameters
-        const errors = validateGCodeParameters(params)
-        if (errors.length > 0) {
-          alert('Validation errors:\n' + errors.join('\n'))
-          return
-        }
-
-        // Clear any existing progress dialog timer
-        if (this.progressDialogTimer) {
-          clearTimeout(this.progressDialogTimer)
-          this.progressDialogTimer = null
-        }
-
-        // Start generation in worker
-        this.isGenerating = true
-        this.showProgressDialog = false
-        this.generationProgress = 0
-        this.generationMessage = 'Starting generation...'
-
-        // Show progress dialog after 1 second if still generating
-        this.progressDialogTimer = setTimeout(() => {
-          if (this.isGenerating) {
-            this.showProgressDialog = true
-          }
-          this.progressDialogTimer = null
-        }, 1000)
-
-        if (this.toolpathWorker) {
-          this.toolpathWorker.postMessage({
-            type: 'generate',
-            params
-          })
-        } else {
-          // Fallback to synchronous generation if worker not available
-          this.generatedToolpath = generateToolpath(params)
-          this.statistics = calculateToolpathStatistics(this.generatedToolpath, params.cutting)
-
-          const currentToolNum = this.currentTool?.number || 0
-          const workplace = this.currentWorkplace || 1
-          this.generatedGcode = generateGCode(
-            this.generatedToolpath,
-            params,
-            currentToolNum,
-            workplace
-          )
-          this.isGenerating = false
-          this.showProgressDialog = false
-        }
-      } catch (error) {
-        this.isGenerating = false
-        this.showProgressDialog = false
-        if (this.progressDialogTimer) {
-          clearTimeout(this.progressDialogTimer)
-          this.progressDialogTimer = null
-        }
-        console.error('Error generating toolpath:', error)
-        alert('Error generating toolpath: ' + error)
-      }
+    errors(): string[] {
+      return validateGCodeParameters(this.params)
     },
 
-    async saveAsFile() {
-      try {
-        // Ensure all buffered inputs are committed before saving
-        this.commitAll()
-        const fullPath = `${this.saveLocation}${this.filename}.gcode`
-
-        // Use RRF file upload API
-        const formData = new FormData()
-        const blob = new Blob([this.generatedGcode], { type: 'text/plain' })
-        formData.append('file', blob, `${this.filename}.gcode`)
-
-        const response = await fetch(
-          `/rr_upload?name=${encodeURIComponent(fullPath)}`,
-          {
-            method: 'POST',
-            body: formData
-          }
-        )
-
-        if (response.ok) {
-          alert(`File saved successfully: ${fullPath}`)
-        } else {
-          throw new Error('File upload failed')
-        }
-      } catch (error) {
-        console.error('Error saving file:', error)
-        alert('Error saving file: ' + error)
-      }
+    toolpath(): ToolpathPoint[][] {
+      return this.errors.length > 0 ? [] : generateToolpath(this.params)
     },
 
-    commitInput(event: Event) {
-      // Commit the field on Enter without blurring so the input keeps focus.
-      const target = event?.target as HTMLElement | null
-      let fieldName: string | undefined
-      if (target) {
-        fieldName = (target as any).dataset?.field
-      }
-      if (fieldName) {
-        this.commit(fieldName)
-        return
-      }
-      // Fallback - commit for active element if available, but don't blur
-      const active = document.activeElement as HTMLElement | null
-      if (active) {
-        const afield = (active as any).dataset?.field
-        if (afield) this.commit(afield)
-      }
+    statistics() {
+      return calculateToolpathStatistics(this.toolpath, this.params.cutting)
     },
 
-    // Commit a buffered input by copying it into the definitive field and kicking off preview
-    commit(fieldName: string) {
-      const inputKey = `${fieldName}Input`
-      // Make sure the field exists
-      if (!(inputKey in this)) return
-      const value = (this as any)[inputKey]
-      // Special case: filename is a string
-      if (fieldName === 'filename') {
-        (this as any).filename = value || '';
-        // Keep buffer in sync
-        (this as any)[inputKey] = (this as any).filename;
-        return
+    svgPreview() {
+      // Roughing levels are the same seen from above, so one of them is enough
+      const levels = this.toolpath
+      const shown = this.finishingPass && levels.length > 1 ? [levels[0], levels[levels.length - 1]] : levels.slice(0, 1)
+      return buildStockPreparationSvgPreview(shown, this.params)
+    },
+
+    workplaceLabel(): string {
+      const w = this.currentWorkplace
+      return `WCS${w} (${w <= 6 ? `G${53 + w}` : `G59.${w - 6}`})`
+    },
+
+    stockLabel(): string {
+      return this.stockShape === 'rectangular'
+        ? `${this.stockX} x ${this.stockY} mm stock, origin at ${this.originPosition.split('-').join(' ')}`
+        : `${this.stockDiameter} mm round stock, origin at its centre`
+    },
+
+    jobState(): StockPrepState {
+      return {
+        connected: this.isConnected,
+        nxtReady: this.nxtReady,
+        tool: this.toolNumber,
+        probeTool: this.probeTool?.number ?? null,
+        spindleSpeed: this.spindleSpeed,
+        spindleMin: this.spindle?.min ?? null,
+        spindleMax: this.spindle?.max ?? null,
+        filename: this.filename,
+        errors: this.formValid === false ? ['Fix the settings marked in red.', ...this.errors] : this.errors,
+        status: store.state.machine.model.state.status,
+        homed: this.allAxesHomed
       }
-      // Parse as a number and apply
-      const num = parseFloat(value as any)
-      if (!Number.isNaN(num)) {
-        ;(this as any)[fieldName] = num;
-        // Keep buffer in sync
-        ;(this as any)[inputKey] = num;
+    },
+    saveBlocker(): string | null {
+      return stockPrepSaveBlocker(this.jobState)
+    },
+    runBlocker(): string | null {
+      return stockPrepRunBlocker(this.jobState)
+    },
+
+    pendingFields(): string[] {
+      return Object.keys(TYPED).filter((name) => this.isPending(name))
+    },
+
+    /** The settings to keep for the next visit, or null while one is marked in red */
+    toKeep(): typeof SETTINGS | null {
+      if (this.formValid === false) return null
+      return Object.fromEntries(Object.keys(SETTINGS).map((name) => [name, this[name]]))
+    },
+
+    /** The loaded tool with its radius in the tool table, or '' until both are known */
+    loadedTool(): string {
+      return this.nxtReady && this.toolNumber !== null ? `T${this.toolNumber} R${this.tableRadius}` : ''
+    }
+  },
+
+  watch: {
+    toKeep(settings: typeof SETTINGS | null) {
+      if (settings !== null) setPluginCache('nxt', 'stockPreparation', settings)
+    },
+    // Before loadedTool: that one runs immediately and changes toolRadius
+    toolRadius(radius: number, before: number) {
+      // Keep the default offset at half the radius until it's changed by hand
+      if (this.finishingPassOffset === before / 2) this.setField('finishingPassOffset', radius / 2)
+    },
+    loadedTool: {
+      immediate: true,
+      handler(tool: string) {
+        // A radius typed by hand stays until another tool is loaded or the tool table changes
+        if (tool === '' || tool === this.radiusFor) return
+        this.radiusFor = tool
+        if (this.tableRadius !== null) this.setField('toolRadius', this.tableRadius)
       }
+    }
+  },
+
+  methods: {
+    setField(name: string, value: number | string) {
+      this[name] = value
+      this[`${name}Input`] = value
+    },
+
+    /** The number or text typed into a field's box, or null when it isn't usable */
+    typedValue(name: string): number | string | null {
+      const typed = this[`${name}Input`]
+      if (typeof TYPED[name] === 'string') return String(typed ?? '')
+      const n = parseFloat(typed)
+      return Number.isFinite(n) ? n : null
+    },
+
+    isPending(name: string): boolean {
+      return this.typedValue(name) !== this[name]
+    },
+
+    /** Apply a text box. An unusable value goes back to the one in use. */
+    commit(name: string) {
+      this.setField(name, this.typedValue(name) ?? this[name])
     },
 
     commitAll() {
-      const fields = this.pendingFields || []
-      if (!fields.length) return
+      this.pendingFields.forEach((name) => this.commit(name))
+    },
+
+    /** Upload the program. Returns its path, or null when it wasn't saved. */
+    async save(): Promise<string | null> {
+      this.commitAll()
+      const path = stockPrepJobPath(this.filename)
+      if (this.saveBlocker !== null || path === null) return null
+      this.saving = true
       try {
-        this.suppressPreview = true
-        fields.forEach(f => this.commit(f))
-      } finally {
-        this.suppressPreview = false
-      }
-      // Generate preview once for all commits
-      this.generatePreview()
-    },
-    applyPending(fieldName) {
-      // Allow clicking the pending icon to commit a field immediately
-      this.commit(fieldName)
-    },
-    // Determine if a buffer has pending changes compared to the current model value
-    isPending(fieldName: string): boolean {
-      const inputKey = `${fieldName}Input`
-      if (!(inputKey in this)) return false
-      const buffer = (this as any)[inputKey]
-      const model = (this as any)[fieldName]
-
-      if (typeof model === 'string') {
-        const b = buffer ?? ''
-        return b !== model
-      }
-      // Numeric model: compare numeric equivalence
-      const bnum = parseFloat(buffer as any)
-      if (Number.isNaN(bnum)) {
-        // If buffer isn't a number and model is defined, consider it pending only if buffer is non-empty
-        return buffer !== '' && buffer !== null && buffer !== undefined
-      }
-      return bnum !== model
-    },
-
-    async runImmediately() {
-      try {
-        // Ensure all buffered inputs are committed before running
-        this.commitAll()
-        // First save the file
-        await this.saveAsFile()
-
-        // Then run it
-        const fullPath = `${this.saveLocation}${this.filename}.gcode`
-        await this.sendCode(`M98 P"${fullPath}"`)
-
-        alert('G-code is running. Monitor progress in DWC.')
-        this.$router.push('/nxt/Status')
+        const content = generateGCode(this.toolpath, this.params, this.toolNumber, this.currentWorkplace)
+        await store.dispatch('machine/upload', { filename: path, content: new Blob([content], { type: 'text/plain' }) })
+        return path
       } catch (error) {
-        console.error('Error running G-code:', error)
-        alert('Error running G-code: ' + error)
+        // DWC shows the upload error itself
+        console.error('nxt: stock preparation upload failed:', error)
+        return null
+      } finally {
+        this.saving = false
       }
+    },
+
+    askToRun() {
+      this.commitAll()
+      if (this.runBlocker === null) this.confirmRun = true
+    },
+
+    /** Save, then start it as a job, so that pausing and the job page work */
+    async run() {
+      this.confirmRun = false
+      if (this.runBlocker !== null) return
+      const path = await this.save()
+      if (path === null) return
+      await this.sendCode(`M32 "${path}"`)
+      this.$router.push('/Job/Status')
     },
 
     formatTime(seconds: number): string {
-      const mins = Math.floor(seconds / 60)
-      const secs = seconds % 60
-      return `${mins}m ${secs}s`
-    },
-
-    isMovementCommand(line: string): boolean {
-      const trimmed = line.trim()
-      // Only G0, G1, G2, G3 movement commands are clickable
-      return /^(G0|G1|G2|G3)\s/.test(trimmed)
-    },
-
-    onLineSelectedFrom3D(lineNumber: number, isShiftKey: boolean = false) {
-      // Update highlighted line from 3D viewer click
-      if (lineNumber >= 0 && lineNumber < this.gcodeLines.length) {
-        if (isShiftKey && this.lastClickedLine !== null) {
-          // Range select - select all lines between last clicked and current
-          const start = Math.min(this.lastClickedLine, lineNumber)
-          const end = Math.max(this.lastClickedLine, lineNumber)
-          this.highlightedGcodeLines = []
-          for (let i = start; i <= end; i++) {
-            this.highlightedGcodeLines.push(i)
-          }
-          // Don't update lastClickedLine on shift-click to preserve anchor
-        } else {
-          // Single select
-          this.highlightedGcodeLines = [lineNumber]
-          this.lastClickedLine = lineNumber
-        }
-      }
-    },
-
-    onLinesSelectedFromOverlay(lineNumbers: number[]) {
-      // Update selection from overlay clicks
-      this.highlightedGcodeLines = lineNumbers
-      if (lineNumbers.length > 0) {
-        this.lastClickedLine = lineNumbers[lineNumbers.length - 1]
-      }
-    },
+      return `${Math.floor(seconds / 60)}m ${seconds % 60}s`
+    }
   }
 })
 </script>
@@ -1353,14 +917,14 @@ export default defineNxtComponent({
   width: 100%;
 }
 
-.toolpath-preview-placeholder {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  align-items: center;
-  padding: 40px;
-  background: #263238;
-  border-radius: 4px;
+/* The "Experimental" heading: Vuetify's default is larger than the page title */
+.nxt-stock-preparation-panel :deep(.v-alert-title) {
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.nxt-sp-preview-heading {
+  min-height: 28px; /* so the preview doesn't move when the Pending chip appears */
 }
 
 .toolpath-preview-container {
@@ -1368,6 +932,7 @@ export default defineNxtComponent({
   border-radius: 4px;
   overflow: hidden;
   background: #eceff1;
+  color: #37474f;
   display: flex;
   justify-content: center;
   align-items: center;
@@ -1393,75 +958,28 @@ export default defineNxtComponent({
   stroke: #00897b;
 }
 
-.toolpath-preview {
-  display: block;
+.nxt-sp-svg-origin {
+  fill: #c62828;
+  font-size: 14px;
+  font-weight: 700;
 }
 
-.code-preview {
-  font-family: 'Courier New', monospace;
-  font-size: 12px;
+.nxt-sp-svg-origin-axes {
+  fill: none;
+  stroke: #c62828;
+  stroke-width: 3;
 }
 
-.gcode-lines-container {
-  font-family: 'Courier New', monospace;
-  font-size: 12px;
-  max-height: 400px;
-  overflow-y: auto;
-  border: 1px solid rgba(0, 0, 0, 0.12);
-  border-radius: 4px;
+/* In the preview's background colour, so the mark stands out from the lines under it */
+.nxt-sp-svg-origin-halo {
+  fill: none;
+  stroke: #eceff1;
+  stroke-width: 6;
 }
 
-.gcode-line {
-  display: flex;
-  padding: 2px 8px;
-  white-space: pre;
-  line-height: 1.5;
-}
-
-.gcode-line.even-line {
-  background-color: rgba(0, 0, 0, 0.02);
-}
-
-.gcode-line.odd-line {
-  background-color: rgba(0, 0, 0, 0.04);
-}
-
-.gcode-line.clickable-line {
-  cursor: pointer;
-}
-
-.gcode-line.clickable-line:hover {
-  background-color: rgba(33, 150, 243, 0.1) !important;
-}
-
-.gcode-line.highlighted-line {
-  background-color: rgba(255, 235, 59, 0.3) !important;
-  font-weight: bold;
-}
-
-/* Pending edit indicator in inputs */
-.nxt-stock-preparation-panel .v-input__append-outer .mdi-timer-sand {
-  color: #FFC107; /* amber */
-}
-
-.line-number {
-  display: inline-block;
-  min-width: 40px;
-  text-align: right;
-  margin-right: 12px;
-  color: rgba(255, 255, 255, 0.4);
-  user-select: none;
-}
-
-.theme--light .line-number {
-  color: rgba(0, 0, 0, 0.4);
-}
-
-.line-content {
-  flex: 1;
-}
-
-.v-stepper {
-  box-shadow: none !important;
+.nxt-sp-svg-origin text {
+  paint-order: stroke;
+  stroke: #eceff1;
+  stroke-width: 4;
 }
 </style>

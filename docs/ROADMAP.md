@@ -170,12 +170,12 @@ This phase focuses on completing the tool change system and advanced features. *
     *   Design documentation: `docs/CALIBRATION.md` (macros not yet implemented).
 
 5.  **Stock Preparation UI (Issue #34):** ✅
-    *   Panel: `ui/src/components/panels/StockPreparationPanel.vue` (facing toolpaths, worker-backed generation).
+    *   Panel: `ui/src/components/panels/StockPreparationPanel.vue`, the Stock Preparation tab on the nxt page (facing toolpaths).
     *   Algorithms: `ui/src/utils/toolpath.ts` — rectilinear, zigzag, spiral; rectangular and circular stock.
     *   Preview: 2D **SVG** plan view (rapids vs cuts) via `ui/src/utils/stockPreparationSvgPreview.ts`; 3D viewer stays off for plugin stability.
-    *   G-code: `ui/src/utils/gcode.ts` (M3.9/M5.9-style headers, metadata, validation).
+    *   G-code: `ui/src/utils/gcode.ts` (M3.9/M5.9-style headers, validation), checked by simulating the programs in `dist/check-stock-prep.mjs`.
     *   Parameters: tool radius, stock size/origin, pattern angle, stepover/stepdown, depth, feeds, spindle speed, finishing options.
-    *   Save to SD (`/rr_upload`) and run via `M98 P"..."`; form validation and `validateGCodeParameters`.
+    *   Save to SD with DWC's upload and run as a job (`M32`); form validation and `validateGCodeParameters`.
     *   Design and parameters: `docs/STOCK_PREPARATION.md`.
 
 ---
