@@ -246,7 +246,7 @@ All calculations are performed in a normalized coordinate space and transformed 
 - **Angle:** the passes are laid out at the pattern angle and clipped to the region, not rotated as a block, so any angle covers the whole face.
 - **Rectilinear:** every pass goes the same way, with a retract between them.
 - **Zigzag:** back and forth without lifting. The joins follow the edge of the region: straight lines for rectangular stock, arcs for round stock.
-- **Spiral:** an Archimedean spiral of straight segments around the stock's centre, to half a tool radius from the middle. On rectangular stock the tool lifts over the parts outside the region. Inside out has to plunge into the middle, so it needs a centre-cutting tool.
+- **Spiral:** an Archimedean spiral of straight segments around the stock's centre, to half a tool radius from the middle. On rectangular stock the parts outside the region are skipped with a rapid at cutting height along the region's edge, 1 mm clear of the stock. Staying inside the stock, the tool lifts for them instead. Inside out has to plunge into the middle, so it needs a centre-cutting tool.
 
 ### 3.3 Z Levels
 

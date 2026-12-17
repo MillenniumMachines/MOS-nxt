@@ -209,7 +209,7 @@ function straightPasses(
   return passes
 }
 
-/** Move builders for one Z level. Rapids between cuts are always at the safe height above the stock top. */
+/** Move builders for one Z level. Rapids are at the safe height above the stock top, except `rapidTo`. */
 function levelMoves(params: ToolpathGenerationParams, depth: number) {
   const { cutting, feeds } = params
   const safeZ = cutting.zOffset + cutting.safeZHeight
@@ -226,6 +226,8 @@ function levelMoves(params: ToolpathGenerationParams, depth: number) {
       add(p, depth, feeds.z, 'linear')
     },
     cutTo: (p: XY) => add(p, depth, feeds.xy, 'linear'),
+    /** Without lifting: only for a move that's clear of the stock */
+    rapidTo: (p: XY) => add(p, depth, 0, 'rapid'),
     arcTo(p: XY, centre: XY) {
       const cross = (at.x - centre.x) * (p.y - centre.y) - (at.y - centre.y) * (p.x - centre.x)
       add(p, depth, feeds.xy, 'arc', { i: centre.x - at.x, j: centre.y - at.y, clockwise: cross < 0 })
@@ -276,7 +278,10 @@ export function generateZigzagPattern(params: ToolpathGenerationParams): Toolpat
   })
 }
 
-/** A spiral around the stock's centre, lifting over the parts that fall outside rectangular stock. */
+/**
+ * A spiral around the stock's centre. On rectangular stock, the parts outside the region are skipped
+ * with a rapid along the region's edge.
+ */
 export function generateSpiralPattern(params: ToolpathGenerationParams): ToolpathPoint[][] {
   const { stock, cutting, pattern } = params
   const face = buildFace(stock, cutting)
@@ -314,10 +319,18 @@ export function generateSpiralPattern(params: ToolpathGenerationParams): Toolpat
       const seg = face.arcRadius !== null ? { a: prev, b: next } : face.clip(prev, next)
       prev = next
       if (!seg) continue
-      if (!lowered || !moves.isAt(seg.a)) {
-        if (lowered) moves.retract()
+      if (!lowered) {
         moves.plungeAt(seg.a)
         lowered = true
+      } else if (!moves.isAt(seg.a)) {
+        // The spiral never reaches the region's corners, so it comes back in on the side it left
+        // by. Past the edges that side is clear of the stock; staying inside, it's on the stock.
+        if (cutting.clearStockExit) {
+          moves.rapidTo(seg.a)
+        } else {
+          moves.retract()
+          moves.plungeAt(seg.a)
+        }
       }
       moves.cutTo(seg.b)
     }

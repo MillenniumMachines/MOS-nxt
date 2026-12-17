@@ -4,7 +4,7 @@
  * Each program is parsed line by line and cut into a height map of the stock, so the checks are
  * about what the machine would do, not how the path was built:
  *   - the first XY move happens with Z raised, not at clearance height (nxt parks over the toolsetter)
- *   - no rapid goes sideways below the safe height above the stock top
+ *   - below the safe height above the stock top, no rapid goes sideways through or over the stock
  *   - nothing cuts below the total depth
  *   - with "clear stock exit" on, the whole face reaches the total depth and no plunge touches the
  *     stock (except an inside-out spiral, which has to start in the middle), also when the stock is
@@ -113,7 +113,9 @@ export interface Report {
   /** How far in from the stock's edge anything is left uncut */
   uncutDepth: number
   lowestCut: number
+  /** Sideways rapids below the safe height that touch the stock */
   lowRapids: string[]
+  plunges: number
   descendsBeforeXY: boolean
   plungesInStock: string[]
   rightShare: number
@@ -127,7 +129,7 @@ export function simulate(gcode: string, p: ToolpathGenerationParams): Report {
   const cells = stockCells(p, p.cutting.clearStockExit ? OVERSIZE : 0)
   const moves = parseMoves(gcode)
   const rep: Report = {
-    uncut: 0, uncutDepth: 0, lowestCut: Infinity, lowRapids: [], descendsBeforeXY: false, plungesInStock: [], rightShare: 0
+    uncut: 0, uncutDepth: 0, lowestCut: Infinity, lowRapids: [], plunges: 0, descendsBeforeXY: false, plungesInStock: [], rightShare: 0
   }
   let right = 0
   let left = 0
@@ -140,12 +142,19 @@ export function simulate(gcode: string, p: ToolpathGenerationParams): Report {
     const dy = m.to.y - m.from.y
     const sideways = Math.hypot(dx, dy) > EPS
     if (m.cmd === 'G0') {
-      if (sideways && Math.min(m.from.z, m.to.z) < safe - EPS) rep.lowRapids.push(m.line)
+      if (sideways && Math.min(m.from.z, m.to.z) < safe - EPS) {
+        const onStock = (c: Cell) => {
+          const t = Math.max(0, Math.min(1, ((c.x - m.from.x) * dx + (c.y - m.from.y) * dy) / (dx * dx + dy * dy)))
+          return Math.hypot(c.x - m.from.x - t * dx, c.y - m.from.y - t * dy) <= R
+        }
+        if (cells.some(onStock)) rep.lowRapids.push(m.line)
+      }
       continue
     }
     const z = Math.min(m.from.z, m.to.z)
     rep.lowestCut = Math.min(rep.lowestCut, z)
     const plunge = m.to.z < m.from.z - EPS
+    if (plunge) rep.plunges++
     for (const [x1, y1, x2, y2] of pieces(m)) {
       const px = x2 - x1
       const py = y2 - y1
@@ -252,13 +261,16 @@ for (const [sName, stock] of stocks) {
           const name = `${sName}, ${pName}, ${cName}, ${millingDirection}, ${clearStockExit ? 'exits' : 'stays inside'}`
           const rep = simulate(program(p), p)
           check(`${name}: first XY move is made with Z raised`, () => assert.equal(rep.descendsBeforeXY, false))
-          check(`${name}: no sideways rapid below safe Z`, () => assert.equal(rep.lowRapids.length, 0, rep.lowRapids[0]))
+          check(`${name}: no low rapid through the stock`, () => assert.equal(rep.lowRapids.length, 0, rep.lowRapids[0]))
           check(`${name}: never below total depth`, () =>
             assert.ok(rep.lowestCut >= p.cutting.zOffset - p.cutting.totalDepth - EPS, `cut to ${rep.lowestCut}`))
           if (clearStockExit) {
             check(`${name}: whole face cut`, () => assert.equal(rep.uncut, 0, `${(rep.uncut * 100).toFixed(1)}% left uncut`))
             const levels = pattern.spiralDirection === 'inside-out' ? calculateZLevels(p.cutting).length : 0
             check(`${name}: plunges clear of the stock`, () => assert.equal(rep.plungesInStock.length, levels, rep.plungesInStock[0]))
+            if (pattern.type === 'spiral') {
+              check(`${name}: stays down`, () => assert.equal(rep.plunges, calculateZLevels(p.cutting).length))
+            }
             // A narrow cut is all on one side of the tool, so it shows the milling direction
             if (cName === '30%' && pattern.type !== 'zigzag') {
               check(`${name}: milling direction`, () =>
