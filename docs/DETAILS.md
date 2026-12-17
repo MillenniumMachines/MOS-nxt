@@ -508,10 +508,8 @@ In nxt, **“skew” means in-plane workpiece rotation vs machine +X**, not mach
     *   Checks if `global.mosFeatCoolantControl` is enabled. If not, the macro exits silently.
     *   Executes `M400` to wait for all movement to stop before adjusting coolant outputs.
     *   A `restore` variable is set to `true` if `R1` is present.
-    *   For each configured coolant output (air, mist, flood, identified by `global.mosCAID`, `global.mosCMID`, `global.mosCFID` respectively):
-        *   If `restore` is `true`, the output is set to its previously saved state (`global.mosPS[pinID]`).
-        *   Otherwise, the output is set to `S0` (off).
-    *   The `M42` command is used to control the state of the general-purpose output pins.
+    *   Without `R1`, `nxt-coolant-pulse-stop.g` clears the mist and flood requests and switches the air, mist and flood outputs off.
+    *   With `R1`, mist and flood are requested again if their outputs were on when `pause.g` saved them in `global.nxtPinStates`, so pulsing carries on too. If air blast was on, it runs `M7.1`.
 
 ### M9999: RELOAD MOS
 
