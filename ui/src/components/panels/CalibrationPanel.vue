@@ -185,7 +185,7 @@
                   <v-btn
                     block
                     variant="tonal"
-                    :disabled="uiFrozen || !isConnected || !deltaMachineSet"
+                    :disabled="uiFrozen || !isConnected || !deltaMachineSet || busy != null"
                     :loading="saving"
                     @click="saveCalibration"
                   >
@@ -726,7 +726,8 @@ import {
   farCornerVerdict,
   exactStepsPerMm,
   measurementWait,
-  changedSinceStart,
+  appliedCalValues,
+  backlashDealtWith,
   type NxtBlockResult,
   type NxtBlockSizes,
   type NxtCalNotice,
@@ -891,15 +892,20 @@ export default defineNxtComponent({
       })
       return { steps, backlash }
     },
-    /** Steps/mm applied and not saved: this session's, and any M92 sent by hand. */
+    /** Steps/mm applied and not saved: this session's, and any M92 sent by hand (the later one). */
     appliedSteps(): Partial<Record<Axis3 | 'A', number>> {
-      const hand = changedSinceStart<Axis3>(this.liveSteps, this.calBaseline.steps, this.session.pendingSteps, 0.005)
-      return { ...hand, ...this.session.pendingSteps }
+      return appliedCalValues<Axis3 | 'A'>(this.liveSteps, this.calBaseline.steps, this.session.pendingSteps, 0.005)
     },
-    /** Backlash applied and not saved: this session's, and any M425 sent by hand. */
+    /** Backlash applied and not saved: this session's, and any M425 sent by hand (the later one). */
     appliedBacklash(): Partial<Record<Axis3, number>> {
-      const hand = changedSinceStart<Axis3>(this.liveBacklash, this.calBaseline.backlash, this.session.pendingBacklash, 0.0005)
-      return { ...hand, ...this.session.pendingBacklash }
+      return appliedCalValues<Axis3>(this.liveBacklash, this.calBaseline.backlash, this.session.pendingBacklash, 0.0005)
+    },
+    /** The deflection applied and not saved, while the machine still has it: a restart brings back the saved one. */
+    appliedDeflection(): number[] | null {
+      const p = this.session.pendingDeflection
+      const live = this.liveDeflection
+      if (p == null || live == null) return null
+      return [0, 1].every((i) => Math.abs((live[i] ?? 0) - p[i]) < 0.0001) ? p : null
     },
     deflectionSet(): boolean {
       const d = this.liveDeflection
@@ -1095,7 +1101,7 @@ export default defineNxtComponent({
       for (const a of AXES3) {
         if (this.appliedBacklash[a] != null) out.push(this.t('list.backlash', { axis: a }))
       }
-      if (this.session.pendingDeflection != null) out.push(this.t('list.deflection'))
+      if (this.appliedDeflection != null) out.push(this.t('list.deflection'))
       if (this.blockSizesChanged) out.push(this.t('list.blockSizes'))
       return out
     },
@@ -1184,7 +1190,8 @@ export default defineNxtComponent({
       return round(this.backlashResult?.backlash ?? 0, 3)
     },
     backlashApplied(): boolean {
-      return this.backlashResult != null && Math.abs(this.liveBacklash[this.session.backlashAxis] - this.backlashProposed) < 0.0005
+      const run = this.backlashRun
+      return run != null && backlashDealtWith(this.backlashProposed, run.savedM425, this.liveBacklash[this.session.backlashAxis])
     },
     backlashRows(): NxtCalChangeRow[] {
       if (this.backlashResult == null) return []
@@ -1469,7 +1476,7 @@ export default defineNxtComponent({
           return { text: this.t('chip.optional'), color: 'grey' }
         case '2':
           if (s.blockP1 != null) return { text: this.t('chip.measured'), color: 'info' }
-          if (s.pendingDeflection != null) return { text: this.t('chip.applied'), color: 'warning' }
+          if (this.appliedDeflection != null) return { text: this.t('chip.applied'), color: 'warning' }
           return this.deflectionSet && this.basisState !== 'stale'
             ? { text: this.t('chip.done'), color: 'success' }
             : { text: this.t('chip.toDo'), color: 'warning' }
@@ -1525,7 +1532,7 @@ export default defineNxtComponent({
       let state: NxtCalStatusCell['state']
       if (!this.deflectionSet) state = 'notMeasured'
       else if (this.basisState === 'stale') state = 'stale'
-      else if (this.session.pendingDeflection != null) state = 'applied'
+      else if (this.appliedDeflection != null) state = 'applied'
       else state = 'saved'
       return { text: v == null ? '—' : `${this.fmt(v, 3)} mm`, state, editable: true }
     },
@@ -1618,10 +1625,21 @@ export default defineNxtComponent({
       r.stepsZ = exactStepsPerMm(r.stepsZ, known('Z'))
       return parsed
     },
-    /** Send a code that changes a setting; a reply with an error throws. */
-    async sendSetting(code: string): Promise<void> {
+    /**
+     * Send an M92 or M425 and wait until the machine shows the new values: until then the old ones
+     * would look like values set by hand. A reply with an error throws.
+     */
+    async sendSetting(code: string, live: 'liveSteps' | 'liveBacklash', values: Partial<Record<Axis3, number>>): Promise<void> {
       const error = macroReplyError(await this.sendCode(code))
       if (error) throw new Error(`${code}: ${error}`)
+      const tol = live === 'liveSteps' ? 0.005 : 0.0005
+      const axes = Object.keys(values) as Axis3[]
+      await this.waitFor(() => axes.every((a) => Math.abs((this[live][a] ?? 0) - (values[a] ?? 0)) <= tol + 1e-9), 5000)
+    },
+    /** The applied deflection, kept for Save once the machine shows it (until then Save would write the old one). */
+    async keepAppliedDeflection(d: number[]): Promise<void> {
+      this.session.pendingDeflection = d
+      await this.waitFor(() => this.appliedDeflection != null, 5000)
     },
     async runBacklash(verify: boolean) {
       const axis = this.session.backlashAxis
@@ -1657,7 +1675,7 @@ export default defineNxtComponent({
       if (!(value >= 0)) return
       this.busy = 'apply'
       try {
-        await this.sendSetting(`M425 ${axis}${value}`)
+        await this.sendSetting(`M425 ${axis}${value}`, 'liveBacklash', { [axis]: value })
         this.session.pendingBacklash[axis] = value
         this.show(`${this.t('chip.applied')}: ${this.t('card.rowBacklash', { axis })} ${this.fmt(value, 3)} mm`, 'success')
       } catch (e: any) {
@@ -1717,7 +1735,7 @@ export default defineNxtComponent({
       this.busy = 'apply'
       try {
         const m92 = (Object.keys(steps) as Array<'X' | 'Y'>).map((a) => `${a}${steps[a]}`).join(' ')
-        if (m92) await this.sendSetting(`M92 ${m92}`)
+        if (m92) await this.sendSetting(`M92 ${m92}`, 'liveSteps', steps)
         for (const a of Object.keys(steps) as Array<'X' | 'Y'>) this.session.pendingSteps[a] = steps[a]
         if (dTick.X || dTick.Y) {
           const d = [
@@ -1741,7 +1759,7 @@ export default defineNxtComponent({
             formatCalNumberVector(deflectionBasisToVector({ stepsX: sx, stepsY: sy, backlashX: bx, backlashY: by })),
             send
           )
-          this.session.pendingDeflection = d
+          await this.keepAppliedDeflection(d)
         }
         clearBlockPositions(this.session)
         this.show(this.t('chip.applied'), 'success')
@@ -1775,7 +1793,7 @@ export default defineNxtComponent({
       const v = round(r.newSteps, 3)
       this.busy = 'apply'
       try {
-        await this.sendSetting(`M92 Z${v}`)
+        await this.sendSetting(`M92 Z${v}`, 'liveSteps', { Z: v })
         this.session.pendingSteps.Z = v
         this.session.zMeas = null
         this.show(`${this.t('chip.applied')}: ${this.t('card.rowSteps', { axis: 'Z' })} ${this.fmt(v, 3)}`, 'success')
@@ -1834,10 +1852,10 @@ export default defineNxtComponent({
       this.busy = 'typed'
       try {
         if (e.kind === 'steps') {
-          await this.sendSetting(`M92 ${e.axis}${v}`)
+          await this.sendSetting(`M92 ${e.axis}${v}`, 'liveSteps', { [e.axis]: v })
           this.session.pendingSteps[e.axis] = v
         } else if (e.kind === 'backlash') {
-          await this.sendSetting(`M425 ${e.axis}${v}`)
+          await this.sendSetting(`M425 ${e.axis}${v}`, 'liveBacklash', { [e.axis]: v })
           this.session.pendingBacklash[e.axis] = v
         } else {
           // A typed deflection is right for the machine as it is now: that axis's basis is the
@@ -1856,7 +1874,7 @@ export default defineNxtComponent({
                 : { ...prev, stepsY: live.stepsY, backlashY: live.backlashY }
             await ensureSetFirmwareGlobal('nxtProbeDeflectionBasis', formatCalNumberVector(deflectionBasisToVector(b)), send)
           }
-          this.session.pendingDeflection = d
+          await this.keepAppliedDeflection(d)
         }
         this.closeTyped()
       } catch (err: any) {
@@ -1956,10 +1974,8 @@ export default defineNxtComponent({
         draft.nxtCalSteps = mergeCalAxisVector(draft.nxtCalSteps, this.appliedSteps)
         draft.nxtCalBacklash = mergeCalAxisVector(draft.nxtCalBacklash, this.appliedBacklash)
       }
-      if (this.session.pendingDeflection != null) {
-        const p = this.session.pendingDeflection
-        draft.nxtProbeDeflection = [p[0], p[1], 0]
-      }
+      const d = this.appliedDeflection
+      if (d != null) draft.nxtProbeDeflection = [d[0], d[1], 0]
     },
     /**
      * After Save, set the saved steps/backlash live too. Configuration (its form follows these globals),

@@ -37,7 +37,7 @@ Do them in this order. The probe deflection depends on the backlash compensation
 The table at the top of the tab shows each axis's steps/mm (with the platform's nominal value), backlash and probe deflection, each with its state:
 
 - **From config.g**: the value the machine started with.
-- **Applied, not saved**: changed in this session, by the panel or by an `M92` / `M425` sent by hand since the machine started. It's lost at the next restart unless you Save, and Save keeps it.
+- **Applied, not saved**: changed in this session, by the panel or by an `M92` / `M425` sent by hand since the machine started, whichever came last. It's lost at the next restart unless you Save, and Save keeps it.
 - **Saved**: matches what Save stored.
 - **Out of date** (deflection only): steps/mm or backlash changed since it was measured.
 - **Not measured** (deflection only): still unset or the factory zero.

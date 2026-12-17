@@ -554,6 +554,15 @@ export function backlashCheckVerdict(measuredM: number, checkM: number, applied:
   return { verdict: 'tooLarge', proposed: Math.max(0, applied - Math.abs(checkM)) }
 }
 
+/**
+ * Is a measured backlash dealt with, so the panel needn't offer it? Yes once the compensation isn't
+ * what it was when measured: the measured value was applied, or a better one since (the Check's
+ * proposal, a typed value, an M425), which offering the measured value again would only undo.
+ */
+export function backlashDealtWith(measured: number, before: number, live: number): boolean {
+  return Math.abs(live - measured) < 0.0005 || Math.abs(live - before) >= 0.0005
+}
+
 /** What a passing Check shows: the pairs' average (which decides) and the largest pair, both unsigned. */
 export function backlashCheckFigures(run: { m: number; min: number; max: number }): { avg: number; largest: number } {
   return { avg: Math.abs(run.m), largest: Math.max(Math.abs(run.min), Math.abs(run.max)) }
@@ -736,24 +745,27 @@ export function measurementWait(s: {
 }
 
 /**
- * Axes whose live value differs from what the machine started with (global.nxtCalAtStart) and
- * that aren't already applied in the session: an M92 or M425 sent by hand. They count as applied,
- * so the status table shows them and Save keeps them. Without start values, nothing.
+ * Steps/mm or backlash applied and not saved: what the panel applied (pending), or an M92 or M425
+ * sent by hand. The status table shows them and Save keeps them. The machine's live value decides:
+ * - at the pending value: that one, exact (live steps/mm are rounded to 2 decimals, hence tol);
+ * - anywhere else but the start value: the live one, sent by hand later;
+ * - at the start value (the saved one, see calBaseline): nothing. A pending value the machine no
+ *   longer has was set back by hand or lost in a restart, so Save mustn't write it.
  */
-export function changedSinceStart<K extends string>(
+export function appliedCalValues<K extends string>(
   live: Partial<Record<K, number | null>>,
   start: Partial<Record<K, number | null>> | null,
   pending: Partial<Record<K, number | null | undefined>>,
   tol: number
 ): Partial<Record<K, number>> {
   const out: Partial<Record<K, number>> = {}
-  if (start == null) return out
-  for (const k of Object.keys(live) as K[]) {
+  const num = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x)
+  for (const k of Object.keys({ ...live, ...pending }) as K[]) {
     const v = live[k]
-    const s0 = start[k]
-    if (typeof v !== 'number' || typeof s0 !== 'number' || !Number.isFinite(v) || !Number.isFinite(s0)) continue
-    if (pending[k] != null) continue
-    if (Math.abs(v - s0) > tol) out[k] = v
+    const p = pending[k]
+    const s0 = start?.[k]
+    if (num(p) && (!num(v) || Math.abs(v - p) <= tol + 1e-9)) out[k] = p
+    else if (num(v) && (num(s0) ? Math.abs(v - s0) > tol : num(p))) out[k] = v
   }
   return out
 }
@@ -1190,18 +1202,31 @@ function runBlockAndBacklashSelfTest(): void {
     throw new Error('measurementWait: a halted or switched-off board has stopped')
   }
 
-  // Steps/mm and backlash changed since the machine started (M92 / M425 by hand) count as applied.
+  // Steps/mm and backlash applied here, or changed since the start by hand (M92 / M425), are kept by Save.
+  const applied = (what: string, got: object, want: object) => {
+    if (JSON.stringify(got) !== JSON.stringify(want)) {
+      throw new Error(`appliedCalValues: ${what}: ${JSON.stringify(got)}, not ${JSON.stringify(want)}`)
+    }
+  }
   const start = { X: 798.79, Y: 798.84, Z: 798.7 }
   const now = { X: 798.79, Y: 798.95, Z: 798.7 }
-  const ch = changedSinceStart(now, start, {}, 0.005)
-  if (Object.keys(ch).join() !== 'Y' || ch.Y !== 798.95) throw new Error('changedSinceStart: the changed axis')
-  if (Object.keys(changedSinceStart(now, start, { Y: 798.95 }, 0.005)).length !== 0) {
-    throw new Error('changedSinceStart: a pending value is already applied')
-  }
-  if (Object.keys(changedSinceStart({ X: 0.14, Y: 0.08 }, { X: 0, Y: 0.08 }, {}, 0.0005)).join() !== 'X') {
-    throw new Error('changedSinceStart: M425 X set by hand')
-  }
-  if (Object.keys(changedSinceStart(now, null, {}, 0.005)).length !== 0) {
-    throw new Error('changedSinceStart: no start values (older nxt.g) means nothing to tell')
+  applied('only the changed axis', appliedCalValues(now, start, {}, 0.005), { Y: 798.95 })
+  applied('the exact value, not the rounded live one', appliedCalValues(now, start, { Y: 798.945 }, 0.005), { Y: 798.945 })
+  applied('M425 by hand', appliedCalValues({ X: 0.14, Y: 0.08 }, { X: 0, Y: 0.08 }, {}, 0.0005), { X: 0.14 })
+  applied('M425 by hand after an Apply', appliedCalValues({ X: 0.072 }, { X: 0.14 }, { X: 0.067 }, 0.0005), { X: 0.072 })
+  applied('set back to the saved value by hand after an Apply', appliedCalValues({ X: 0.072 }, { X: 0.072 }, { X: 0.1 }, 0.0005), {})
+  applied('A, which has no start value', appliedCalValues({ A: 88.89 }, start, { A: 88.8889 }, 0.005), { A: 88.8889 })
+  applied('A by hand after an Apply', appliedCalValues({ A: 90 }, start, { A: 88.8889 }, 0.005), { A: 90 })
+  applied('no live value yet', appliedCalValues({}, start, { X: 799 }, 0.005), { X: 799 })
+  applied('no start values (older nxt.g)', appliedCalValues(now, null, { X: 798.786 }, 0.005), { X: 798.786 })
+
+  // The measured backlash is offered until the compensation has changed, not again after a better value.
+  for (const [what, measured, before, live, want] of [
+    ['just measured', 0.067, 0.14, 0.14, false],
+    ['applied', 0.067, 0.14, 0.067, true],
+    ["the Check's proposal or a typed value applied after it", 0.067, 0.14, 0.072, true],
+    ['already the value in use', 0.067, 0.067, 0.067, true]
+  ] as Array<[string, number, number, number, boolean]>) {
+    if (backlashDealtWith(measured, before, live) !== want) throw new Error(`backlashDealtWith: ${what}`)
   }
 }
