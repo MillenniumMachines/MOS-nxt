@@ -1,7 +1,8 @@
 name: Checks
 
 # Code checks. Skipped when a push or PR changes only docs; the checks that read
-# docs (naming, line endings) are in repo-checks.yml, which always runs.
+# docs (naming, line endings, removed calibration codes) are in repo-checks.yml,
+# which always runs.
 on:
   push:
     branches:
@@ -168,9 +169,6 @@ jobs:
 
       - name: Check the Calibration panel session (v1 migration, round trip, macro results)
         run: node dist/check-cal-session.mjs
-
-      - name: Check nothing refers to G9000, M5015, M5018 or the travel-table backlash
-        run: node dist/check-cal-removed.mjs
 
   rotation-skew-math:
     name: Rotation skew math

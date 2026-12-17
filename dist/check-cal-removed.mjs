@@ -6,7 +6,8 @@
  *
  * Pinned:
  *   - The removed files don't exist.
- *   - Nothing in macros/, ui/src/, docs/, GCODE.md or README.md names any of them.
+ *   - Nothing in macros/, ui/src/, docs/, GCODE.md or README.md names any of them, except
+ *     README.md's upgrade note that links #132: it tells people who call them that they're gone.
  *
  * Usage (from repo root): node dist/check-cal-removed.mjs
  * Exit 0 = pass, 1 = violations.
@@ -34,6 +35,8 @@ const REMOVED_NAMES =
 
 /** Folders and files to scan. */
 const SCAN = ["macros", "ui/src", "docs", "GCODE.md", "README.md"];
+/** README.md's upgrade note on the removals: the line that links this PR may name them. */
+const README_NOTE = /MOS-nxt\/pull\/132\)/;
 const TEXT_EXT = new Set([".g", ".ts", ".vue", ".json", ".md", ".mjs", ".js"]);
 
 for (const rel of REMOVED_FILES) {
@@ -55,7 +58,9 @@ function scan(rel) {
 	const lines = fs.readFileSync(abs, "utf8").split(/\r?\n/);
 	lines.forEach((line, i) => {
 		const m = line.match(REMOVED_NAMES);
-		if (m) failures.push(`${rel}:${i + 1}: refers to removed ${m[0]}`);
+		if (!m) return;
+		if (rel === "README.md" && README_NOTE.test(line)) return;
+		failures.push(`${rel}:${i + 1}: refers to removed ${m[0]}`);
 	});
 }
 
