@@ -44,6 +44,16 @@
         </div>
       </v-alert>
 
+      <v-alert
+        v-if="targetWcsDiffers"
+        type="warning"
+        density="compact"
+        variant="outlined"
+        class="mb-3"
+      >
+        {{ $t('plugins.nxt.panels.probingCycles.targetWcsDiffers', [wcsLabel(currentWorkplace), wcsLabel(targetWcs)]) }}
+      </v-alert>
+
       <v-row density="compact" class="mb-3">
         <v-col cols="12" sm="6">
           <v-select
@@ -476,10 +486,7 @@ import {
   resolveNxtProbeToolId
 } from '../../utils/nxtEnableProbe'
 import { formatToolLabelFromTools } from '../../utils/nxtLoadedToolStatus'
-import {
-  readNxtUiState,
-  writeNxtUiSelectedWcs
-} from '../../utils/nxtProbeResultsUi'
+import { writeNxtUiSelectedWcs } from '../../utils/nxtProbeResultsUi'
 
 interface CycleConfig {
   gcode: string
@@ -559,6 +566,8 @@ export default defineNxtComponent({
       formValid: false,
       executing: false,
       enableProbeBusy: false,
+      /** A Target WCS picked here that isn't the active one; null follows the machine (#146). */
+      pickedWcs: null as number | null,
       params: emptyCycleParams(),
       probingCycles: [
         { text: 'G6500 - Bore', value: 'G6500' },
@@ -677,14 +686,24 @@ export default defineNxtComponent({
     }
   },
   computed: {
+    // #146: Target WCS was the saved, shared nxtUiState.selectedWcs, so it stayed on G54 while a
+    // job ran on G55. It is now the machine's active WCS unless another is picked here. A pick
+    // isn't saved, and is dropped when the active WCS changes (a job, the console, M6520 after a
+    // probe). Saving the target didn't work: DWC loads its saved settings after connecting, and
+    // other panels write the shared value (bench, 12-16).
     targetWcs: {
-      get(): number {
-        const w = readNxtUiState(store.state.settings?.plugins)?.selectedWcs
-        return typeof w === 'number' && w >= 1 && w <= 9 ? w : 1
+      get(this: { pickedWcs: number | null; currentWorkplace: number }): number {
+        return this.pickedWcs ?? this.currentWorkplace
       },
-      set(v: number) {
+      set(this: { pickedWcs: number | null; currentWorkplace: number }, v: number) {
+        this.pickedWcs = v === this.currentWorkplace ? null : v
+        // Keep Workplace Origins' selected row and Probe Results' slot on it
         writeNxtUiSelectedWcs(v, store.state.settings?.plugins)
       }
+    },
+    /** Probing would set a WCS other than the machine's active one (#146). */
+    targetWcsDiffers(): boolean {
+      return this.isConnected && this.targetWcs !== this.currentWorkplace
     },
     touchProbeEnabled(): boolean {
       return isNxtFeatureTouchProbe(this.$store.state.machine.model.global)
@@ -742,11 +761,18 @@ export default defineNxtComponent({
     canExecute: {
       immediate: true,
       handler: 'emitCanExecute'
+    },
+    // A new active WCS replaces a WCS picked here (#146)
+    currentWorkplace() {
+      this.pickedWcs = null
     }
   },
   methods: {
     emitCanExecute(ok: boolean): void {
       this.$emit('can-execute', ok)
+    },
+    wcsLabel(n: number): string {
+      return this.wcsOptions[n - 1]?.text ?? `WCS${n}`
     },
     selectFace(n: number): void {
       this.params.face = n
@@ -789,26 +815,35 @@ export default defineNxtComponent({
         this.enableProbeBusy = false
       }
     },
-    async executeCycle() {
+    /**
+     * Run the selected cycle into `wcsArg` (1–9, from Workplace Origins' probe button), or into
+     * Target WCS. The Execute button passes its click event, which isn't a WCS.
+     */
+    async executeCycle(wcsArg?: unknown) {
       if (!this.canExecute || !this.selectedCycle) return
 
       this.executing = true
+      // Target WCS follows the machine, which can change during the cycle: report the one sent.
+      const wcs =
+        typeof wcsArg === 'number' && Number.isInteger(wcsArg) && wcsArg >= 1 && wcsArg <= 9
+          ? wcsArg
+          : this.targetWcs
 
       try {
-        const gcode = this.buildGcode()
+        const gcode = this.buildGcode(wcs)
         await this.sendCode(gcode)
         // U → table slot U-1; ProbeResultsPanel watches nxtUiState.selectedResultIndex
         writeNxtUiSelectedWcs(
-          this.targetWcs,
+          wcs,
           this.$store.state.settings?.plugins
         )
         let wcsNote = ''
         if (!this.guidedJogMode) {
           if (this.selectedCycle === 'G6510') {
             const faceName = this.surfaceFaceName(this.params.face)
-            wcsNote = `. WCS${this.targetWcs} set from the ${faceName.toLowerCase()} face; back at the start`
+            wcsNote = `. WCS${wcs} set from the ${faceName.toLowerCase()} face; back at the start`
           } else {
-            wcsNote = `. WCS${this.targetWcs} set; the probe is at the probed point`
+            wcsNote = `. WCS${wcs} set; the probe is at the probed point`
           }
         }
         this.$store.dispatch('machine/showMessage', {
@@ -824,15 +859,14 @@ export default defineNxtComponent({
         this.executing = false
       }
     },
-    buildGcode(): string {
+    buildGcode(wcs: number): string {
       if (!this.selectedCycle) return ''
 
       if (this.guidedJogMode && this.jogCapableCycles.includes(this.selectedCycle)) {
-        const wcs = this.targetWcs - 1
-        return `M5012\n${this.selectedCycle}.1 W${wcs}`
+        return `M5012\n${this.selectedCycle}.1 W${wcs - 1}`
       }
 
-      let gcode = `${this.selectedCycle} U${this.targetWcs}`
+      let gcode = `${this.selectedCycle} U${wcs}`
       gcode += ` Q${this.rotationPolicy}`
 
       if (this.selectedCycle === 'G6510') {

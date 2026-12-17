@@ -185,7 +185,7 @@ This document outlines the functionality of the legacy MillenniumOS User Interfa
     *   Inline edit of X/Y/Z (and A if visible) via `nxt-wcs-set.g` (`G10 L2` values; persist with `nxt-user-wcs-sync.g`).
     *   Read-only rotation from `global.nxtWPDeg`.
     *   Activate (`nxt-select-wcs.g`), run the configured probe cycle on that WCS, or clear (`nxt-wcs-clear.g` + `M5010`).
-    *   Selected row is shared `nxtUiState.selectedWcs` with Probing Cycles Target WCS and Probe Results Push to WCS.
+    *   Selected row is shared `nxtUiState.selectedWcs` with Probe Results Push to WCS. Probing Cycles writes it when a Target WCS is picked or a cycle runs, but doesn't read it: its Target WCS is the machine's active WCS unless another is picked there (not saved, and dropped when the active WCS changes), and it warns while they differ.
 *   **How it works:** Extends `BaseComponent.vue`. Highlights the active OM workplace separately from the selected row. Activate never sends `G{53+n}` (that would be G60 for WCS7).
 *   **Enabled Features:** Operators can inspect, type in, switch, probe into, and zero work offsets without leaving the Probing tab.
 

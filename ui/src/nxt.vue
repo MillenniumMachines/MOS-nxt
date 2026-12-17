@@ -347,11 +347,11 @@ export default defineNxtComponent({
     onCyclesCanExecute(ok: boolean): void {
       this.cyclesCanExecute = !!ok
     },
-    async onProbeWcs(_wcs: number): Promise<void> {
+    async onProbeWcs(wcs: number): Promise<void> {
       await this.$nextTick()
       const cycles = this.$refs.probingCycles as {
         canExecute?: boolean
-        executeCycle?: () => Promise<void>
+        executeCycle?: (wcs?: number) => Promise<void>
       } | undefined
       if (!cycles?.executeCycle) {
         return
@@ -363,7 +363,8 @@ export default defineNxtComponent({
         })
         return
       }
-      await cycles.executeCycle()
+      // The row's WCS: Probing Cycles' Target WCS is the active one unless picked there (#146)
+      await cycles.executeCycle(wcs)
     },
     onGotoCalibration() {
       this.activeTab = 'calibration'
