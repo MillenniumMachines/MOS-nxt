@@ -36,3 +36,7 @@ if { global.nxtCoolantMistID != null }
 set global.nxtCoolantFloodRequested = { var.floodOn }
 set global.nxtCoolantMistRequested = { var.mistOn }
 M98 P"nxt-coolant-pulse-arm.g"
+
+; nxt-coolant-pulse-arm.g knows only mist and flood, and turns the air off without mist (#152)
+if { global.nxtCoolantAirID != null && global.nxtPinStates[global.nxtCoolantAirID] > 0 }
+    M7.1
