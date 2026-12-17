@@ -15,7 +15,7 @@ Targets the **nxt v0.7.0** line. Implementation details and upstream FreeCAD beh
 | `machines/*.fcm` | — | machine definitions, see below |
 | `tools/compare_gcode.py` | — | semantic diff between the two posts' output |
 | `tools/post_cli.py` | — | post a job to G-code headlessly, without the GUI |
-| `test_nxt_machine.py` | — | tests for the machine post's MQTT telemetry and tool-number check, runs without FreeCAD |
+| `test_nxt_machine.py` | — | tests for the machine post's MQTT telemetry, tool names and tool-number check, runs without FreeCAD |
 
 ### Included machine definitions
 
@@ -180,6 +180,16 @@ The machine post checks this. The sanity report on the post dialog warns about a
 
 ---
 
+## Tool names
+
+`M4000` gives nxt each tool's name: the tool controller's label without `TC: `. If the tool in the spindle has that number but another name, nxt asks whether it's still the same cutter.
+
+FreeCAD numbers labels to keep them unique in a document, so a second job's controller for the same tool is `TC: 6mm Endmill001`, and a copy of `TC: Drill 5` is `TC: Drill 001`. The post gives such a copy the original's name if both have the same tool number, the same tool bit from the library and the same diameter. That also lets one job use a tool at two spindle speeds, with a copied controller. A name you type yourself is used as it is, unless it looks like one of these copies.
+
+If the original is deleted, the copies take the name of the one with the lowest number, so nxt asks once more.
+
+---
+
 ## MQTT telemetry (optional)
 
 The machine post can publish the job's progress to an MQTT broker as it runs: the tool to load, the tool in use and the next one, each tool's details, each operation and the cutting height. [MQTT telemetry from the posts](../MQTT.md) describes the topics, payloads and timing; they are the same as the Fusion 360 post's. It is off by default, and the board's firmware must support MQTT. The legacy FreeCAD post does not support it.
@@ -199,7 +209,7 @@ Posting fails with an error if `mqtt_telemetry` is on and the device ID or broke
 What is particular to the FreeCAD post:
 
 - **`job_file`** is the name of the file FreeCAD writes, worked out the same way FreeCAD names it. If that name is only a program number, such as `8910.gcode`, the document name is used instead. Set `mqtt_job_file` if you save under a different name or FreeCAD renames the file to avoid a clash.
-- **`tool_name`** is the tool controller's label without `TC: `. It's left out if the tool has no tool controller in the job.
+- **`tool_name`** is the tool controller's label without `TC: `, the same name as in `M4000` (see [Tool names](#tool-names)). It's left out if the tool has no tool controller in the job.
 - **`next_tool`** comes from the order of each output file's tool controllers. It's left out if a tool change doesn't fit that order.
 - A `T` word that repeats the loaded tool publishes nothing, because RRF ignores it.
 - **`op_name`** is the operation's label. For an operation with a dressup, it's the label of the operation the dressup wraps.
@@ -211,11 +221,12 @@ What is particular to the FreeCAD post:
 
 ## nxt-specific divergence from the MillenniumOS post
 
-This post tracks `millennium_os_machine_post.py` in the MillenniumOS repo so the two stay diffable. On the v0.7.0 line there is exactly **one** behavioural divergence.
+This post tracks `millennium_os_machine_post.py` in the MillenniumOS repo so the two stay diffable. On the v0.7.0 line there are **two** behavioural divergences.
 
 | Feature | Code | Status in nxt | Handling |
 |---|---|---|---|
 | Canned-cycle modals | `G80` / `G98` / `G99` | **implemented** (`macros/canned/`), unlike RRF/MillenniumOS | still dropped, for parity with `nxt_legacy_post.py`, which carries `_UNSUPPORTED = [98, 99]` and never emits G80 |
+| Tool names | `M4000 S` | asks whether the loaded tool is still the same cutter when its name changes | a copied tool controller gets the original's name, see [Tool names](#tool-names) |
 
 nxt's `G80.g` / `G98.g` / `G99.g` maintain real modal state (`global.nxtCannedCycle`, `global.nxtCannedRetractMode`), so emitting them may well be correct — but it is a behaviour change from what nxt users get today, and it needs validating against a drilling job on real hardware first. See `UNSUPPORTED_MODAL` in `nxt_machine_post.py`.
 

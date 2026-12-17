@@ -201,6 +201,52 @@ def nxt_tool_number_message(tools):
 
 
 # ----------------------------------------------------------------------
+# Tool names
+# ----------------------------------------------------------------------
+# M4000 asks whether the loaded tool is still the same cutter when its name
+# changes, so a tool needs the same name in every job. FreeCAD keeps labels unique
+# in a document: the next job's controller for "TC: 6mm Endmill" is labelled
+# "TC: 6mm Endmill001", and a copy of "TC: Drill 5" is "TC: Drill 001". When it splits
+# a controller for its ramp feeds, the label is the object's name, "TC__6mm_Endmill001".
+
+def _is_copy_label(label):
+    """True if FreeCAD may have made this label for a copy."""
+    return label.startswith("TC__") or re.search(r"\d{3}$", label) is not None
+
+
+def _label_stem(label):
+    """The part of a label that its copies share. Object names have _ for spaces and punctuation."""
+    return re.sub(r"\W", "_", label.rstrip("0123456789"))
+
+
+def _same_cutter(tc, other):
+    """True if two tool controllers have the same number and the same tool bit from the library."""
+    bit, other_bit = getattr(tc, "Tool", None), getattr(other, "Tool", None)
+    bit_id = getattr(bit, "ToolBitID", None)
+    return (
+        bool(bit_id)
+        and bit_id == getattr(other_bit, "ToolBitID", None)
+        and tc.ToolNumber == getattr(other, "ToolNumber", None)
+        # A tool bit can be changed in the document and keeps its ID.
+        and getattr(bit, "Diameter", None) == getattr(other_bit, "Diameter", None)
+    )
+
+
+def tool_name(tc, label):
+    """A tool's name: its controller's label without "TC: ", or for a copy, the original's."""
+    labels = [label]
+    if _is_copy_label(label):
+        labels += [
+            other.Label
+            for other in getattr(getattr(tc, "Document", None), "Objects", [])
+            if _same_cutter(tc, other) and _label_stem(other.Label) == _label_stem(label)
+        ]
+    # Without the original, every copy takes the name of the lowest number.
+    name = min(labels, key=lambda x: (_is_copy_label(x), x))
+    return name.replace("TC: ", "").strip()
+
+
+# ----------------------------------------------------------------------
 # MQTT tool telemetry (optional, off by default)
 # ----------------------------------------------------------------------
 # With mqtt_telemetry on, the preamble connects RRF's MQTT client to the broker
@@ -879,7 +925,7 @@ class NxtMachine(PostProcessor):
 
     @staticmethod
     def _tool_labels(postables):
-        """tool_number -> tool controller label (without "TC: "), first one wins."""
+        """tool_number -> tool_name(), first one wins."""
         tools: Dict[int, str] = {}
         for _section_name, sublist in postables:
             for item in sublist:
@@ -887,7 +933,7 @@ class NxtMachine(PostProcessor):
                     continue
                 number = item.data.get("tool_number")
                 if number is not None:
-                    tools.setdefault(int(number), item.label.replace("TC: ", "").strip())
+                    tools.setdefault(int(number), tool_name(item.source, item.label))
         return tools
 
     def _check_tool_numbers(self, postables):
@@ -952,7 +998,7 @@ class NxtMachine(PostProcessor):
                     continue
 
                 radius = float(tool.Diameter.getValueAs("mm")) / 2.0
-                name = item.label.replace("TC: ", "").strip()
+                name = tool_name(tc, item.label)
 
                 if number in tools and tools[number]["name"] != name:
                     raise ValueError(

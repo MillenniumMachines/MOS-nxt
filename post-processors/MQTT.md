@@ -52,7 +52,7 @@ M118 P6 S"{""event"":""change"",""tool_number"":48,""tool_name"":""6mm Endmill""
 
 - **`load`** is the tool to put in. The `M400` before it makes it arrive when the machine stops for the change, so a display can show the tool to load while the machine waits. It has no `next_tool`.
 - **`start`** follows the `T` word of the file's first tool, without `previous_tool`. **`change`** follows each later one.
-- **`tool_name`** is the tool's name as the post's `M4000` tool definition has it: the FreeCAD tool controller label without `TC: `, or the Fusion tool description. It's cut to 32 characters, without the characters RRF strings can't hold, and left out when the post has no name for the tool.
+- **`tool_name`** is the tool's name as the post's `M4000` tool definition has it: the FreeCAD tool controller label without `TC: ` (for a copied controller, the original's), or the Fusion tool description. It's cut to 32 characters, without the characters RRF strings can't hold, and left out when the post has no name for the tool.
 - **`next_tool`** is the next different tool the file changes to, so a display can show which tool to get ready. It's `null` after the file's last tool change, and left out when the post can't tell. **`next_tool_name`** is that tool's name, worked out like `tool_name`.
 - **`job_file`** is the output file's name. See each post's README for how it's worked out and how to override it.
 

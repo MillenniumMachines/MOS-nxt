@@ -3,7 +3,7 @@
 
 FreeCAD's modules are replaced with small stubs so the post imports under plain
 python3. Covers the MQTT tool telemetry (payload helpers, tool-change and
-per-file event logic) and the tool-number check.
+per-file event logic), the tool names and the tool-number check.
 Run: python3 post-processors/freecad/test_nxt_machine.py
 
 Do not name this file *_post.py: FreeCAD imports every such file on its post
@@ -671,6 +671,9 @@ class _Quantity:
         assert unit == "mm"
         return self.mm
 
+    def __eq__(self, other):
+        return self.mm == other.mm
+
 
 def _tc_item(number, label, diameter=6.0, flutes=2, rpm=10000):
     tool = types.SimpleNamespace(Diameter=_Quantity(diameter), Flutes=flutes)
@@ -720,6 +723,72 @@ class TestFluteLength(unittest.TestCase):
 
     def test_tool_bit_without_a_shape_type(self):
         self.assertEqual(self._length(None, 15.0), 15.0)
+
+
+class TestToolNames(unittest.TestCase):
+    """The same tool has the same name in every job of a document (#155).
+
+    FreeCAD keeps labels unique by numbering copies. Labels here are as FreeCAD 27.1 makes them.
+    """
+
+    @staticmethod
+    def _post(controllers, use):
+        """(tool names in M4000, in MQTT) of a job using controllers[i] for i in use.
+
+        A controller is (number, label, library ID of the tool bit, diameter).
+        """
+        doc = types.SimpleNamespace(Objects=[types.SimpleNamespace(Label="Stock")])
+        items = []
+        for number, label, bit, diameter in controllers:
+            tool = types.SimpleNamespace(Diameter=_Quantity(diameter), ToolBitID=bit)
+            tc = types.SimpleNamespace(
+                Document=doc, ToolNumber=number, Label=label, Tool=tool, SpindleSpeed=10000)
+            doc.Objects.append(tc)
+            items.append(types.SimpleNamespace(
+                item_type="tool_controller", data={"tool_number": number}, label=label, source=tc))
+        pp = _make_post(OUTPUT_TOOLS=True)
+        pp._expand_prefix([("allitems", [items[i] for i in use])])
+        lines = pp.values["PREAMBLE"].split("\n")
+        m4000 = [line.split(' S"')[1][:-1] for line in lines if line.startswith("M4000")]
+        tooldefs = [json.loads(_decode(line))["tool_name"] for line in lines if "/tooldef/" in line]
+        return m4000, tooldefs, list(pp._mqtt_tool_names.values())
+
+    def test_copies_take_the_first_ones_name(self):
+        for labels, name in (
+            (["TC: 6mm Endmill", "TC: 6mm Endmill001", "TC: 6mm Endmill002"], "6mm Endmill"),
+            (["TC: Drill 5", "TC: Drill 001"], "Drill 5"),  # its own digits are replaced
+            (["TC: Insert 490", "TC: Insert 491"], "Insert 490"),
+            (["TC: 1/4 Mill", "TC__1_4_Mill001"], "14 Mill"),  # object name, set by FreeCAD
+            (["TC: Rougher", "TC__Rougher"], "Rougher"),  # the same, after renaming the first
+            (["TC: 6mm Endmill002", "TC: 6mm Endmill001"], "6mm Endmill001"),  # first one deleted
+        ):
+            controllers = [(5, label, "a", 6) for label in labels]
+            for i, label in enumerate(labels):
+                with self.subTest(label=label):
+                    self.assertEqual(self._post(controllers, [i]), ([name],) * 3)
+            with self.subTest(one_job=labels):  # two spindle speeds for one tool, say
+                self.assertEqual(self._post(controllers, range(len(labels))), ([name],) * 3)
+
+    def test_other_names_stay(self):
+        copy = (5, "TC: 6mm Endmill001", "a", 6)
+        for other in (
+            (5, "TC: 6mm Endmill", "b", 6),  # another tool bit
+            (6, "TC: 6mm Endmill", "a", 6),  # another tool number
+            (5, "TC: 6mm Endmill", "a", 5.9),  # changed in this document
+            (5, "TC: Finishing", "a", 6),  # another name
+        ):
+            with self.subTest(other=other):
+                self.assertEqual(self._post([other, copy], [1])[0], ["6mm Endmill001"])
+        with self.subTest("not numbered"):
+            named = (5, "TC: 6mm Endmill 2", "a", 6)
+            self.assertEqual(self._post([(5, "TC: 6mm Endmill", "a", 6), named], [1])[0],
+                             ["6mm Endmill 2"])
+
+    def test_two_cutters_with_one_number_still_stop_the_post(self):
+        for other in ((5, "TC: 6mm Endmill", "b", 6), (5, "TC: 6mm Endmill", "a", 5.9)):
+            with self.subTest(other=other):
+                with self.assertRaisesRegex(ValueError, "Duplicate tool index 5"):
+                    self._post([other, (5, "TC: 6mm Endmill001", "a", 6)], [0, 1])
 
 
 class TestToolNumbers(unittest.TestCase):
