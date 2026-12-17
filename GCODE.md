@@ -408,7 +408,7 @@ Emitted by the Fusion and FreeCAD post-processors in the job preamble and on WCS
 
 **Requirements:** Touch probe enabled. `nxt-probe-tool-ready.g` runs before each cycle (not before Skip / Use existing). Tip trigger wait stays in **`tpre`** on probe install.
 
-**Vise corner:** Jog at probe height, then native **G6520** with **N** (corner), **H** / **I** (face lengths; defaults from `nxtWPDims` or 100 mm), and **L** 10 mm from that start Z.
+**Vise corner:** Jog the probe over the top of the part, just inside the corner, then pick the corner and enter the face lengths, the probe distance and the side depth. Runs native **G6520** with **N** (corner), **H** / **I** (face lengths; defaults from `nxtWPDims` or 100 mm), **C** (probe distance; default `nxtClearance`, 10 mm), **O** `nxtOvertravel` and **L** (side depth; default `nxtOvertravel`, 2 mm, as in `G6520.1`). The top is probed straight down from the jog point, searching **C** + **O**; the sides are probed **L** below that top, starting **C** out from the jog point.
 
 ---
 

@@ -66,16 +66,23 @@ if { var.xyzSet }
 var probed = false
 var pick = 0
 var menuMsg = ""
-var nxtJogMsgA = "Please jog the probe <b>OVER</b> the vise corner at probe height and press <b>OK</b>.<br/>"
-var nxtJogMsgB = { var.nxtJogMsgA ^ "<b>CAUTION</b>: That height is the start Z; L dives relative to it." }
+; Vise corner: G6520 probes the top straight down from the jog point, searching C + O, then
+; the sides L below that top. C and L come from prompts with G6520.1's defaults (nxtClearance
+; and nxtOvertravel); without C, G6520 would search only its own 5 + 2 mm.
+var depth = 2.0
+var nxtJogMsgA = "Please jog the probe <b>OVER</b> the top of the part, just inside the vise corner, and press <b>OK</b>.<br/>"
+var nxtJogMsgB = { var.nxtJogMsgA ^ "<b>CAUTION</b>: The top is probed straight down from there." }
 var cnr = 0
 var defH = 100
 var defI = 100
 var faceH = 0
 var faceI = 0
-var depth = 10.0
+var zDist = 10.0
 var hMsg = "Approximate part length along X (mm)."
 var iMsg = "Approximate part length along Y (mm)."
+var zMsgA = { "Distance to probe down to the top surface (mm). It searches this far plus " ^ global.nxtOvertravel ^ " mm overtravel. " }
+var zMsg = { var.zMsgA ^ "The side probes also start this far out from where you jogged." }
+var dMsg = "Depth below the top surface to probe the sides at (mm). The probe goes down this far beside the part, then probes inwards."
 while true
     if { !var.probed }
         set var.menuMsg = { "Pick a probe cycle for WCS G" ^ var.wcsG ^ ". The list comes back afterwards, " }
@@ -131,8 +138,22 @@ while true
         if { var.faceI <= 0 }
             abort { "G6600: Length along Y (I) must be positive" }
 
+        M291 P{var.zMsg} R"Vise corner" J1 T0 S6 F{global.nxtClearance}
+        if { result != 0 }
+            abort { "G6600: Vise corner probing cancelled" }
+        set var.zDist = { input }
+        if { var.zDist <= 0 }
+            abort { "G6600: Probe distance must be positive" }
+
+        M291 P{var.dMsg} R"Vise corner" J1 T0 S6 F{global.nxtOvertravel}
+        if { result != 0 }
+            abort { "G6600: Vise corner probing cancelled" }
+        set var.depth = { input }
+        if { var.depth <= 0 }
+            abort { "G6600: Side probe depth must be positive" }
+
         echo "G6600: Running G6520 vise corner U" ^ var.wcsNum ^ " N" ^ var.cnr
-        G6520 U{var.wcsNum} N{var.cnr} L{var.depth} H{var.faceH} I{var.faceI}
+        G6520 U{var.wcsNum} N{var.cnr} L{var.depth} H{var.faceH} I{var.faceI} C{var.zDist} O{global.nxtOvertravel}
     elif { var.pick == 1 }
         G6503.1 W{var.wpIdx}
     elif { var.pick == 2 }

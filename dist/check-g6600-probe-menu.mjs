@@ -14,7 +14,9 @@
  *   leaves the loop, and the probe is made ready before any cycle runs;
  * - each menu entry runs its own cycle on this WCS (W is 0-indexed, as the
  *   guided macros read it), so a reordered list can't run the wrong cycle;
- * - each guided macro still reads W as the 0-indexed work offset.
+ * - each guided macro still reads W as the 0-indexed work offset;
+ * - Vise corner passes C (the probe distance the operator entered) and O to
+ *   G6520, whose own defaults search only 5 + 2 mm down for the top.
  *
  * Usage (from repo root):
  *   node dist/check-g6600-probe-menu.mjs
@@ -33,7 +35,10 @@ const REL = "macros/probing/G6600.g";
 
 /** Menu label → the call its branch must make. */
 const CYCLES = {
-	"Vise corner": { code: /^G6520 U\{var\.wcsNum\} /, what: "G6520 U{var.wcsNum} …" },
+	"Vise corner": {
+		code: /^G6520 U\{var\.wcsNum\} .* C\{var\.zDist\} O\{global\.nxtOvertravel\}$/,
+		what: "G6520 U{var.wcsNum} … C{var.zDist} O{global.nxtOvertravel}",
+	},
 	"Rectangle block": { code: "G6503.1 W{var.wpIdx}" },
 	"Rectangle pocket": { code: "G6502.1 W{var.wpIdx}" },
 	Bore: { code: "G6500.1 W{var.wpIdx}" },
