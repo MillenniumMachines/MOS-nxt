@@ -395,7 +395,7 @@ A clear **+Z-only** retract is unprotected **`G53 G1`** with **current XY (and A
 
 ### G6600: Workpiece Probing Gateway
 
-Emitted by Fusion/FreeCAD post-processors during job preamble / WCS changes. Pauses CAM setup for operator WCS probing. If that WCS already has live XY and Z `G10 L2` origins (not virgin `0,0,0`), the first menu is **Use existing / Reprobe / Cancel**. Primary probe workflow: **DWC nxt → Probing Cycles**. On-machine menu offers vise corner (**G6520**) or handoff after DWC probing. The vise-corner path prompts a jog first so **G6520** `L` dives from the jogged machine Z (no pre-probe park). `nxt-probe-tool-ready` runs only on that vise path.
+Emitted by the Fusion and FreeCAD post-processors in the job preamble and on WCS changes. Stops the job so the operator can probe the WCS origin. DWC shows its prompts as modal dialogs, so the Probing Cycles panel can't be used while a job waits here: G6600 runs the probing itself.
 
 **Usage:** `G6600 [W<0..8>]`
 
@@ -404,9 +404,11 @@ Emitted by Fusion/FreeCAD post-processors during job preamble / WCS changes. Pau
 
 **Already-set origins:** Reads live `move.axes[].workplaceOffsets` for that WCS. If X, Y, and Z are present and not all near `0,0,0`, prompts **Use existing / Reprobe / Cancel** (no tip wait). **Use existing** keeps `G10 L2` and continues the job.
 
-**Requirements:** Touch probe enabled. `nxt-probe-tool-ready.g` runs only on the vise-corner path (not before Skip / Use existing / DWC handoff). Tip trigger wait stays in **`tpre`** on probe install.
+**Probe cycles:** With **Reprobe**, or when the WCS has no origin yet, G6600 lists the probe cycles, as MillenniumOS did: **Vise corner**, **Rectangle block**, **Rectangle pocket**, **Bore**, **Boss**, **Web**, **Pocket**, **Outside corner**, **Single surface**, then **Skip** and **Cancel**. The chosen cycle runs on that WCS: the guided macro (`G6503.1`, `G6502.1`, `G6500.1`, `G6501.1`, `G6504.1`, `G6505.1`, `G6508.1`, `G6510.1`) with `W`, or for **Vise corner** the jog prompt and `G6520` below. The list then comes back with the WCS's new origin and **Done** in place of **Skip**, so X/Y and Z can come from different cycles (for example **Rectangle block**, then **Single surface** on the top). **Skip** continues with the WCS as it is; **Cancel** stops the job.
 
-**Vise corner:** Jog at probe height, then native **G6520** with **N** (corner), **H** / **I** (face lengths; defaults from `nxtWPDims` or 100 mm), and **L** 10 mm from that start Z.
+**Requirements:** Touch probe enabled. `nxt-probe-tool-ready.g` runs before each cycle (not before Skip / Use existing). Tip trigger wait stays in **`tpre`** on probe install.
+
+**Vise corner:** Jog the probe over the top of the part, just inside the corner, then pick the corner and enter the face lengths, the probe distance and the side depth. Runs native **G6520** with **N** (corner), **H** / **I** (face lengths; defaults from `nxtWPDims` or 100 mm), **C** (probe distance; default `nxtClearance`, 10 mm), **O** `nxtOvertravel` and **L** (side depth; default `nxtOvertravel`, 2 mm, as in `G6520.1`). The top is probed straight down from the jog point, searching **C** + **O**; the sides are probed **L** below that top, starting **C** out from the jog point.
 
 ---
 
