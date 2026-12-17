@@ -54,7 +54,7 @@ if { state.currentTool != global.nxtProbeToolID }
     abort { "M5017: select the touch probe (T" ^ global.nxtProbeToolID ^ ") first" }
 
 if { !exists(param.P) || (param.P != 1 && param.P != 2) }
-    abort { "M5017: P must be 1 or 2 (the block's position)" }
+    abort { "M5017: P must be 1 or 2 (the block''s position)" }
 var pos = { param.P }
 var withZ = { exists(param.Z) && param.Z == 1 }
 if { var.withZ && var.pos != 1 }

@@ -45,13 +45,13 @@ if { exists(param.Z) }
 if { var.nAxes != 1 }
     abort { "M5014: give exactly one of X, Y or Z" }
 if { #move.axes < 3 || !move.axes[var.axisIdx].visible }
-    abort { "M5014: that axis isn't available" }
+    abort { "M5014: that axis isn''t available" }
 var letter = { move.axes[var.axisIdx].letter }
 
 var dirAway = 0
 if { var.axisIdx == 2 }
     if { exists(param.D) && param.D < 0 }
-        abort { "M5014: Z is always D+1 (up is away from the indicator's tip)" }
+        abort { "M5014: Z is always D+1 (up is away from the indicator''s tip)" }
     set var.dirAway = 1
 else
     if { !exists(param.D) || param.D == 0 }
@@ -75,7 +75,7 @@ G21
 G94
 
 var title = { "nxt: Backlash " ^ var.letter }
-var setupMsg = { "Put the indicator's tip on the " ^ var.letter ^ " face, pressed in to about the middle of its travel." }
+var setupMsg = { "Put the indicator''s tip on the " ^ var.letter ^ " face, pressed in to about the middle of its travel." }
 if { var.axisIdx == 2 }
     set var.setupMsg = "Indicator square to Z: tip up under the collet nut, or on the spindle with its tip on the bed. Press it in to mid travel."
 M291 P{var.setupMsg} R{var.title} X1 Y1 Z1 J2 T0 S3
