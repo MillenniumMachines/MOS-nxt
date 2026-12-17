@@ -473,7 +473,7 @@ When `global.nxtAutoPersistTools` is true, rewrites `0:/sys/nxt-user-tools.g` vi
 - **Same cutter** renames it and keeps its measured length.
 - **Cancel** aborts.
 
-Library loads (`nxt-user-tools.g`) and `K1` probe-slot writes don't prompt; they leave the loaded tool unchanged, as before.
+Library loads (`nxt-user-tools.g`) and `K1` probe-slot writes don't prompt, and they leave the loaded tool selected and unchanged. The one exception: a `K1` write with the same name updates the loaded probe's radius and deflection in the tool table, so a deflection calibrated with the probe loaded reaches the bore and boss cycles (`G6513` runs `nxt-probe-tool-sync.g` before it uses them).
 
 ---
 

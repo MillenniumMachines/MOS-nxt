@@ -129,6 +129,11 @@ if { state.currentTool >= #tools || state.currentTool < 0 }
 ; Create vector to store surfaces
 var pSfc = { vector(#param.P, null) }
 
+; Bring the probe's tool-table row up to date: the deflection may have been calibrated since the probe
+; was loaded. nxt-probe-circle-fit.g reads the same row afterwards.
+if { state.currentTool == global.nxtProbeToolID }
+    M98 P"nxt-probe-tool-sync.g"
+
 ; Calculate the tool radius and deflection values to compensate.
 var trX = { global.nxtTT[state.currentTool][0] - global.nxtTT[state.currentTool][1][0] }
 var trY = { global.nxtTT[state.currentTool][0] - global.nxtTT[state.currentTool][1][1] }

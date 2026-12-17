@@ -115,7 +115,18 @@ var nxtActiveRedef = { state.currentTool == param.P && #tools > param.P && tools
 var nxtNoPrompt = { exists(param.K) && param.K == 1 }
 if { exists(global.nxtUserToolsLoadDepth) && global.nxtUserToolsLoadDepth >= 1 }
     set var.nxtNoPrompt = true
+; K1 with the same name is the loaded probe with new settings, such as a deflection just calibrated.
+; Its row has to follow them (the bore and boss cycles read it). The RRF tool stays as it is.
+var nxtSameProbe = { var.nxtActiveRedef && exists(param.K) && param.K == 1 && global.nxtTT[param.P] != null }
+if { var.nxtSameProbe }
+    set var.nxtSameProbe = { tools[param.P].name == param.S }
 if { var.nxtActiveRedef && var.nxtNoPrompt }
+    if { var.nxtSameProbe }
+        set global.nxtTT[param.P][0] = { param.R }
+        if { exists(param.X) && param.X != null }
+            set global.nxtTT[param.P][1][0] = { param.X }
+        if { exists(param.Y) && param.Y != null }
+            set global.nxtTT[param.P][1][1] = { param.Y }
     M99
 if { var.nxtActiveRedef }
     var nxtMsgA = { "T" ^ param.P ^ " in the spindle is <b>" ^ tools[param.P].name ^ "</b>.<br/>" }
