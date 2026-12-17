@@ -217,6 +217,15 @@ jobs:
       - name: Check a cancelled tool change ends on the right tool
         run: node dist/check-tool-change-cancel.mjs
 
+  spindle-vfd-comms:
+    name: Spindle macros with ArborCTL
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check M3.9 / M4.9 / M5.9 don't carry on when ArborCTL can't reach the VFD
+        run: node dist/check-spindle-vfd-comms.mjs
+
   dwc-build-pin:
     name: DWC build pin alignment
     runs-on: ubuntu-latest
