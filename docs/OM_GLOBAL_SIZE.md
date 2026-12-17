@@ -53,7 +53,7 @@ The checker does **four** things:
 1. **Hygiene** — Custom gating, null session vectors, null-filled `nxtTT`, no deprecated keys, …
 2. **Known bloat bans** — e.g. `nxtToolLife = { vector(limits.tools, 0.0) }` at boot (this alone can push Custom machines over 8 KiB)
 3. **Estimated JSON size** — lean boot (`nxt-vars` + tooltable) and lean + all Custom null declares
-4. **Sibling idle** — adds `nxt-probe-wcs.g` (always-on Deg/scalars, not the lazy WP pack) plus sibling `arborctl-vars.g` and MosFourthAxis init when those repos sit next to NeXT; fails `siblingsIdle` if too close to 8192
+4. **Sibling idle** — adds `nxt-probe-wcs.g` (always-on Deg/scalars, not the lazy WP pack) plus sibling `arborctl-vars.g` and MosFourthAxis init when those repos sit next to MOS-nxt; fails `siblingsIdle` if too close to 8192
 
 Example OK line:
 
