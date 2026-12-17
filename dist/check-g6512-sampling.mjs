@@ -353,6 +353,41 @@ function macroAssertions() {
 	if (existsF.length !== 1 || !hasFRe.test(lines[existsF[0]])) {
 		failures.push("(k) exists(param.F) must appear only in: var hasF = { exists(param.F) && param.F != null }");
 	}
+
+	// (l) B sets the feed of the back-off (the calibration block test backs off slowly, so the block isn't
+	// shaken). B{null} counts as not given, and without B the back-off is the rapid, as before.
+	const hasBRe = /^var\s+hasB\s*=\s*\{\s*exists\s*\(\s*param\.B\s*\)\s*&&\s*param\.B\s*!=\s*null\s*\}\s*$/;
+	const existsB = lines
+		.map((l, i) => (isCode(l) && /exists\s*\(\s*param\.B\s*\)/.test(l) ? i : -1))
+		.filter((i) => i >= 0);
+	if (existsB.length !== 1 || !hasBRe.test(lines[existsB[0]])) {
+		failures.push("(l) exists(param.B) must appear only in: var hasB = { exists(param.B) && param.B != null }");
+	}
+	const badB = idxOf(/^if\s*\{\s*var\.hasB\s*&&\s*param\.B\s*<=\s*0\s*\}\s*$/);
+	if (badB < 0 || !/^\s+abort\b/.test(lines[badB + 1])) {
+		failures.push("(l) B of 0 or less must abort before the first touch");
+	}
+	const POSE = "X{var.backoffVector[0]} Y{var.backoffVector[1]} Z{var.backoffVector[2]}";
+	const POSE_A = `${POSE} A{var.backoffVector[3]}`;
+	const moves = lines
+		.map((l, i) => ({ code: l.trim(), i }))
+		.filter(({ code, i }) => isCode(lines[i]) && /^G53\s+G[01]\b.*backoffVector/.test(code));
+	const guardOf = (i) => {
+		const g = [];
+		for (let p = parentOf(i); p >= 0 && indentOf(lines[p]) > bodyIndent; p = parentOf(p)) g.unshift(lines[p].trim());
+		return g.slice(-2).join(" > ");
+	};
+	const want = [
+		[`G53 G1 ${POSE_A} F{param.B}`, "if { var.hasB } > if { var.hasA }"],
+		[`G53 G1 ${POSE} F{param.B}`, "if { var.hasB } > else"],
+		[`G53 G0 ${POSE_A}`, "else > if { var.hasA }"],
+		[`G53 G0 ${POSE}`, "else > else"],
+	];
+	for (const [code, guard] of want) {
+		const hit = moves.filter((m) => m.code === code);
+		if (hit.length !== 1 || guardOf(hit[0].i) !== guard) failures.push(`(l) back-off must have "${code}" under ${guard}`);
+	}
+	if (moves.length !== want.length) failures.push(`(l) expected ${want.length} back-off moves, found ${moves.length}`);
 }
 
 mirrorCases();

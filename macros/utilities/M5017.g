@@ -127,13 +127,13 @@ if { var.withZ }
         if { var.onX }
             G6550 X{var.outP} Y{var.startY} I{var.probeId}
             G6550 Z{var.topZ - 4} I{var.probeId}
-            G6512 X{var.tgt} I{var.probeId}
+            G6512 X{var.tgt} I{var.probeId} B200
             set var.face[iterations] = { global.nxtLastProbeResult }
             G6550 X{var.outP} I{var.probeId}
         else
             G6550 X{var.startX} Y{var.outP} I{var.probeId}
             G6550 Z{var.topZ - 4} I{var.probeId}
-            G6512 Y{var.tgt} I{var.probeId}
+            G6512 Y{var.tgt} I{var.probeId} B200
             set var.face[iterations] = { global.nxtLastProbeResult }
             G6550 Y{var.outP} I{var.probeId}
         G6550 Z{var.safeZ} I{var.probeId}

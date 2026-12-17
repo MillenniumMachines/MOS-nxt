@@ -9,7 +9,8 @@
 ; global.nxtProbeBlockSize = {width, height}.
 ;
 ; USAGE: G6503 P|U|S1 W H L [F] [R] [C] [O] [E] [N] [T] [Q]
-;   S1: sizes only (calibration, M5017): no result table write, no WCS; P/U not needed
+;   S1: sizes only (calibration, M5017): no result table write, no WCS; P/U not needed,
+;       and the probe backs off slowly after each touch, so a loose block isn't shaken
 ;   C: Outside face clearance (default 5)
 ;   E: Edge inset from assumed corners / corner clearance (default 10)
 ;   N: Points per face (default 2, max 5); evenly spaced between inset ends
@@ -27,6 +28,8 @@ if { state.currentTool != global.nxtProbeToolID }
     abort { "G6503: Touch probe (T" ^ global.nxtProbeToolID ^ ") must be selected" }
 
 var sizesOnly = { exists(param.S) && param.S == 1 }
+; G6512's back-off feed (mm/min); null = its usual rapid
+var backFeed = { var.sizesOnly ? 200 : null }
 var pSlot = null
 if { !var.sizesOnly }
     if { exists(param.U) && param.U != null }
@@ -123,7 +126,7 @@ set var.fi = 0
 while { var.fi < var.nPts }
     set var.along = { var.xLow + var.fi * var.spanX / var.denom }
     G6550 X{var.along} Y{var.yOutN}
-    G6512 Y{var.yTgtN} I{var.probeId} F{var.feedRate} R{var.retries}
+    G6512 Y{var.yTgtN} I{var.probeId} F{var.feedRate} R{var.retries} B{var.backFeed}
     set var.sumYm = { var.sumYm + global.nxtLastProbeResult }
     set var.sumYmAlongX = { var.sumYmAlongX + var.along }
     set var.sumAdY = { var.sumAdY + (var.along - var.centerX) * (global.nxtLastProbeResult - var.centerY) }
@@ -139,7 +142,7 @@ set var.fi = 0
 while { var.fi < var.nPts }
     set var.along = { var.yLow + var.fi * var.spanY / var.denom }
     G6550 X{var.xOutP} Y{var.along}
-    G6512 X{var.xTgtP} I{var.probeId} F{var.feedRate} R{var.retries}
+    G6512 X{var.xTgtP} I{var.probeId} F{var.feedRate} R{var.retries} B{var.backFeed}
     set var.sumXp = { var.sumXp + global.nxtLastProbeResult }
     set var.sumXpAlongY = { var.sumXpAlongY + var.along }
     set var.sumAdX = { var.sumAdX + (var.along - var.centerY) * (global.nxtLastProbeResult - var.centerX) }
@@ -155,7 +158,7 @@ set var.fi = 0
 while { var.fi < var.nPts }
     set var.along = { var.xHigh - var.fi * var.spanX / var.denom }
     G6550 X{var.along} Y{var.yOutP}
-    G6512 Y{var.yTgtP} I{var.probeId} F{var.feedRate} R{var.retries}
+    G6512 Y{var.yTgtP} I{var.probeId} F{var.feedRate} R{var.retries} B{var.backFeed}
     set var.sumYp = { var.sumYp + global.nxtLastProbeResult }
     set var.sumYpAlongX = { var.sumYpAlongX + var.along }
     set var.sumAdY = { var.sumAdY + (var.along - var.centerX) * (global.nxtLastProbeResult - var.centerY) }
@@ -171,7 +174,7 @@ set var.fi = 0
 while { var.fi < var.nPts }
     set var.along = { var.yHigh - var.fi * var.spanY / var.denom }
     G6550 X{var.xOutN} Y{var.along}
-    G6512 X{var.xTgtN} I{var.probeId} F{var.feedRate} R{var.retries}
+    G6512 X{var.xTgtN} I{var.probeId} F{var.feedRate} R{var.retries} B{var.backFeed}
     set var.sumXn = { var.sumXn + global.nxtLastProbeResult }
     set var.sumXnAlongY = { var.sumXnAlongY + var.along }
     set var.sumAdX = { var.sumAdX + (var.along - var.centerY) * (global.nxtLastProbeResult - var.centerX) }

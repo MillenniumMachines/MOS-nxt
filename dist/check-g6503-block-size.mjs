@@ -9,6 +9,8 @@
  *     under `if { !var.sizesOnly }`, so with S1 none of them can run and P/U aren't needed.
  *   - global.nxtProbeBlockSize is declared-or-set to { var.actualWidth, var.actualHeight }
  *     in every mode (not under the S test), after the sizes are worked out.
+ *   - With S1 every G6512 backs off at 200 mm/min (B), so a loose block isn't shaken; without S1
+ *     B is null, so normal probing keeps its rapid back-off.
  *
  * Usage (from repo root): node dist/check-g6503-block-size.mjs
  * Exit 0 = pass, 1 = violations.
@@ -85,6 +87,16 @@ if (
 } else {
 	if (sizeIdx < 0 || declIdx < sizeIdx) failures.push(`${at(lines[declIdx])}: nxtProbeBlockSize before the sizes`);
 	if (lines[declIdx].indent !== 0) failures.push(`${at(lines[declIdx])}: nxtProbeBlockSize must be set in every mode`);
+}
+
+const backIdx = lines.findIndex((l) => l.code === "var backFeed = { var.sizesOnly ? 200 : null }");
+if (backIdx < 0 || lines[backIdx].indent !== 0) {
+	failures.push(`${REL}: must set var backFeed = { var.sizesOnly ? 200 : null }`);
+}
+const touches = lines.filter((l) => /^G6512\b/.test(l.code));
+if (touches.length !== 4) failures.push(`${REL}: expected 4 G6512 calls (one per face), found ${touches.length}`);
+for (const l of touches) {
+	if (!/\bB\{var\.backFeed\}/.test(l.code)) failures.push(`${at(l)}: G6512 must pass B{var.backFeed}`);
 }
 
 if (failures.length) {

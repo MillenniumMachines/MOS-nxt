@@ -121,12 +121,12 @@ const elseBody = facesElse?.code === "else" ? blockAfter(lines, facesIf + facesB
 const facesText = facesBody.map((l) => l.code).join("\n");
 if (
 	!/^while \{ iterations < 4 \}$/m.test(facesText) ||
-	!/G6512 X\{var\.tgt\} I\{var\.probeId\}/.test(facesText) ||
-	!/G6512 Y\{var\.tgt\} I\{var\.probeId\}/.test(facesText) ||
+	!/G6512 X\{var\.tgt\} I\{var\.probeId\} B200$/m.test(facesText) ||
+	!/G6512 Y\{var\.tgt\} I\{var\.probeId\} B200$/m.test(facesText) ||
 	/G6503/.test(facesText) ||
 	!elseBody.some((l) => /^G6503\b/.test(l.code))
 ) {
-	failures.push(`${REL}: Z1 must touch each face once (G6512) and only P1/P2 run G6503`);
+	failures.push(`${REL}: Z1 must touch each face once (G6512, backing off at B200) and only P1/P2 run G6503`);
 }
 const faceDepths = facesBody.map((l) => l.code.match(/^G6550 Z\{var\.topZ - ([\d.]+)\} I\{var\.probeId\}$/)).filter(Boolean);
 if (faceDepths.length < 2 || faceDepths.some((m) => m[1] !== "4")) {

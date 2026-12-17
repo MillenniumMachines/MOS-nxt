@@ -126,7 +126,7 @@ Probes all 4 faces of a rectangular block from outside to find the center. **`N`
 **Parameters:**
 - `P`: Result table index (0-9) — required if `U` omitted
 - `U`: Target workplace 1–9; stores at `P=U-1` and chains `M6520`
-- `S1`: Sizes only, for calibration (`M5017`): no result table write, no workplace; `P`/`U` not needed
+- `S1`: Sizes only, for calibration (`M5017`): no result table write, no workplace; `P`/`U` not needed. Backs off at 200 mm/min after each touch, not at a rapid, so the block isn't shaken
 - `W`: Block width in X (mm) — **REQUIRED**
 - `H`: Block height in Y (mm) — **REQUIRED**
 - `L`: Dive depth below start Z before side probes (mm) — **REQUIRED**
@@ -311,7 +311,7 @@ Low-level single-axis probe move with compensation and averaging. Used by all pr
 - **Z surface contact:** `result = trigger` (**no** deflection, **no** tip radius — Z D discarded for now)
 - **A:** no linear tip/deflection compensation
 
-**Limits:** `M6515` checks **only the probed axis** target (held axes are not pre-checked). After each **linear** touch (X/Y/Z), post-trigger **backoff** (`diveHeights`) is rapid **`G53 G0`** (all axes pinned, **`M400`** first) and **clamped** into that axis soft `min`/`max` so a Z probe near Z max (often `0`) does not command outside machine limits. **A** (rotary) skips backoff — `diveHeights` are millimetres, not degrees. XYZ backoffs still pin current A.
+**Limits:** `M6515` checks **only the probed axis** target (held axes are not pre-checked). After each **linear** touch (X/Y/Z), post-trigger **backoff** (`diveHeights`) is rapid **`G53 G0`**, or **`G53 G1`** at **`B`** mm/min when `B` is given (all axes pinned, **`M400`** first) and **clamped** into that axis soft `min`/`max` so a Z probe near Z max (often `0`) does not command outside machine limits. **A** (rotary) skips backoff — `diveHeights` are millimetres, not degrees. XYZ backoffs still pin current A.
 
 **Speeds (touch probe):** Fast/slow clamped to **≤200 / ≤50** mm/min (same caps as G6511), regardless of M558 or `F` override. Toolsetter IDs are not clamped here.
 
@@ -321,7 +321,7 @@ Low-level single-axis probe move with compensation and averaging. Used by all pr
 
 **`G6512.1`** (used by **`G6513`** for **`G6500`**/**`G6501`**) applies the same pair rule to fine touches only: a fast touch finds the surface and is discarded, then **3** fine touches are compared pair by pair (3D distance) with the same retries, and on failure it returns to the start point, parks Z (**`G27 Z1`**), clears the leftover G38 move (**`nxt-g38-cancel.g`**) and aborts. Each set also **`echo`s** the mean and standard deviation of its fine touches on the probed axes, for information only. **`M558 A`**/**`S`** no longer set the touch count or stop sampling early (`S` only marks an **`E0`** touch that reached the target as not triggered).
 
-**Usage:** `G6512 [X<pos>|Y<pos>|Z<pos>|A<pos>] I<probeID> [F<speed>] [R<retries>] [H<hit>]`
+**Usage:** `G6512 [X<pos>|Y<pos>|Z<pos>|A<pos>] I<probeID> [F<speed>] [R<retries>] [H<hit>] [B<feed>]`
 
 **Parameters:**
 - `X|Y|Z|A`: Exactly ONE axis parameter must be provided - **REQUIRED**
@@ -329,6 +329,7 @@ Low-level single-axis probe move with compensation and averaging. Used by all pr
 - `F`: Optional speed override (mm/min)
 - `R`: Inner sample count for averaging (default: `global.nxtProbeInnerSampleCount`)
 - `H`: Optional hit index 0..3 for `(X,Y)` into `global.nxtProbeHitXY`
+- `B`: Optional back-off feed (mm/min) after each touch, instead of the rapid
 
 **Results:** Stores compensated result in `global.nxtLastProbeResult`.
 
@@ -577,6 +578,7 @@ Measures a 1-2-3 block standing on its side (on a 1 × 3 in face, so it's 2 in t
 - Touches the top 3/8 in (9.5 mm) across the short side from the start (at most 20 mm down): in front of the middle in position 1, left of it in position 2. A holed block's holes run down the middle of each face, however they're spaced along it, so this misses them.
 - Without `Z1`: goes to 5 mm above the top and runs `G6503 S1` (3 points a face, 8 mm clearance, 5 mm reach, skew limit 5°). The side touches are 4 mm below the top, above the chamfers of a holed block's side holes in either position.
 - With `Z1`: one `G6512` touch per face instead, for the middle and the position check. Then, after a prompt that says where they go, 3 touches on the bed (at the middle and 20 mm either side) and 2 on the top (12.7 mm either side of the middle, 3/8 in in front of it). Both touch downward, so probe offsets and backlash cancel. It stops if the bed touches, or the top touches, differ by more than 0.05 mm (a slot or a chip).
+- After each side touch the probe backs off at 200 mm/min, not at a rapid, so the block isn't shaken.
 - Each size must be within 0.5 mm of the block's size for that position, else it stops with "Is the block in position {n}?".
 - It doesn't look for a block turned the wrong way or lying flat: on a holed block any spot beside it can be over a hole. Every move is a protected move (`G6550`) or a probe cycle, so such a block stops at the first move that comes down on it ("G6550: Protected move failed …") or at a touch that finds nothing ("G6512: Probe failed to trigger").
 
