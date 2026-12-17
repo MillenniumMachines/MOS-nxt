@@ -23,7 +23,7 @@ Manual workflow for moving changes between **parallel release lines** while both
 | Direction | When | Adaptation |
 |-----------|------|------------|
 | **v0.7.0 → v0.6.0** | Feature/fix is RRF-3.6.3-compatible | Strip 3.7 pins; Vuetify **2** templates; keep **CDYv3** board pack |
-| **v0.6.0 → v0.7.0** | Shared bugfix/macros during dual maintenance | Vue 3 / Vuetify 3 pass; rebuild against 3.7 pin |
+| **v0.6.0 → v0.7.0** | Shared bugfix/macros during dual maintenance | Vue 3 / Vuetify 4 pass; rebuild against 3.7 pin |
 
 Default **new RRF-3.7 features** on `v0.7.0`. Backport to `v0.6.0` only when 3.6.x-compatible and `v0.6.0` is still supported.
 
@@ -36,13 +36,13 @@ Never copy these from the other line:
 | Build pin | `ci/dwc-build-ref`, `docs/RRF_REFERENCE.md` generation values |
 | 3.7-only docs | `docs/RRF_3.7_MIGRATION.md` → v0.7.0 only |
 | Vue 3 shim | `ui/src/compat/*`, `.cursor/rules/ui-plugin-typecheck.mdc` |
-| Version strings | `v0.7.0`, `3.7.0`, `dist/post-processors/v0.7.x/*` |
+| Version strings | `v0.7.0`, `3.7.1`, `dist/post-processors/v0.7.x/*` |
 | CDYv3 removal | Do not delete `board/cdy3_f4/` on v0.6.0 |
 | 3.7 build gates | `dist/check-node-for-dwc-build.sh`, Vite-only ZIP paths |
 
 ## UI adaptation (v0.7.0 → v0.6.0)
 
-| Vuetify 3 (v0.7.0) | Vuetify 2 (v0.6.0) |
+| Vuetify 4 (v0.7.0) | Vuetify 2 (v0.6.0) |
 |--------------------|---------------------|
 | `:model-value` | `:value` |
 | `density="compact"` | `dense` |

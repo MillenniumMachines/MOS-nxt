@@ -1868,8 +1868,6 @@ import {
   probeSelectItemsForBoard,
   probeRoleLabelForId,
   probePinLiteralForIndex,
-  resolveProbeM558Type,
-  buildProbeM558PinCommand,
   NXT_GPOUT_ROLE_KEYS,
   NXT_PROBE_ROLE_KEYS,
   NXT_CUSTOM_ENDSTOP_ROLE_KEYS,
@@ -1901,6 +1899,7 @@ import {
   uploadDwcFile
 } from '../../utils/nxtFileUpload'
 import { probePolarityBootSource } from '../../utils/nxtProbePolarity'
+import { buildProbePinCommands } from '../../utils/nxtProbeM558'
 import type { NxtProbePolarityBootSource } from '../../utils/nxtProbePolarity'
 import { scanNxtConfigOnSd, formatSdScanWarnings } from '../../utils/nxtConfigSdScan'
 import { reconcileBoardState } from '../../utils/nxtBoardStateReconcile'
@@ -4050,18 +4049,36 @@ export default defineNxtComponent({
         )
         return
       }
-      const om = getProbeByIndex(this.$store.state.machine.model.sensors?.probes, probeId)
-      const omType = typeof om?.type === 'number' ? om.type : null
-      const type = resolveProbeM558Type(omType, probeId, roleHint ?? null)
-      // RRF requires P (type) on M558 — C alone fails with "Missing Z probe type number".
-      const cmd = buildProbeM558PinCommand({ probeId, pinLiteral: pin, invert, type })
-      try {
-        await this.sendCode(cmd)
-        this.showStatus(`Probe ${probeId}: ${cmd}`, 'success')
-      } catch (e) {
-        console.error('nxt: M558 pin polarity failed', e)
-        this.showStatus(`Failed to apply ${cmd}`, 'error')
+      // M558 with a pin builds a new probe with RRF's defaults, so it carries the probe's
+      // other settings, and a G31 follows (#133).
+      const built = buildProbePinCommands({
+        probeId,
+        pinLiteral: pin,
+        invert,
+        roleHint: roleHint ?? null,
+        probe: getProbeByIndex(this.$store.state.machine.model.sensors?.probes, probeId)
+      })
+      if (built.kind === 'unreadable') {
+        this.showStatus(
+          `Probe ${probeId}: invert saved, but its ${built.field} couldn't be read, so M558 wasn't sent. Restart to apply it.`,
+          'warning'
+        )
+        return
       }
+      for (const cmd of built.commands) {
+        try {
+          const reply = await this.sendCode(cmd)
+          if (typeof reply === 'string' && /^\s*Error/m.test(reply)) {
+            this.showStatus(`Failed to apply ${cmd}: ${reply.trim()}`, 'error')
+            return
+          }
+        } catch (e) {
+          console.error('nxt: M558 pin polarity failed', e)
+          this.showStatus(`Failed to apply ${cmd}`, 'error')
+          return
+        }
+      }
+      this.showStatus(`Probe ${probeId}: ${built.commands.join('; ')}`, 'success')
     },
 
     async startGpOutTest(

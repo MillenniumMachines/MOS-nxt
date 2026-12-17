@@ -20,6 +20,8 @@ if { !exists(global.nxtMaintWasActive) }
     global nxtMaintWasActive = false
 if { !exists(global.nxtIdleActive) }
     global nxtIdleActive = false
+if { !exists(global.nxtIdleFanWas) }
+    global nxtIdleFanWas = null
 if { !exists(global.nxtCoolantRuntime) }
     global nxtCoolantRuntime = 0
 if { !exists(global.nxtIdleSince) }
@@ -106,12 +108,19 @@ elif { global.nxtMaintWasActive }
 set global.nxtMaintWasActive = { var.active }
 
 ; --- Idle auto-actions: dim RGB + E-bay fan low after nxtIdleAfter of inactivity ---
+; Fan 0 only ever goes down for idle, and waking puts back the speed it had. A config that
+; runs it slower than nxtIdleFanLow, or has it off, keeps its own speed.
 if { exists(global.nxtFeatIdleActions) && global.nxtFeatIdleActions }
+    var fan0 = { #fans > 0 && fans[0] != null }
     if { var.active || var.spindleOn || state.status != "idle" }
         set global.nxtIdleSince = { state.upTime }
         if { global.nxtIdleActive }
             set global.nxtIdleActive = false
-            M106 P0 S1
+            if { var.fan0 && global.nxtIdleFanWas != null }
+                M106 P0 S{global.nxtIdleFanWas}
+            set global.nxtIdleFanWas = null
     elif { !global.nxtIdleActive && (state.upTime - global.nxtIdleSince) >= global.nxtIdleAfter }
         set global.nxtIdleActive = true
-        M106 P0 S{global.nxtIdleFanLow}
+        if { var.fan0 && fans[0].requestedValue > global.nxtIdleFanLow }
+            set global.nxtIdleFanWas = { fans[0].requestedValue }
+            M106 P0 S{global.nxtIdleFanLow}

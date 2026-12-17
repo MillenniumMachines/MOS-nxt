@@ -9,6 +9,8 @@ WD="${PWD}"
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 echo "Checking RRF macro line lengths (max 200)..."
 node "${ROOT}/dist/check-gcode-line-length.mjs" || exit 1
+echo "Checking the G6500/G6501 circle fit..."
+node "${ROOT}/dist/check-circle-fit.mjs" || exit 1
 echo "Checking M98 must not invoke numbered M####/G#### macros..."
 node "${ROOT}/dist/check-m98-numbered-meta.mjs" || exit 1
 echo "Checking probe pin polarity at boot..."
@@ -39,8 +41,12 @@ echo "Checking the probe-cycle job park flag..."
 node "${ROOT}/dist/check-skip-job-park.mjs" || exit 1
 echo "Checking probed skews are saved with the workplaces..."
 node "${ROOT}/dist/check-wcs-skew-persist.mjs" || exit 1
+echo "Checking the daemon loop ends while halted..."
+node "${ROOT}/dist/check-daemon-halted.mjs" || exit 1
 echo "Checking OM global size budget hygiene..."
 node "${ROOT}/dist/check-om-global-budget.mjs" || exit 1
+echo "Checking ArborCTL runs without its dispatcher hooks..."
+node "${ROOT}/dist/check-arborctl-fallback.mjs" || exit 1
 chmod +x "${ROOT}/dist/check-node-for-dwc-build.sh"
 "${ROOT}/dist/check-node-for-dwc-build.sh"
 TMP_DIR=$(mktemp -d -t nxt-release-XXXXX)

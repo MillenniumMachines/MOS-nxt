@@ -382,44 +382,6 @@ export function probePinLiteralForIndex(
   return null
 }
 
-/** Build M558 pin argument with optional active-low invert (`!` prefix). */
-export function formatProbeM558Pin(pinLiteral: string, invert: boolean): string {
-  const bare = String(pinLiteral).trim().replace(/^!+/, '')
-  return invert ? `!${bare}` : bare
-}
-
-/**
- * RRF M558 requires P (probe type) whenever the probe is (re)configured.
- * Prefer live OM type; else role/index defaults (touch=P5, toolsetter=P8).
- */
-export function resolveProbeM558Type(
-  omType: number | null | undefined,
-  probeIndex: number,
-  roleHint?: 'touch' | 'toolsetter' | null
-): number {
-  if (omType != null && omType >= 5 && omType <= 11) {
-    return omType
-  }
-  if (roleHint === 'toolsetter' || probeIndex === 1) {
-    return 8
-  }
-  if (roleHint === 'touch' || probeIndex === 0) {
-    return 5
-  }
-  return 8
-}
-
-/** Full M558 line to set pin polarity without dropping required P. */
-export function buildProbeM558PinCommand(opts: {
-  probeId: number
-  pinLiteral: string
-  invert: boolean
-  type: number
-}): string {
-  const c = formatProbeM558Pin(opts.pinLiteral, opts.invert)
-  return `M558 K${opts.probeId} P${opts.type} C"${c}"`
-}
-
 function formatPinSelectName(label: string, pin: string | undefined): string {
   return pin != null && pin.length > 0 ? `${label} (${pin})` : label
 }

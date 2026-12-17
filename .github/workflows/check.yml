@@ -1,36 +1,51 @@
 name: Checks
 
+# Code checks. Skipped when a push or PR changes only docs; the checks that read
+# docs (naming, line endings) are in repo-checks.yml, which always runs.
 on:
   push:
     branches:
       - main
       - 'v*.*.*'
       - 'v*.*.*-beta.*'
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
   pull_request:
     branches:
       - main
       - 'v*.*.*'
       - 'v*.*.*-beta.*'
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
 
 jobs:
-  naming-and-contract:
-    name: nxt naming and plugin contract
+  plugin-contract:
+    name: Plugin contract and post-processor naming
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
-      - name: Naming regression guard
-        run: |
-          chmod +x dist/audit-naming.sh
-          ./dist/audit-naming.sh
-
       - name: Plugin id / path contract
         run: node dist/verify-nxt-plugin-contract.mjs
+
+      - name: ArborCTL runs without its dispatcher hooks (#27)
+        run: node dist/check-arborctl-fallback.mjs
 
       - name: Post-processor naming (FreeCAD _post.py)
         run: |
           chmod +x dist/verify-post-processor-naming.sh
           ./dist/verify-post-processor-naming.sh
+
+  circle-fit:
+    name: G6500/G6501 circle fit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the bore/boss centre doesn't depend on the start position
+        run: node dist/check-circle-fit.mjs
 
   macro-line-length:
     name: Macro line length (RRF ≤255)
@@ -52,6 +67,15 @@ jobs:
       - name: Check G6510 raises before crossing unprobed ground
         run: node dist/check-g6510-return.mjs
 
+  g6600-probe-menu:
+    name: G6600 probe cycle menu
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check each G6600 menu entry runs its own cycle on the job's WCS
+        run: node dist/check-g6600-probe-menu.mjs
+
   om-global-budget:
     name: OM global size budget (~8KB)
     runs-on: ubuntu-latest
@@ -71,12 +95,12 @@ jobs:
         run: node dist/check-i18n-messages.mjs
 
   probe-pin-polarity:
-    name: Probe pin polarity at boot
+    name: Probe pin polarity
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
-      - name: Check board packs apply the Invert pin settings
+      - name: Check the Invert pin settings at boot and in Configuration
         run: node dist/check-probe-pin-polarity.mjs
 
   g6512-axis-contract:
@@ -175,6 +199,15 @@ jobs:
       - name: Check nxtSkipJobPark is set only inside a job
         run: node dist/check-skip-job-park.mjs
 
+  idle-fan:
+    name: Idle actions put the fan back to its own speed
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check idle lowers fan 0 only, and waking restores it
+        run: node dist/check-idle-fan.mjs
+
   wcs-skew-persist:
     name: Probed skews survive a restart
     runs-on: ubuntu-latest
@@ -184,16 +217,14 @@ jobs:
       - name: Check nxt-user-wcs.g saves nxtWPDeg and every skew change is saved
         run: node dist/check-wcs-skew-persist.mjs
 
-  line-endings:
-    name: LF line endings (no CRLF)
+  daemon-halted:
+    name: Daemon loop ends while halted
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
-      - name: Check tracked files for CR
-        run: |
-          chmod +x dist/check-line-endings.sh
-          ./dist/check-line-endings.sh
+      - name: Check daemon.g's loop ends while the board is halted
+        run: node dist/check-daemon-halted.mjs
 
   tool-change-cancel:
     name: Cancelled tool changes
@@ -203,6 +234,15 @@ jobs:
 
       - name: Check a cancelled tool change ends on the right tool
         run: node dist/check-tool-change-cancel.mjs
+
+  spindle-vfd-comms:
+    name: Spindle macros with ArborCTL
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check M3.9 / M4.9 / M5.9 don't carry on when ArborCTL can't reach the VFD
+        run: node dist/check-spindle-vfd-comms.mjs
 
   dwc-build-pin:
     name: DWC build pin alignment

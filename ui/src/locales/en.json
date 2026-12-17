@@ -466,6 +466,7 @@
     "probingCycles": {
       "title": "Probing Cycles",
       "targetWcs": "Target WCS",
+      "targetWcsDiffers": "The machine is on {0}, but probing will set {1}.",
       "rotationPolicy": "Job rotation (M5011)",
       "rotPrompt": "Ask at job start (Q0)",
       "rotApply": "Always apply at job start (Q1)",

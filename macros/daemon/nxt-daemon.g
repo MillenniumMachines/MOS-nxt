@@ -23,6 +23,14 @@ if { var.nxtHookInit }
 if { var.nxtHookDaemon }
     M98 P"nxt/plugins/nxt-plugin-daemon-dispatch.g"
 
+; ArborCTL polling when this build's dispatcher has no hook for it (#27; see nxt.g).
+; Only without nxtPluginLoaded_arborctl, so it never polls twice, and only once
+; ArborCTL has loaded: its daemon reads ArborCTL's globals, and an error there
+; would stop this daemon.
+if { !exists(global.nxtPluginLoaded_arborctl) && exists(global.arborctlLdd) && global.arborctlLdd }
+    if { fileexists("0:/sys/plugins/arborctl/arborctl-daemon-hook.g") }
+        M98 P"plugins/arborctl/arborctl-daemon-hook.g"
+
 ; Optional: reload persisted tool definitions when 0:/sys/nxt-user-tools.reload.requested exists
 if { var.nxtHookTools }
     M98 P"nxt/nxt-user-tools-reload-daemon.g"

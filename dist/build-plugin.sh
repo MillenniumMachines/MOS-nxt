@@ -119,8 +119,12 @@ fi
 
 echo "Checking RRF macro line lengths (max 200)..."
 node "${ROOT}/dist/check-gcode-line-length.mjs" || exit 1
+echo "Checking the G6500/G6501 circle fit..."
+node "${ROOT}/dist/check-circle-fit.mjs" || exit 1
 echo "Checking M98 must not invoke numbered M####/G#### macros..."
 node "${ROOT}/dist/check-m98-numbered-meta.mjs" || exit 1
+echo "Checking ArborCTL runs without its dispatcher hooks..."
+node "${ROOT}/dist/check-arborctl-fallback.mjs" || exit 1
 echo "Checking M6520 axis flags must be X1/Y1/Z1/A1 (not bare X)..."
 node "${ROOT}/dist/check-m6520-axis-flags.mjs" || exit 1
 echo "Checking no dynamic G{/M{ command numbers (T{ only)..."
@@ -151,6 +155,8 @@ echo "Checking calibration math..."
 node "${ROOT}/dist/check-calibration-math.mjs" || exit 1
 echo "Checking saved calibration boot apply..."
 node "${ROOT}/dist/check-calibration-persist.mjs" || exit 1
+echo "Checking the daemon loop ends while halted..."
+node "${ROOT}/dist/check-daemon-halted.mjs" || exit 1
 echo "Checking OM global size budget hygiene..."
 node "${ROOT}/dist/check-om-global-budget.mjs" || exit 1
 echo "Checking vue-i18n message syntax..."

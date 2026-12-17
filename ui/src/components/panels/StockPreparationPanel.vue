@@ -1018,8 +1018,8 @@ export default defineNxtComponent({
     this.generatePreview()
   },
 
-  beforeDestroy() {
-    // Clean up worker when component is destroyed
+  beforeUnmount() {
+    // Clean up worker when component is unmounted
     if (this.toolpathWorker) {
       this.toolpathWorker.terminate()
       this.toolpathWorker = null

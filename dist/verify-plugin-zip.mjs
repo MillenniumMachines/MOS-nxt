@@ -110,7 +110,7 @@ function main() {
 
   console.log('\n=== Version skew (auto-minor DWC prefix) ===\n')
   const pinPath = path.join(__dirname, '..', 'ci', 'dwc-build-ref')
-  let pin = 'v3.7.0'
+  let pin = 'v3.7.1'
   try {
     pin = fs.readFileSync(pinPath, 'utf8').trim()
   } catch {
@@ -131,7 +131,7 @@ function main() {
       console.warn(`WARN: ZIP dwcVersion ${pluginJson.dwcVersion} patch ${stampedPatch} differs from pin patch ${pinPatch} (rebuild with aligned DWC tree)`)
     }
     if (pluginJson.dwcVersion.includes('-') || pluginJson.dwcVersion.includes('+')) {
-      console.warn('WARN: dwcVersion includes prerelease/build metadata — prefer auto-minor stamp (e.g. 3.7.0)')
+      console.warn('WARN: dwcVersion includes prerelease/build metadata — prefer auto-minor stamp (e.g. 3.7.1)')
     }
   }
 
