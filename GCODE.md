@@ -88,7 +88,7 @@ Uses **three triangulated** inward touches at **0° / 120° / 240°** via **`G65
 **Usage:** `G6500 P|U D<diameter> L<depth> [F<speed>] [R<retries>] [O<overtravel>] [Q]`
 
 **Parameters:**
-- `P` or `U`: Result row **`P`** (0–9) **or** target workplace **`U`** (1–9) — **REQUIRED** (one of)
+- `P` or `U`: Result row **`P`** (0–8) **or** target workplace **`U`** (1–9) — **REQUIRED** (one of)
 - `D`: Bore diameter for move planning (mm) - **REQUIRED**
 - `L`: Depth to **drop** into bore before probing (mm), relative to **current machine Z at execute time**. Cycles do not park/raise before the dive — jog to start height first. - **REQUIRED**
 - `F`: Optional speed override (mm/min; reserved — radial probes use the probe's `M558` speeds via **`G6512.1`**, capped at 200 / 50 mm/min (rough / fine) for the touch probe)
@@ -109,7 +109,7 @@ Probes a circular boss from the outside with **three triangulated** OD touches a
 **Usage:** `G6501 P|U D<diameter> L<depth> [F<speed>] [R<retries>] [C<clearance>] [O<overtravel>] [Q]`
 
 **Parameters:**
-- `P` or `U`: Result row **`P`** (0–9) **or** target workplace **`U`** (1–9) — **REQUIRED** (one of)
+- `P` or `U`: Result row **`P`** (0–8) **or** target workplace **`U`** (1–9) — **REQUIRED** (one of)
 - `D`: Boss diameter for move planning (mm) - **REQUIRED**
 - `L`: Depth to move down before probing (mm) - **REQUIRED**
 - `F`: Optional speed override (mm/min; reserved — see **`G6500`**)
@@ -153,7 +153,7 @@ Probes all 4 faces of a rectangular block from outside to find the center. **`N`
 **Usage:** `G6503 P<index>|U<wcs> W<width> H<height> L<depth> [F] [R] [C] [O] [E] [N] [T] [Q]`
 
 **Parameters:**
-- `P`: Result table index (0-9) — required if `U` omitted
+- `P`: Result table index (0-8) — required if `U` omitted
 - `U`: Target workplace 1–9; stores at `P=U-1` and chains `M6520`
 - `W`: Block width in X (mm) — **REQUIRED**
 - `H`: Block height in Y (mm) — **REQUIRED**

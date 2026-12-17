@@ -6,7 +6,8 @@
 
 | Workflow | Triggers | Output |
 |----------|----------|--------|
-| [`.github/workflows/check.yml`](../.github/workflows/check.yml) | Push/PR to `main` or version branches (`v*.*.*`, which includes `v0.7.0-dev`) | About 20 checks: naming and plugin contract, macro line length, OM global budget, line endings, probing and calibration math, tool-change cancel, DWC build pin. No build. |
+| [`.github/workflows/check.yml`](../.github/workflows/check.yml) | Push/PR to `main` or version branches (`v*.*.*`, which includes `v0.7.0-dev`), unless it changes only docs (`**.md`, `docs/**`) | About 20 code checks: plugin contract and post-processor naming, macro line length, OM global budget, probing and calibration math, tool changes, spindle macros, DWC build pin. No build. |
+| [`.github/workflows/repo-checks.yml`](../.github/workflows/repo-checks.yml) | Push/PR to the same branches, docs-only changes included | The checks that read docs too: nxt naming, line endings, removed calibration codes |
 | [`.github/workflows/release.yml`](../.github/workflows/release.yml) | Push of a **`v*`** tag | Full build via `dist/release.sh` and a **draft GitHub Release** with `nxt-<version>.zip` plus the post-processors |
 
 - Branch pushes and PRs run the checks only; no ZIP is built. Build locally with `./dist/build-plugin.sh` (see above), or push a tag for a release ZIP.
