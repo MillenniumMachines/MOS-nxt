@@ -538,6 +538,18 @@ const DEFAULT_CORNER_OFFSET_MM = 5
 const DEFAULT_CLEARANCE_MM = 5
 const DEFAULT_POINTS_PER_FACE = 2
 
+/**
+ * The line of a cycle's reply that says it was cancelled or failed, or '' if there is none.
+ * DWC returns the reply without throwing when a macro aborts, so this is how the panel tells.
+ */
+function stoppedReplyLine(reply: unknown): string {
+  if (typeof reply !== 'string') return ''
+  return reply
+    .split('\n')
+    .map(line => line.trim())
+    .find(line => /^error:|\babort|\bcancel/i.test(line)) ?? ''
+}
+
 function emptyCycleParams(): CycleParams {
   return {
     diameter: null,
@@ -853,7 +865,14 @@ export default defineNxtComponent({
 
       try {
         const gcode = this.buildGcode(wcs)
-        await this.sendCode(gcode)
+        const stopLine = stoppedReplyLine(await this.sendCode(gcode))
+        if (stopLine) {
+          this.$store.dispatch('machine/showMessage', {
+            type: 'warning',
+            message: `${name} stopped: ${stopLine}`
+          })
+          return
+        }
         // U → table slot U-1; ProbeResultsPanel watches nxtUiState.selectedResultIndex
         writeNxtUiSelectedWcs(
           wcs,
