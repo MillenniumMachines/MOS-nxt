@@ -476,6 +476,7 @@
       "optionalParams": "Optional parameters",
       "execute": "Start probing",
       "executeNeedsForm": "Fill in the required fields to start.",
+      "executeNoGuided": "{0} has no guided mode: fill in the required fields to start.",
       "executeNeedsFormOrGuided": "Fill in the required fields, or turn on Guided jog probing and the cycle asks for them.",
       "guidedFieldsUnused": "Guided jog probing is on: the cycle asks for its sizes in prompts, so the fields below aren't used.",
       "selectCycle": "Select a probing cycle to configure and start",

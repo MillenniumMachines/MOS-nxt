@@ -773,10 +773,13 @@ export default defineNxtComponent({
     executeHint(): string {
       if (!this.selectedCycle || this.executing || this.guidedJog || this.formValid) return ''
       if (!this.touchProbeEnabled || !this.touchProbeSelected) return ''
-      const key = this.jogCapableCycles.includes(this.selectedCycle)
-        ? 'executeNeedsFormOrGuided'
-        : 'executeNeedsForm'
-      return this.$t(`plugins.nxt.panels.probingCycles.${key}`).toString()
+      const t = (key: string, args: string[] = []) =>
+        this.$t(`plugins.nxt.panels.probingCycles.${key}`, args).toString()
+      if (this.jogCapableCycles.includes(this.selectedCycle)) return t('executeNeedsFormOrGuided')
+      // No guided macro for this cycle: say so when the toggle is on, as it looks like it applies
+      return this.guidedJogMode
+        ? t('executeNoGuided', [this.cycleConfig?.name ?? this.selectedCycle])
+        : t('executeNeedsForm')
     },
     canExecute(): boolean {
       return this.touchProbeEnabled &&
