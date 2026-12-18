@@ -15,7 +15,7 @@ This document provides reference documentation for custom G-codes and M-codes im
   - [M80.9 / M81.9](#m809-m819-machine-power-control)
   - [M7000 / M7001](#m7000-m7001-variable-spindle-speed-control)
   - [M4000](#m4000-define-tool) … [M6525](#m6525-prepare-for-plugin-update)
-  - [M7601](#m7601-print-workplace-details)
+  - [M7601](#m7601-print-wcs-details)
 - [Global Variables](#global-variables)
 - [Workflow Examples](#workflow-examples)
 
@@ -54,7 +54,7 @@ Stops the spindle and goes to Z max, moves over the setter, then probes down: a 
 
 **Requirements:** toolsetter enabled and set up with **M5016**, all axes homed, a tool selected. Not for the touch probe (its datum comes from **G6511** when it's loaded), and not while a job is paused.
 
-With the toolsetter disabled, `tpost` runs **`G37.1`** instead: you jog the new tool above the current workplace's Z origin, it probes down to the surface (`G6512.2`), and sets that workplace's Z origin there. `G37.1` is for tool changes only.
+With the toolsetter disabled, `tpost` runs **`G37.1`** instead: you jog the new tool above the Z origin of the current WCS, it probes down to the surface (`G6512.2`), and sets the Z origin of that WCS there. `G37.1` is for tool changes only.
 
 ---
 
@@ -88,7 +88,7 @@ Uses **three triangulated** inward touches at **0° / 120° / 240°** via **`G65
 **Usage:** `G6500 P|U D<diameter> L<depth> [F<speed>] [R<retries>] [O<overtravel>] [Q]`
 
 **Parameters:**
-- `P` or `U`: Result row **`P`** (0–8) **or** target workplace **`U`** (1–9) — **REQUIRED** (one of)
+- `P` or `U`: Result row **`P`** (0–8) **or** target WCS **`U`** (1–9) — **REQUIRED** (one of)
 - `D`: Bore diameter for move planning (mm) - **REQUIRED**
 - `L`: Depth to **drop** into bore before probing (mm), relative to **current machine Z at execute time**. Cycles do not park/raise before the dive — jog to start height first. - **REQUIRED**
 - `F`: Optional speed override (mm/min; reserved — radial probes use the probe's `M558` speeds via **`G6512.1`**, capped at 200 / 50 mm/min (rough / fine) for the touch probe)
@@ -109,7 +109,7 @@ Probes a circular boss from the outside with **three triangulated** OD touches a
 **Usage:** `G6501 P|U D<diameter> L<depth> [F<speed>] [R<retries>] [C<clearance>] [O<overtravel>] [Q]`
 
 **Parameters:**
-- `P` or `U`: Result row **`P`** (0–8) **or** target workplace **`U`** (1–9) — **REQUIRED** (one of)
+- `P` or `U`: Result row **`P`** (0–8) **or** target WCS **`U`** (1–9) — **REQUIRED** (one of)
 - `D`: Boss diameter for move planning (mm) - **REQUIRED**
 - `L`: Depth to move down before probing (mm) - **REQUIRED**
 - `F`: Optional speed override (mm/min; reserved — see **`G6500`**)
@@ -130,7 +130,7 @@ Probes all 4 walls of a rectangular pocket from inside to find the center and sk
 
 **Parameters:**
 - `P`: Result table index (0-8) — required if `U` omitted
-- `U`: Target workplace 1–9; stores at `P=U-1` and chains `M6520`
+- `U`: Target WCS 1–9; stores at `P=U-1` and chains `M6520`
 - `W`: Pocket width in X (mm) — **REQUIRED**
 - `H`: Pocket height in Y (mm) — **REQUIRED**
 - `L`: Depth to move down into the pocket before probing (mm) — **REQUIRED**
@@ -154,8 +154,8 @@ Probes all 4 faces of a rectangular block from outside to find the center. **`N`
 
 **Parameters:**
 - `P`: Result table index (0-8) — required if `U` omitted
-- `U`: Target workplace 1–9; stores at `P=U-1` and chains `M6520`
-- `S1`: Sizes only, for calibration (`M5017`): no result table write, no workplace; `P`/`U` not needed. Backs off at 200 mm/min after each touch, not at a rapid, so the block isn't shaken
+- `U`: Target WCS 1–9; stores at `P=U-1` and chains `M6520`
+- `S1`: Sizes only, for calibration (`M5017`): no result table write, no WCS; `P`/`U` not needed. Backs off at 200 mm/min after each touch, not at a rapid, so the block isn't shaken
 - `W`: Block width in X (mm) — **REQUIRED**
 - `H`: Block height in Y (mm) — **REQUIRED**
 - `L`: Dive depth below start Z before side probes (mm) — **REQUIRED**
@@ -179,7 +179,7 @@ Probes a web (block) from both sides in X or Y to find its center on that axis.
 
 **Parameters:**
 - `P`: Result table index (0-8) — required if `U` omitted
-- `U`: Target workplace 1–9; stores at `P=U-1` and chains `M6520` for the probed axis only
+- `U`: Target WCS 1–9; stores at `P=U-1` and chains `M6520` for the probed axis only
 - `N`: Axis to probe (0=X, 1=Y) - **REQUIRED**
 - `W`: Web width on that axis (mm) - **REQUIRED**
 - `L`: Depth to move down before probing (mm) - **REQUIRED**
@@ -189,7 +189,7 @@ Probes a web (block) from both sides in X or Y to find its center on that axis.
 - `O`: Overtravel past the expected face (default: 2 mm)
 - `Q`: Job-start **M5011** policy (via **M6520 Q**)
 
-**Results:** Stores the center on the probed axis; the other axis keeps its value (0 in a new slot), and rotation is 0. With `U`, only the probed axis of the workplace is set, so an origin probed earlier on the other axis is kept.
+**Results:** Stores the center on the probed axis; the other axis keeps its value (0 in a new slot), and rotation is 0. With `U`, only the probed axis of the WCS is set, so an origin probed earlier on the other axis is kept.
 
 ---
 
@@ -201,7 +201,7 @@ Probes a pocket or slot from inside in X or Y to find its center on that axis. S
 
 **Parameters:**
 - `P`: Result table index (0-8) — required if `U` omitted
-- `U`: Target workplace 1–9; stores at `P=U-1` and chains `M6520` for the probed axis only
+- `U`: Target WCS 1–9; stores at `P=U-1` and chains `M6520` for the probed axis only
 - `N`: Axis to probe (0=X, 1=Y) - **REQUIRED**
 - `W`: Pocket width on that axis (mm) - **REQUIRED**
 - `L`: Depth to move down into the pocket (mm) - **REQUIRED**
@@ -211,7 +211,7 @@ Probes a pocket or slot from inside in X or Y to find its center on that axis. S
 - `O`: Overtravel past the expected wall (default: 2 mm)
 - `Q`: Job-start **M5011** policy (via **M6520 Q**)
 
-**Results:** As **G6504**: the center on the probed axis, rotation 0, and with `U` only that axis of the workplace is set.
+**Results:** As **G6504**: the center on the probed axis, rotation 0, and with `U` only that axis of the WCS is set.
 
 ---
 
@@ -223,7 +223,7 @@ Probes 2 points `S` mm apart along a straight edge to find its angle to machine 
 
 **Parameters:**
 - `P`: Result table index (0-8) — required if `U` omitted
-- `U`: Target workplace 1–9; stores at `P=U-1` and chains `M6520`
+- `U`: Target WCS 1–9; stores at `P=U-1` and chains `M6520`
 - `N`: Edge direction - **REQUIRED**: 0 = edge along X (probes in Y), 1 = edge along Y (probes in X)
 - `D`: Approach side - **REQUIRED**: 1 = the stylus starts on the + side of the edge and probes toward −, 0 = the mirror
 - `S`: Spacing between the two probe points along the edge (mm) - **REQUIRED**
@@ -244,7 +244,7 @@ Probes an outside corner with **adaptive multi-point** faces. Operator supplies 
 **Usage:** `G6508 P|U N<corner> L<depth> H<lengthX> I<lengthY> [X] [Y] [F] [R] [C] [O] [E] [Q]`
 
 **Parameters:**
-- `P` or `U`: Result row **`P`** **or** workplace **`U`** (1–9) — **REQUIRED** (one of)
+- `P` or `U`: Result row **`P`** **or** WCS **`U`** (1–9) — **REQUIRED** (one of)
 - `N`: Corner index — **REQUIRED** — `0` Front Left, `1` Front Right, `2` Back Right, `3` Back Left
 - `L`: Depth to move down before probing (mm) - **REQUIRED**
 - `H`: Part length along X (front/back edge), away from corner (mm) — **REQUIRED**
@@ -268,7 +268,7 @@ Same adaptive multi-point / line-fit behavior as **G6508**, with pocket-air dirs
 **Usage:** `G6509 P|U N<corner> L<depth> H<lengthX> I<lengthY> [X] [Y] [F] [R] [C] [O] [E] [Q]`
 
 **Parameters:**
-- `P` or `U`: Result row **`P`** **or** workplace **`U`** (1–9) — **REQUIRED** (one of)
+- `P` or `U`: Result row **`P`** **or** WCS **`U`** (1–9) — **REQUIRED** (one of)
 - `N`: Corner index 0–3 — **REQUIRED** (same names as **G6508**)
 - `L`: Depth to move down into corner (mm) - **REQUIRED**
 - `H`: Part length along X (front/back edge), away from corner (mm) — **REQUIRED**
@@ -381,7 +381,7 @@ Jog the probe over the top of the part near the corner, within **`C`** of both e
 **Usage:** `G6520 P|U N<corner> L<depth> H<lengthX> I<lengthY> [X] [Y] [F] [R] [C] [O] [E] [Q]`
 
 **Parameters:**
-- `P` or `U`: Result row **`P`** **or** workplace **`U`** (1–9) — **REQUIRED** (one of)
+- `P` or `U`: Result row **`P`** **or** WCS **`U`** (1–9) — **REQUIRED** (one of)
 - `N`: Corner index 0–3 — **REQUIRED** (same names as **G6508**)
 - `L`: Depth below the top surface for the side probes; must be more than the probe tip radius - **REQUIRED**
 - `H`: Part length along X (front/back edge) (mm) — **REQUIRED**
@@ -422,7 +422,7 @@ Emitted by the Fusion and FreeCAD post-processors in the job preamble and on WCS
 **Usage:** `G6600 [W<0..8>]`
 
 **Parameters:**
-- `W`: 0-indexed work offset (`W0` = G54). Omitted = current workplace after `G55`/`G56` switch (`move.motionSystems[0].workplaceNumber` on RRF 3.7+).
+- `W`: 0-indexed work offset (`W0` = G54). Omitted = current WCS after `G55`/`G56` switch (`move.motionSystems[0].workplaceNumber` on RRF 3.7+).
 
 **Already-set origins:** Reads live `move.axes[].workplaceOffsets` for that WCS. If X, Y, and Z are present and not all near `0,0,0`, prompts **Use existing / Reprobe / Cancel** (no tip wait). **Use existing** keeps `G10 L2` and continues the job.
 
@@ -554,7 +554,7 @@ Applies **G68** from the last probed skew stored in **`global.nxtWPDeg`**, accor
 **Usage:** `M5011 [W<workOffset>]`
 
 **Parameters:**
-- `W`: Optional **0-indexed** workplace (same as **M5010**). Default: current workplace (`move.motionSystems[0].workplaceNumber`; not the obsolete `move.workplaceNumber`).
+- `W`: Optional **0-indexed** WCS (same as **M5010**). Default: current WCS (`move.motionSystems[0].workplaceNumber`; not the obsolete `move.workplaceNumber`).
 
 **Policy (`nxtG68Policy` / last probe `Q`) — only when a job file is running.** Default **0** when **Q** was omitted on the last **M6520** / **nxt-wcs-apply** (or never armed):
 - **0** — `M291` prompt (`Skew: +0.047 deg (CCW). Apply G68 to G54?` / `-` and **CW**). Apply / Skip
@@ -569,7 +569,7 @@ Applies **G68** from the last probed skew stored in **`global.nxtWPDeg`**, accor
 
 ### M5000: Get Machine Position
 
-Retrieves the current machine position for all axes (the coordinates `G53` moves use, with no workplace or tool offset) and stores it in `global.nxtAbsPos`.
+Retrieves the current machine position for all axes (the coordinates `G53` moves use, with no WCS or tool offset) and stores it in `global.nxtAbsPos`.
 
 **Usage:** `M5000`
 
@@ -662,7 +662,7 @@ Sets a Work Coordinate System (WCS) origin from the probe results table. **`G10 
 
 **Job scope:** **M5011** (not **M6520**) stores **`nxtJobG68Deg`** / **`nxtJobG68Wcs`** when **G68** is applied. Rotation **persists across toolchanges** (`tpost` re-asserts via `nxt-job-g68-restore.g` after paths that may `G69`). It is **cleared on cancel**, on **job finish** via `stop.g` (not while paused), **after probing** (**M6520** / **nxt-wcs-apply** **G69**), and on **Console M5011**. The job's **G68** is not written to `nxt-user-vars.g` or **`nxt-user-wcs.g`**; the stored skew (**`nxtWPDeg`**) is (below).
 
-**SD persist:** After a successful apply, **`nxt-user-wcs-sync.g`** rewrites **`0:/sys/nxt-user-wcs.g`** from live **`move.axes[].workplaceOffsets`** (`G10 L2` per workplace), the stored skews (`set global.nxtWPDeg[n]`, read by **M5011**) and the current WCS select. **`nxt.g`** loads that file after the board pack so origins and skews survive **M999** and power cycles. **M5010** (rotation bit, so also **nxt-wcs-clear**) saves too, so a cleared skew stays cleared. Disable with **`set global.nxtAutoPersistWcs = false`** in **`nxt-user-overrides.g`**. UI edits go through **`nxt-wcs-set.g`** / **`nxt-wcs-clear.g`** (and Activate after **`nxt-select-wcs.g`**) so they persist. Bare **`G10 L2`** (console) is not auto-captured until the next apply/set/clear or **`M98 P"nxt-user-wcs-sync.g"`**.
+**SD persist:** After a successful apply, **`nxt-user-wcs-sync.g`** rewrites **`0:/sys/nxt-user-wcs.g`** from live **`move.axes[].workplaceOffsets`** (`G10 L2` per WCS), the stored skews (`set global.nxtWPDeg[n]`, read by **M5011**) and the current WCS select. **`nxt.g`** loads that file after the board pack so origins and skews survive **M999** and power cycles. **M5010** (rotation bit, so also **nxt-wcs-clear**) saves too, so a cleared skew stays cleared. Disable with **`set global.nxtAutoPersistWcs = false`** in **`nxt-user-overrides.g`**. UI edits go through **`nxt-wcs-set.g`** / **`nxt-wcs-clear.g`** (and Activate after **`nxt-select-wcs.g`**) so they persist. Bare **`G10 L2`** (console) is not auto-captured until the next apply/set/clear or **`M98 P"nxt-user-wcs-sync.g"`**.
 
 **Probe cycles:** With **`U`** on most **G650x**, the macro stores results at row **`U−1`** and calls **`M6520 P{U−1} W{U} …`** directly (not via **`M98`**, which cannot pass **`P`**). **G6500** / **G6501** / **G6508** / **G6509** / **G6510** / **G6520** instead call **`M98 P"nxt-wcs-apply.g" I{U−1} W{U} …`** after self-parking (apply-only; result index is **`I`** because **`M98`** steals **`P`**).
 
@@ -688,14 +688,14 @@ M6520 P3 W2 X1 Y1 Q0
 
 **How it works:**
 - Reads the probe result from `P`, issues **G10 L2 P{W}** for flagged axes as stored M5000/G6513 feature coords (presence of the letter matters; **0** is a valid origin *at machine home*; unflagged axes untouched)
-- Selects workplace via **`M98 P"nxt-select-wcs.g" W{W}`** (literal **G54…G59.3**; RRF forbids `G{53+W}`)
+- Selects the WCS via **`M98 P"nxt-select-wcs.g" W{W}`** (literal **G54…G59.3**; RRF forbids `G{53+W}`)
 - If **X** and **Y** are flagged and `|θ|` is non-trivial and within **T**, stores **`nxtWPDeg[W−1]`**. Arms **`nxtG68Policy`** from **Q** (**omitted = Q0**)
 - **`G53 G1`** to stored L2 **XY only when both X and Y are flagged** (**Z/A pinned**); single-axis **X1**/**Y1** does not travel. **Never work `G0 X0 Y0`**, **never Z0**. Echoes machine vs user vs origin. Always **G69**
 - Callers raise Z to **startZ** first; **G6510** returns to jog start (edges: start XY+Z; Top/A: startZ) then **nxt-wcs-apply**; **G6520** stays at **startZ**
 
-### nxt-user-wcs-sync.g: Persist workplace origins to SD
+### nxt-user-wcs-sync.g: Persist WCS origins to SD
 
-Rewrites **`0:/sys/nxt-user-wcs.g`** from live **`move.axes[].workplaceOffsets`** as **`G10 L2 P{1…}`**, then the stored skews as `set global.nxtWPDeg[n] = θ` (only workplaces that have one, inside `if { exists(global.nxtWPDeg) }`), then **`nxt-select-wcs.g`** for the current workplace. Called at the end of **M6520**, **nxt-wcs-apply.g**, **nxt-wcs-set.g**, and by **M5010** when it resets rotation (so also **nxt-wcs-clear.g**). **`nxt.g`** loads the file after the board pack. See **SD persist** under **M6520**.
+Rewrites **`0:/sys/nxt-user-wcs.g`** from live **`move.axes[].workplaceOffsets`** as **`G10 L2 P{1…}`**, then the stored skews as `set global.nxtWPDeg[n] = θ` (only for a WCS that has one, inside `if { exists(global.nxtWPDeg) }`), then **`nxt-select-wcs.g`** for the current WCS. Called at the end of **M6520**, **nxt-wcs-apply.g**, **nxt-wcs-set.g**, and by **M5010** when it resets rotation (so also **nxt-wcs-clear.g**). **`nxt.g`** loads the file after the board pack. See **SD persist** under **M6520**.
 
 **Usage:** `M98 P"nxt-user-wcs-sync.g"`
 
@@ -822,14 +822,14 @@ Pauses or resumes the nxt daemon forever-loop so DWC/DSF can install or upgrade 
 
 **When to use:** Before upgrading from a build that still shipped `sd/sys/daemon.g` in the plugin file list (DSF uninstall must delete that open file). Newer ZIPs ship `daemon.install` instead; after the one-time migration, routine updates usually do not need a pause. Reboot or `M98 P"nxt.g"` / `M6525 S1` applies a pending install.
 
-### M7601: Print Workplace Details
+### M7601: Print WCS Details
 
-Echoes what probing stored for a workplace: centre, radius, corner, surface and skew. With `global.nxtExpertMode` on, it prints the raw variables instead.
+Echoes what probing stored for a WCS: centre, radius, corner, surface and skew. With `global.nxtExpertMode` on, it prints the raw variables instead.
 
 **Usage:** `M7601 [W<index>]`
 
 **Parameters:**
-- `W`: Workplace index, 0-based (0 = G54); default is the current workplace
+- `W`: WCS index, 0-based (0 = G54); default is the current WCS
 
 ---
 
@@ -837,7 +837,7 @@ Echoes what probing stored for a workplace: centre, radius, corner, surface and 
 
 ### Probe Results Table
 
-- **`global.nxtProbeResults`**: Vector storing up to 9 probe results (rows 0-8, one per workplace `U`1-9)
+- **`global.nxtProbeResults`**: Vector storing up to 9 probe results (rows 0-8, one per WCS `U`1-9)
   - Each entry is a vector: `[X, Y, Z, A, rotation]`
   - Coordinates in mm, rotation in degrees
   - `null` indicates empty slot
@@ -858,7 +858,7 @@ Echoes what probing stored for a workplace: centre, radius, corner, surface and 
 
 - **`global.nxtProbeDeflectionBasis`**, **`nxtCalBlockMm`**, **`nxtCalBacklashMeas`**, **`nxtCalBlockMeas`**, **`nxtProbeBlockSize`**: see [docs/CALIBRATION.md](docs/CALIBRATION.md#globals).
 
-### Workplace persist
+### WCS persist
 
 - **`global.nxtAutoPersistWcs`**: When true (default), **M6520** / **nxt-wcs-apply** / **nxt-wcs-set** / **nxt-wcs-clear** / **M5010** (rotation reset) rewrite **`0:/sys/nxt-user-wcs.g`**. Set false in **`nxt-user-overrides.g`** to skip SD writes. File is **`G10 L2`**, the stored skews (**`nxtWPDeg`**) and the current WCS select (not **G68**, **`nxtG68Policy`** or **`nxtProbeResults`**).
 

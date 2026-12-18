@@ -68,9 +68,9 @@ The release notes list every merged pull request. These are the changes that nee
 - **Fusion post:** Low Memory Mode is now off by default, so arcs come out as `G2`/`G3` ([#106](https://github.com/MillenniumMachines/MOS-nxt/pull/106)). Warp speed mode now outputs the `G0` moves it describes ([#87](https://github.com/MillenniumMachines/MOS-nxt/pull/87)).
 - **Calibration** is one path in the Calibration tab: backlash with a dial or digital indicator (`M5014`), then steps/mm and probe deflection from a 1-2-3 block on its side (`M5017`). `G9000`, `M5015` and `M5018` are gone. See [CALIBRATION.md](docs/CALIBRATION.md) ([#132](https://github.com/MillenniumMachines/MOS-nxt/pull/132)).
 - **Stock Preparation** is a tab on the nxt page: it faces rectangular or round stock with the loaded tool, without CAM. In rc9 the panel couldn't be opened. It's experimental and has only cut rectangular stock so far, so do an air cut first. The nxt page now also opens on the tab you used last. See [STOCK_PREPARATION.md](docs/STOCK_PREPARATION.md) ([#153](https://github.com/MillenniumMachines/MOS-nxt/pull/153)).
-- **Rectangle pocket and block probes** (`G6502`, `G6503`) now measure the part's skew; it always came out as 0. Once the result is applied to a workplace, a job that uses it asks at the start whether to apply the skew, as after a corner probe ([#89](https://github.com/MillenniumMachines/MOS-nxt/pull/89), [#94](https://github.com/MillenniumMachines/MOS-nxt/pull/94)).
-- **Probing at job start** (`G6600`): Reprobe, or a workplace with no origin yet, now lists the probe cycles, as MillenniumOS did, and runs the one you pick on the job's workplace. The list comes back until you press Done, so X/Y and Z can come from different cycles. Before, it offered only the vise corner, and the Probing tab couldn't be used while it waited. The vise corner also asks for the probe distance and the side depth now ([#148](https://github.com/MillenniumMachines/MOS-nxt/pull/148)).
-- **Probing Cycles' Target WCS** is the machine's active workplace unless you pick another one in the panel. A pick isn't saved and is dropped when the active workplace changes, and the panel warns while the two differ. Before, it could come back with an old choice after a reload ([#150](https://github.com/MillenniumMachines/MOS-nxt/pull/150)).
+- **Rectangle pocket and block probes** (`G6502`, `G6503`) now measure the part's skew; it always came out as 0. Once the result is applied to a work coordinate system (WCS, G54 to G59.3), a job that uses it asks at the start whether to apply the skew, as after a corner probe ([#89](https://github.com/MillenniumMachines/MOS-nxt/pull/89), [#94](https://github.com/MillenniumMachines/MOS-nxt/pull/94)).
+- **Probing at job start** (`G6600`): Reprobe, or a WCS with no origin yet, now lists the probe cycles, as MillenniumOS did, and runs the one you pick on the job's WCS. The list comes back until you press Done, so X/Y and Z can come from different cycles. Before, it offered only the vise corner, and the Probing tab couldn't be used while it waited. The vise corner also asks for the probe distance and the side depth now ([#148](https://github.com/MillenniumMachines/MOS-nxt/pull/148)).
+- **Probing Cycles' Target WCS** is the machine's active WCS unless you pick another one in the panel. A pick isn't saved and is dropped when the active WCS changes, and the panel warns while the two differ. Before, it could come back with an old choice after a reload ([#150](https://github.com/MillenniumMachines/MOS-nxt/pull/150)).
 - **Kept over a restart:** probed skews ([#123](https://github.com/MillenniumMachines/MOS-nxt/pull/123)), calibrated steps/mm and backlash ([#96](https://github.com/MillenniumMachines/MOS-nxt/pull/96)) and the toolsetter datum ([#91](https://github.com/MillenniumMachines/MOS-nxt/pull/91)).
 - **Wide tools:** with `nxtToolSetterRadius` set, tools wider than the toolsetter pad are also touched around their rim, where face mills are lowest ([#85](https://github.com/MillenniumMachines/MOS-nxt/pull/85)).
 - **Spindle with ArborCTL:** `M3.9` and `M4.9` stop the job if ArborCTL can't reach the VFD or the spindle doesn't start, and `M5.9` asks you to confirm the spindle has stopped when it can't tell ([#139](https://github.com/MillenniumMachines/MOS-nxt/pull/139)).
@@ -204,16 +204,16 @@ DWC finds `src/plugins/nxt/plugin.json` and loads nxt as a built-in plugin. On f
 
 | Tab | Features |
 |-----|----------|
-| **Status** | Positions, the selected tool and workplace, spindle, touch probe and toolsetter state, machine power, RGB light |
+| **Status** | Positions, the selected tool and WCS, spindle, touch probe and toolsetter state, machine power, RGB light |
 | **Configuration** | Feature switches, spindle, touch probe, toolsetter, platform and board pack, outputs (coolant and fans), machine power ([CONFIGURATION_UI.md](docs/CONFIGURATION_UI.md)) |
 | **Calibration** | Datum setup, backlash, steps/mm and probe deflection ([CALIBRATION.md](docs/CALIBRATION.md)) |
-| **Probing** | Work offsets, the probing cycles with their parameters, and the probe results table with push to a workplace |
+| **Probing** | Work offsets, the probing cycles with their parameters, and the probe results table with push to a WCS |
 | **Maintenance** | Axis travel and coolant run time with service reminders, idle actions |
 | **VFD** | ArborCTL's VFD settings; shown only when ArborCTL is installed |
 
 **Control → Tool Library** is a separate sidebar item: add, edit and delete tools, import a Fusion tool library, and save the library to the board or reload it ([TOOLCHANGING.md](docs/TOOLCHANGING.md)).
 
-With nxt installed, DWC also shows nxt's own layout on every page (`registerLayout`, `NxtShell`): the selected tool, its Z offset, the workplace and the spindle. **Settings → Display** switches back to DWC's built-in layout.
+With nxt installed, DWC also shows nxt's own layout on every page (`registerLayout`, `NxtShell`): the selected tool, its Z offset, the WCS and the spindle. **Settings → Display** switches back to DWC's built-in layout.
 
 ### `ui/tsconfig.json`
 
@@ -339,4 +339,4 @@ G27
 M5.9
 ```
 
-`G6600` asks the operator to probe the workpiece for that workplace (or keep the origin it has), and `T2` runs nxt's tool change, which measures the tool on the toolsetter. See [GCODE.md](GCODE.md) for each code.
+`G6600` asks the operator to probe the workpiece for that WCS (or keep the origin it has), and `T2` runs nxt's tool change, which measures the tool on the toolsetter. See [GCODE.md](GCODE.md) for each code.
