@@ -122,11 +122,12 @@
             <div class="text-caption">{{ cycleConfig.description }}</div>
           </v-alert>
 
-          <div v-if="guidedJog" class="text-caption text-medium-emphasis mb-2">
+          <v-alert v-if="guidedJog" type="info" density="compact" variant="outlined" class="mb-3">
             {{ $t('plugins.nxt.panels.probingCycles.guidedFieldsUnused') }}
-          </div>
+          </v-alert>
 
-          <v-form ref="cycleForm" v-model="formValid">
+          <!-- Guided jog probing: the macro asks for the sizes, so the fields are greyed out -->
+          <v-form ref="cycleForm" v-model="formValid" :disabled="guidedJog">
             <v-row density="compact">
               <!-- Common Parameters -->
               <v-col cols="12" sm="6" md="4" v-if="cycleConfig.params.includes('D')">
