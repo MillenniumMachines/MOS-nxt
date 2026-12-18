@@ -27,7 +27,7 @@ Most documentation lives in **`docs/`**. [GCODE.md](../GCODE.md) is at the repos
 | [TESTING.md](TESTING.md) | Live machine testing |
 | [TOOLCHANGING.md](TOOLCHANGING.md) | tpre / tpost / tfree, tool library |
 | [TOOLSETTING.md](TOOLSETTING.md) | Toolsetter workflow |
-| [CALIBRATION.md](CALIBRATION.md) | Probe repeatability (M6523) |
+| [CALIBRATION.md](CALIBRATION.md) | Steps/mm, backlash and probe deflection; probe repeatability (M6523) |
 | [NXT_BOARD_CONFIG.md](NXT_BOARD_CONFIG.md) | Board packs, platform profile |
 | [NXT_BOARD_HOMING.md](NXT_BOARD_HOMING.md) | Homing deploy |
 | [STOCK_PREPARATION.md](STOCK_PREPARATION.md) | Facing / stock prep feature (no menu entry in v0.7.0) |

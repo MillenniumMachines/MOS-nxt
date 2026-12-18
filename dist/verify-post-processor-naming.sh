@@ -88,9 +88,13 @@ for fcm in "${FCM_FILES[@]}"; do
   fi
 done
 
-LEGACY_HITS="$(rg -n 'next_post\.py|next\.cps|-post-freecad\.py' post-processors dist/stage-post-processors.sh 2>/dev/null \
-  | grep -Ev '^dist/verify-post-processor-naming\.sh:' \
-  || true)"
+# git grep, not rg: rg isn't always installed, and hiding its error made this pass.
+# Exit 1 is "no match"; above 1 is an error.
+GREP_RC=0
+LEGACY_HITS="$(git grep -n -I -E 'next_post\.py|next\.cps|-post-freecad\.py' -- post-processors dist/stage-post-processors.sh)" || GREP_RC=$?
+if [[ "${GREP_RC}" -gt 1 ]]; then
+  fail "git grep failed (exit ${GREP_RC}) searching for legacy post-processor names"
+fi
 if [[ -n "${LEGACY_HITS}" ]]; then
   fail "legacy post-processor names (use nxt_* / _post.py)"
   echo "${LEGACY_HITS}" >&2

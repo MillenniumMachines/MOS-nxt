@@ -337,8 +337,11 @@ function estimateObjectBytes(entries) {
 // --- nxt-vars.g: session vectors stay null; no duplicate probe-type sample keys ---
 {
 	const body = stripComments(read("macros/system/nxt-vars.g"));
-	if (/global\s+nxtCalTravelCmd\s*=\s*\{\s*vector/i.test(body)) {
-		failures.push("macros/system/nxt-vars.g must leave nxtCalTravelCmd null until G9000/M5014 (OM budget)");
+	// Calibration session results (#22, #23): null at boot, filled by the macro that measures.
+	for (const name of ["nxtCalBacklashMeas", "nxtCalBlockMeas", "nxtProbeBlockSize", "nxtCalBlockMm", "nxtProbeDeflectionBasis"]) {
+		if (!new RegExp(`^global\\s+${name}\\s*=\\s*null\\s*$`, "m").test(body)) {
+			failures.push(`macros/system/nxt-vars.g must declare ${name} = null (filled on use; OM budget)`);
+		}
 	}
 	if (/global\s+nxtProbeHitXY\s*=\s*\{\s*vector/i.test(body)) {
 		failures.push("macros/system/nxt-vars.g must leave nxtProbeHitXY null until G6512 H= (OM budget)");

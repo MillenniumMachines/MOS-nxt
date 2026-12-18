@@ -150,11 +150,12 @@ Probes all 4 walls of a rectangular pocket from inside to find the center and sk
 
 Probes all 4 faces of a rectangular block from outside to find the center. **`N` points per face** (default **2**: near/far with edge inset **`E`**; higher **`N`** spaces evenly between those ends, max **5**). Stays at dive Z along a face; raises to start Z only between faces. CCW perimeter starting at the −Y face near −X.
 
-**Usage:** `G6503 P<index>|U<wcs> W<width> H<height> L<depth> [F] [R] [C] [O] [E] [N] [T] [Q]`
+**Usage:** `G6503 P<index>|U<wcs>|S1 W<width> H<height> L<depth> [F] [R] [C] [O] [E] [N] [T] [Q]`
 
 **Parameters:**
 - `P`: Result table index (0-8) — required if `U` omitted
 - `U`: Target workplace 1–9; stores at `P=U-1` and chains `M6520`
+- `S1`: Sizes only, for calibration (`M5017`): no result table write, no workplace; `P`/`U` not needed. Backs off at 200 mm/min after each touch, not at a rapid, so the block isn't shaken
 - `W`: Block width in X (mm) — **REQUIRED**
 - `H`: Block height in Y (mm) — **REQUIRED**
 - `L`: Dive depth below start Z before side probes (mm) — **REQUIRED**
@@ -166,7 +167,7 @@ Probes all 4 faces of a rectangular block from outside to find the center. **`N`
 - `N`: Points per face (default: **2**, range **2–5**); evenly spaced between inset ends (`N=3` is near/mid/far)
 - `T`, `Q`: Skew limit and job-start **M5011** policy (via **M6520 Q**)
 
-**Results:** Skew from one line fit through every face's points; face means → `nxtProbeHitXY` H0–H3 → center. Center and skew go to `nxtProbeResults`; size is echoed. Parks at solved center.
+**Results:** Skew from one line fit through every face's points; face means → `nxtProbeHitXY` H0–H3 → center. Center and skew go to `nxtProbeResults` (not with `S1`); the size is echoed and stored in `global.nxtProbeBlockSize = {width, height}`, square to the fitted faces. Parks at solved center.
 
 ---
 
@@ -314,7 +315,7 @@ Probes one workpiece face relative to an operator at the **front** of the mill (
 
 CAM preamble without **`R1`:** **No-op when `nxtProbeVirtualTsZ` is already set**. `R1` overwrites mill datum with `meanZ − nxtDeltaMachine`.
 
-**Does not** jog-confirm over the reference — location is established in Phase 0 / `M5016` + Save.
+**Does not** jog-confirm over the reference — location is established in Calibration's step 0 (`M5016`) + Save.
 
 **Usage:** `G6511 [R1] [S0]`
 
@@ -328,7 +329,7 @@ CAM preamble without **`R1`:** **No-op when `nxtProbeVirtualTsZ` is already set*
 
 **Motion:** `G53 Z0` → **`nxtTouchProbeRefPos` XY** → drop to **Z max** → **fast** `G6512` toward **`refZ − travel`** (`nxtToolSetterProbeTravelMm`, default **80** mm) → **short slow** validate (target ≈ fastHit − 2 mm) → mean → `nxtLastProbeResult`. Aborts if leftover Z toward min is **less than 5 mm** after clamp. Does **not** retarget to platen/pad `Z_act − 8` when `nxtToolSetterV2` is on.
 
-Mill **paper-touch** Z from Phase 0 / `M5016` V1 is geometry for `nxtDeltaMachine`, not a probe hit. Fast-find travel must overshoot that Z so a shorter probe still triggers.
+Mill **paper-touch** Z from Calibration's step 0 (`M5016` V1) is geometry for `nxtDeltaMachine`, not a probe hit. Fast-find travel must overshoot that Z so a shorter probe still triggers.
 
 Temporarily zeros Z deflection during hits, then restores.
 
@@ -347,17 +348,17 @@ Low-level single-axis probe move with compensation and averaging. Used by all pr
 - **Z surface contact:** `result = trigger` (**no** deflection, **no** tip radius — Z D discarded for now)
 - **A:** no linear tip/deflection compensation
 
-**Limits:** `M6515` checks **only the probed axis** target (held axes are not pre-checked). After each **linear** touch (X/Y/Z), post-trigger **backoff** (`diveHeights`) is rapid **`G53 G0`** (all axes pinned, **`M400`** first) and **clamped** into that axis soft `min`/`max` so a Z probe near Z max (often `0`) does not command outside machine limits. **A** (rotary) skips backoff — `diveHeights` are millimetres, not degrees. XYZ backoffs still pin current A.
+**Limits:** `M6515` checks **only the probed axis** target (held axes are not pre-checked). After each **linear** touch (X/Y/Z), post-trigger **backoff** (`diveHeights`) is rapid **`G53 G0`**, or **`G53 G1`** at **`B`** mm/min when `B` is given (all axes pinned, **`M400`** first) and **clamped** into that axis soft `min`/`max` so a Z probe near Z max (often `0`) does not command outside machine limits. **A** (rotary) skips backoff — `diveHeights` are millimetres, not degrees. XYZ backoffs still pin current A.
 
 **Speeds (touch probe):** Fast/slow clamped to **≤200 / ≤50** mm/min (same caps as G6511), regardless of M558 or `F` override. Toolsetter IDs are not clamped here.
 
 **Repeatability:** Defaults are **`macros/system/nxt-vars.g`** (`nxtProbeInnerSampleCount`, **`nxtProbeMaxSampleSpreadMm`** default **0.0075** mm, **`nxtProbeSampleOuterRetries`**). Override via **`0:/sys/nxt-user-overrides.g`** (loaded **last** in **`nxt.g`**; see **`nxt-user-overrides.g.example`**). When **`nxtProbeMaxSampleSpreadMm` > 0**, **`G6512`** runs **3** counted touches (plus a locating touch first when that touch runs faster, see below; **`R`** is ignored), **`echo`s** each compensated value, and requires **both** consecutive pairs (1–2 and 2–3) to be within the limit. On failure it **`echo`s** the pair delta and over-limit amount, then repeats the 3-touch set up to **`1 + nxtProbeSampleOuterRetries`** cycles. On success it averages the three values into **`nxtLastProbeResult`**. Set **`nxtProbeMaxSampleSpreadMm`** to **0** to disable (honors **`R`** / **`nxtProbeInnerSampleCount`**, no pair checks).
 
-**Fast first touch:** Without **`F`**, when the first touch runs faster than the rest (rough feed above the fine feed after the touch-probe caps), it only finds the surface. It is **`echo`ed** as `G6512: locate axis … (not averaged)` and is not pair-checked, averaged or recorded as an **`H`** hit. Then **3** fine touches are checked and averaged (with the limit at **0**, **`R`** fine touches are averaged), and retries repeat the fine touches only. With **`F`**, every touch counts as before, so touch-probe calls with an explicit **`F`** above 50 mm/min still average a faster first touch (the caps lower the fine feed to 50). **Re-run Calibration Phase 1 after updating:** deflection measured with the fast touch in the average is biased.
+**Fast first touch:** Without **`F`**, when the first touch runs faster than the rest (rough feed above the fine feed after the touch-probe caps), it only finds the surface. It is **`echo`ed** as `G6512: locate axis … (not averaged)` and is not pair-checked, averaged or recorded as an **`H`** hit. Then **3** fine touches are checked and averaged (with the limit at **0**, **`R`** fine touches are averaged), and retries repeat the fine touches only. With **`F`**, every touch counts as before, so touch-probe calls with an explicit **`F`** above 50 mm/min still average a faster first touch (the caps lower the fine feed to 50). **Measure the deflection again after updating** (Calibration, the 1-2-3 block in position 1): deflection measured with the fast touch in the average is biased.
 
 **`G6512.1`** (used by **`G6513`** for **`G6500`**/**`G6501`**) applies the same pair rule to fine touches only: a fast touch finds the surface and is discarded, then **3** fine touches are compared pair by pair (3D distance) with the same retries, and on failure it returns to the start point, parks Z (**`G27 Z1`**), clears the leftover G38 move (**`nxt-g38-cancel.g`**) and aborts. Each set also **`echo`s** the mean and standard deviation of its fine touches on the probed axes, for information only. **`M558 A`**/**`S`** no longer set the touch count or stop sampling early (`S` only marks an **`E0`** touch that reached the target as not triggered).
 
-**Usage:** `G6512 [X<pos>|Y<pos>|Z<pos>|A<pos>] I<probeID> [F<speed>] [R<retries>] [H<hit>]`
+**Usage:** `G6512 [X<pos>|Y<pos>|Z<pos>|A<pos>] I<probeID> [F<speed>] [R<retries>] [H<hit>] [B<feed>]`
 
 **Parameters:**
 - `X|Y|Z|A`: Exactly ONE axis parameter must be provided - **REQUIRED**
@@ -365,27 +366,11 @@ Low-level single-axis probe move with compensation and averaging. Used by all pr
 - `F`: Optional speed override (mm/min)
 - `R`: Inner sample count for averaging (default: `global.nxtProbeInnerSampleCount`)
 - `H`: Optional hit index 0..3 for `(X,Y)` into `global.nxtProbeHitXY`
+- `B`: Optional back-off feed (mm/min) after each touch, instead of the rapid
 
 **Results:** Stores compensated result in `global.nxtLastProbeResult`.
 
-**Note:** After the direction-signed deflection fix, recalibrate Phase 1 deflection values — older stored deflections are not portable.
-
----
-
-### G9000: Probe Travel Backlash (8 / 16 / 24)
-
-Probe-mode travel residual test on one axis (TR8×8 legs). Estimates **backlash only** — use Phase 3 dual spans for steps/mm.
-
-**Usage:** `G9000 X0 | Y0 | Z0 [J0] [H±1]`
-
-**Parameters:**
-- Exactly one of `X|Y|Z` (value ignored; axis select only)
-- `J0`: skip jog `M291` when already at approach (e.g. after `M5018`)
-- `H`: toward-surface direction (`+1` / `-1`); **required with `J0`**, otherwise prompted
-
-**Calibration UI (XY):** save center → `M5018` to the − face (`O=15`, dive, probe-find, `R0` stay out) → `G9000 {axis}0 J0 H1` → raise + park at saved center. Z still uses the jog prompt.
-
-**Results:** `global.nxtCalTravelCmd`, `nxtCalTravelMeas`, `nxtCalTravelAxis`.
+**Note:** After the direction-signed deflection fix, measure the deflection again (Calibration, the 1-2-3 block in position 1) — older stored deflections are not portable.
 
 ---
 
@@ -432,7 +417,7 @@ A clear **+Z-only** retract is unprotected **`G53 G1`** with **current XY (and A
 
 ### G6600: Workpiece Probing Gateway
 
-Emitted by Fusion/FreeCAD post-processors during job preamble / WCS changes. Pauses CAM setup for operator WCS probing. If that WCS already has live XY and Z `G10 L2` origins (not virgin `0,0,0`), the first menu is **Use existing / Reprobe / Cancel**. Primary probe workflow: **DWC nxt → Probing Cycles**. On-machine menu offers vise corner (**G6520**) or handoff after DWC probing. The vise-corner path prompts a jog first so **G6520** `L` dives from the jogged machine Z (no pre-probe park). `nxt-probe-tool-ready` runs only on that vise path.
+Emitted by the Fusion and FreeCAD post-processors in the job preamble and on WCS changes. Stops the job so the operator can probe the WCS origin. DWC shows its prompts as modal dialogs, so the Probing Cycles panel can't be used while a job waits here: G6600 runs the probing itself.
 
 **Usage:** `G6600 [W<0..8>]`
 
@@ -441,9 +426,11 @@ Emitted by Fusion/FreeCAD post-processors during job preamble / WCS changes. Pau
 
 **Already-set origins:** Reads live `move.axes[].workplaceOffsets` for that WCS. If X, Y, and Z are present and not all near `0,0,0`, prompts **Use existing / Reprobe / Cancel** (no tip wait). **Use existing** keeps `G10 L2` and continues the job.
 
-**Requirements:** Touch probe enabled. `nxt-probe-tool-ready.g` runs only on the vise-corner path (not before Skip / Use existing / DWC handoff). Tip trigger wait stays in **`tpre`** on probe install.
+**Probe cycles:** With **Reprobe**, or when the WCS has no origin yet, G6600 lists the probe cycles, as MillenniumOS did: **Vise corner**, **Rectangle block**, **Rectangle pocket**, **Bore**, **Boss**, **Web**, **Pocket**, **Outside corner**, **Single surface**, then **Skip** and **Cancel**. The chosen cycle runs on that WCS: the guided macro (`G6503.1`, `G6502.1`, `G6500.1`, `G6501.1`, `G6504.1`, `G6505.1`, `G6508.1`, `G6510.1`) with `W`, or for **Vise corner** the jog prompt and `G6520` below. The list then comes back with the WCS's new origin and **Done** in place of **Skip**, so X/Y and Z can come from different cycles (for example **Rectangle block**, then **Single surface** on the top). **Skip** continues with the WCS as it is; **Cancel** stops the job.
 
-**Vise corner:** Jog at probe height, then native **G6520** with **N** (corner), **H** / **I** (face lengths; defaults from `nxtWPDims` or 100 mm), and **L** 10 mm from that start Z.
+**Requirements:** Touch probe enabled. `nxt-probe-tool-ready.g` runs before each cycle (not before Skip / Use existing). Tip trigger wait stays in **`tpre`** on probe install.
+
+**Vise corner:** Jog the probe over the top of the part, just inside the corner, then pick the corner and enter the face lengths, the probe distance and the side depth. Runs native **G6520** with **N** (corner), **H** / **I** (face lengths; defaults from `nxtWPDims` or 100 mm), **C** (probe distance; default `nxtClearance`, 10 mm), **O** `nxtOvertravel` and **L** (side depth; default `nxtOvertravel`, 2 mm, as in `G6520.1`). The top is probed straight down from the jog point, searching **C** + **O**; the sides are probed **L** below that top, starting **C** out from the jog point.
 
 ---
 
@@ -458,7 +445,7 @@ Safe spindle start/stop with acceleration waits.
 - `M4.9 S<rpm>` - Start spindle counter-clockwise
 - `M5.9` - Stop spindle
 
-**Dwell:** `M3.9` / `M4.9` wait the **full** `nxtSpindleAccelSec` (or `nxtSpindleDecelSec` when slowing). `M5.9` waits the **full** `nxtSpindleDecelSec`. If that global is **unset or ≤0**, wait **10 s**. Boot default in `nxt-vars.g` is **10** for both accel and decel. Timeout matches the static ramp seconds ArborCTL **VFD Apply** pushes to the drive (`J`/`K`) and mirrors into `nxtSpindleAccelSec` / `nxtSpindleDecelSec` (`arborctl-user-vars.g` and `nxt-user-vars.g`; do not persist `= null`). When ArborCTL status is live (`arborVFDStatus` and comm ready), `M3.9`/`M4.9` early-exit on `stable` (`[4]`) and `M5.9` on not-running (`[0]`); if status never arrives, continue after the timeout (do not abort). Without ArborCTL status, use a timed `G4`. `D` overrides the wait. Hold-to-measure on Configuration is the non-VFD path; when ArborCTL is live those fields are owned by the VFD tab.
+**Dwell:** `M3.9` / `M4.9` wait the **full** `nxtSpindleAccelSec` (or `nxtSpindleDecelSec` when slowing). `M5.9` waits the **full** `nxtSpindleDecelSec`. If that global is **unset or ≤0**, wait **10 s**. Boot default in `nxt-vars.g` is **10** for both accel and decel. Timeout matches the static ramp seconds ArborCTL **VFD Apply** pushes to the drive (`J`/`K`) and mirrors into `nxtSpindleAccelSec` / `nxtSpindleDecelSec` (`arborctl-user-vars.g` and `nxt-user-vars.g`; do not persist `= null`). With ArborCTL (a VFD set up for the spindle), only ArborCTL's daemon talks to the VFD and the macros wait on `arborVFDStatus`: `M3.9`/`M4.9` until `stable` (`[4]`), `M5.9` until not running (`[0]`). Past `nxtSpindleDecelSec`, `M5.9` keeps waiting while the VFD's output frequency (`[2]`) is still falling, up to 3 times that time, and echoes that the decel time may be too short. `M3.9`/`M4.9` stop the job (`M5`, then `abort`) if ArborCTL can't control the VFD (not loaded, nxt's or ArborCTL's daemon paused, not connected, or `arborVFDCommLost`), or if the VFD doesn't report running by the timeout. Running but not yet at speed continues with a warning. `M5.9` shows a message that waits for OK (`M291 S2`) when it can't confirm the stop (no reply, or still running once the frequency stops falling or at 3 times the decel time); from the daemon, trigger or autopause channels it only echoes. Without ArborCTL, use a timed `G4`. `D` overrides the wait. Hold-to-measure on Configuration is the non-VFD path; when ArborCTL is live those fields are owned by the VFD tab.
 
 ---
 
@@ -525,7 +512,7 @@ When `global.nxtAutoPersistTools` is true, rewrites `0:/sys/nxt-user-tools.g` vi
 - **Same cutter** renames it and keeps its measured length.
 - **Cancel** aborts.
 
-Library loads (`nxt-user-tools.g`) and `K1` probe-slot writes don't prompt; they leave the loaded tool unchanged, as before.
+Library loads (`nxt-user-tools.g`) and `K1` probe-slot writes don't prompt, and they leave the loaded tool selected and unchanged. The one exception: a `K1` write with the same name updates the loaded probe's radius and deflection in the tool table, so a deflection calibrated with the probe loaded reaches the bore and boss cycles (`G6513` runs `nxt-probe-tool-sync.g` before it uses them).
 
 ---
 
@@ -552,7 +539,9 @@ Soft-compares CAM post `V"…"` to `global.nxtVersion` on **major.minor line onl
 
 ### M4006: Require Touch-Probe Deflection
 
-When `nxtFeatureTouchProbe` is true, aborts unless `nxtProbeDeflection` is a non-zero `{X,Y,Z}` vector (factory `{0,0,0}` / unset = not calibrated). Invoked from `M4005` so CAM jobs cannot start without Phase 1 deflection.
+When `nxtFeatureTouchProbe` is true, aborts unless `nxtProbeDeflection` is a non-zero `{X,Y,Z}` vector (factory `{0,0,0}` / unset = not calibrated). Invoked from `M4005` so CAM jobs cannot start without a measured deflection (Calibration, the 1-2-3 block in position 1).
+
+If `nxtProbeDeflectionBasis` is set and X or Y steps/mm differ from it by more than 0.01%, or backlash by more than 0.002 mm, it echoes a warning that the deflection is out of date. The job still starts.
 
 **Usage:** `M4006` (usually via `M4005`)
 
@@ -588,53 +577,53 @@ Retrieves the current machine position for all axes (the coordinates `G53` moves
 
 ---
 
-### M5015: Calibration Probe Assist (jog / G6512 / return)
+### M5014: Backlash With a Dial or Digital Indicator
 
-Phase 3 face capture helper: optional jog-confirm near a face → `G6512` to target → return to approach.
+Measures one axis's backlash with a dial or digital indicator: reads it at the same commanded position after arriving from each side. Each pair is A (away by `L` and back, so the last move is toward the face) and B (toward by `L` and back, so the last move is away from it); backlash = |mean(B − A)|. Steps/mm and where the indicator was zeroed cancel out. The Calibration tab runs it (step 1).
 
-**Usage:** `M5015 X|Y|Z<target> I<probeId> [J0]`
+**Usage:** `M5014 X0|Y0|Z0 D<±1> [L<mm>] [R<pairs>] [F<mm/min>] [V1]`
 
 **Parameters:**
-- Exactly one of `X|Y|Z`: machine-coordinate probe target
-- `I`: probe tool / sensor ID (required)
-- `J0`: skip the jog `M291` when already at approach (e.g. after `M5018`)
+- Exactly one of `X|Y|Z` (value ignored). Not for A.
+- `D`: direction away from the face (`+1` / `-1`). Z: `+1` only, the default (the indicator is under the collet nut or on the spindle, so Z up is always away).
+- `L`: leg length, default **2** mm (more than 0, at most 5). The indicator stays in contact the whole time.
+- `R`: reading pairs, default **3** (1 to 5)
+- `F`: feed for the legs, default **300** mm/min
+- `V1`: check: keep the current `M425`; the pairs should then be near 0
+
+**Behavior:** Prompt to set the indicator (with jog; Cancel changes nothing) → checks that `L` both ways stays inside the axis limits → saves the axis's `M425` and sets it to 0 (not with `V1`) → prompt to zero the indicator → `R` pairs, each reading entered in a number prompt (with its sign; on a dial, minus for the other side of 0, the same way every time) → restores `M425`. Every exit restores `M425`, Cancel included.
+
+**Results:** `global.nxtCalBacklashMeas = {axis index, backlash, mean(B − A), min(B − A), max(B − A), 1 if V1 else 0, the axis's M425 before the test}`; the readings are echoed.
 
 ---
 
-### M5017: Probe XY External Spans (deflection assist)
+### M5017: The 1-2-3 Block for Steps/mm and Deflection
 
-Phase 1 probe-mode assist: dive by `D`, **3-point CCW perimeter** on a 1-2-3 block (3″ side along X), raise Z only between faces, park at probed XY center at the original safe Z.
+Measures a 1-2-3 block standing on its side (on a 1 × 3 in face, so it's 2 in tall) for the Calibration tab (steps 2–4), which works out steps/mm and probe deflection from two positions.
 
-**Usage:** `M5017 D<diveMm> [O<overshootMm>]`
+- **Position 1:** the 3 in side along X, the 1 in side along Y.
+- **Position 2:** turned a quarter turn: 1 in along X, 3 in along Y.
 
-**Parameters:**
-- `D`: Z dive depth from the operator’s safe starting Z (required, > 0)
-- `O`: Outside clearance beyond the nominal face (default **5** mm)
-- Edge inset (corner clearance) for outer face points is fixed at **10** mm
-
-**Behavior:** Operator jogs to approx **XY center at safe Z**. Starts at −Y/−X outside corner, probes 3 points along each face (stay at dive Z along the face), raises only when changing faces. Spans from **means** of the three hits per face (~76.2 mm X / ~50.8 mm Y). Echoes tip radius, current deflection, shortfalls, and proposed Dx/Dy; warns if proposed D > 0.5 mm or tip R ≥ 2.
-
-**Results:** `global.nxtCalDefSpanX`, `global.nxtCalDefSpanY`. Calibration UI applies XY deflection math (Z channel stays 0).
-
----
-
-### M5018: Phase 3 Safe Outside + Probe-Find Face
-
-Safe helper for Phase 3 face capture (and G9000 pre-position). Assumes the probe is at **XY center / safe Z** after `M5017`. Raises, moves **outside** past the nominal face, dives, **G6512**-finds the edge, then either returns to the saved center or stays outside (`R0`).
-
-**Usage:** `M5018 X|Y{±1} S<sizeMm> [O<clearanceMm>] [D<diveMm>] [I<probeId>] [R0]`
+**Usage:** `M5017 P1|P2 [Z1] [B<mm>]`
 
 **Parameters:**
-- Exactly one of `X|Y` with dir **`1`** (plus face) or **`-1`** (minus face)
-- `S`: full nominal face length along that axis (e.g. 50.8 / 76.2) — required
-- `O`: outside clearance beyond the face (default **15** mm)
-- `D`: optional Z dive from safe Z (same meaning as `M5017 D`)
-- `I`: probe tool ID (default `nxtTouchProbeID`)
-- `R0`: stay at outside approach after find (for chaining `G9000`); default returns to saved center
+- `P`: the block's position, 1 or 2 (required)
+- `Z1`: Z steps/mm too (position 1 only)
+- `B`: with `Z1`, how far in front of the block's −Y face the bed is touched, default **30** mm (20 to 60), so the probe body clears the block
 
-**Behavior:** Confirm still at post-`M5017` center → save pose → raise → XY to `center ± (S/2 + O)` → optional dive → `G6512` toward face (`half − 2` mm into nominal) → backoff to outside → unless `R0`, raise and return to saved center. Result in `nxtLastProbeResult`.
+**Requirements:** touch probe on and configured, the probe tool selected. Jog over the middle of the block, up to 20 mm above it: within about 2 mm across the block and 4 mm along it.
 
-**Locked pose:** X faces = 3″ ends; Y faces = 2″ sides — no reorient required for that primary size.
+**Behavior:**
+- Touches the top 3/8 in (9.5 mm) across the short side from the start (at most 20 mm down): in front of the middle in position 1, left of it in position 2. A holed block's holes run down the middle of each face, however they're spaced along it, so this misses them.
+- Without `Z1`: goes to 5 mm above the top and runs `G6503 S1` (3 points a face, 8 mm clearance, 5 mm reach, skew limit 5°). The side touches are 4 mm below the top, above the chamfers of a holed block's side holes in either position.
+- With `Z1`: one `G6512` touch per face instead, for the middle and the position check. Then, after a prompt that says where they go, 3 touches on the bed (at the middle and 20 mm either side) and 2 on the top (12.7 mm either side of the middle, 3/8 in in front of it). Both touch downward, so probe offsets and backlash cancel. It stops if the bed touches, or the top touches, differ by more than 0.05 mm (a slot or a chip).
+- After each side touch the probe backs off at 200 mm/min, not at a rapid, so the block isn't shaken.
+- Each size must be within 0.5 mm of the block's size for that position, else it stops with "Is the block in position {n}?".
+- It doesn't look for a block turned the wrong way or lying flat: on a holed block any spot beside it can be over a hole. Every move is a protected move (`G6550`) or a probe cycle, so such a block stops at the first move that comes down on it ("G6550: Protected move failed …") or at a touch that finds nothing ("G6512: Probe failed to trigger").
+
+**Block sizes:** `global.nxtCalBlockMm = {1 in, 2 in, 3 in}` when set (measured), else 25.4 / 50.8 / 76.2. Z uses the 2 in size.
+
+**Results:** `global.nxtCalBlockMeas = {P, size along X, size along Y, steps/mm X, Y, Z, M425 X, Y, deflection X, Y, top Z, bed Z}`: top and bed Z (machine coordinates) are null without `Z1`; steps/mm, `M425` and deflection are the ones in effect. With `Z1` the sizes come from one touch per face, without a skew fit. The sizes are echoed.
 
 ---
 
@@ -864,6 +853,10 @@ Echoes what probing stored for a workplace: centre, radius, corner, surface and 
 - **`global.nxtAbsPos`**: Current machine position (`G53` coordinates, no offsets)
   - Updated by M5000
   - Vector: `[X, Y, Z, A]`
+
+### Calibration
+
+- **`global.nxtProbeDeflectionBasis`**, **`nxtCalBlockMm`**, **`nxtCalBacklashMeas`**, **`nxtCalBlockMeas`**, **`nxtProbeBlockSize`**: see [docs/CALIBRATION.md](docs/CALIBRATION.md#globals).
 
 ### Workplace persist
 

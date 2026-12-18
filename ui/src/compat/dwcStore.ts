@@ -14,6 +14,7 @@
  * against DWC's real Pinia stores and keeps working once loaded into a live DWC 3.7 instance.
  */
 import type { ComponentCustomProperties } from "vue";
+import { useCacheStore } from "@/stores/cache";
 import { useMachineStore } from "@/stores/machine";
 import { useSettingsStore } from "@/stores/settings";
 import { useUiStore, LogLevel } from "@/stores/ui";
@@ -193,6 +194,23 @@ export function registerPluginData(plugin: string, _type: string, key: string, d
 
 export function setPluginData(plugin: string, _type: string, key: string, value: any): void {
 	settingsStore().setPluginData(plugin, key, value);
+}
+
+/**
+ * What the UI remembers between visits, such as the last tab. It's kept in DWC's cache, like DWC's
+ * own last Job Status tab: in the browser by default, so it doesn't write to the board. Register
+ * each key in index.ts, or DWC stores the first value under the wrong name
+ */
+export function registerPluginCache(plugin: string, key: string, defaultValue: any): void {
+	useCacheStore().registerPluginData(plugin, key, defaultValue);
+}
+
+export function pluginCache(plugin: string, key: string): any {
+	return useCacheStore().plugins[plugin]?.[key];
+}
+
+export function setPluginCache(plugin: string, key: string, value: any): void {
+	useCacheStore().setPluginData(plugin, key, value);
 }
 
 // Lets Options API components declare `this.$store` (installed by BaseComponent's `beforeCreate`)

@@ -65,6 +65,32 @@ elif { exists(param.S) }
                 if { global.nxtSpindleDecelSec > 0 }
                     set var.dwellTime = { global.nxtSpindleDecelSec }
 
+; ArborCTL drives this spindle when it has a VFD set up for it. Then only ArborCTL's
+; daemon talks to the VFD: a second caller can lose the VFD's reply and leave
+; ArborCTL unable to control it. nxt waits for the daemon's status instead.
+var arbor = false
+if { exists(global.arborVFDConfig) }
+    if { var.spindleID < #global.arborVFDConfig }
+        set var.arbor = { global.arborVFDConfig[var.spindleID] != null }
+
+; Don't start a spindle ArborCTL can't control: the job would cut with it stopped,
+; or ArborCTL couldn't stop it. M5 too, in case it's already running.
+var arborWhy = null
+if { var.arbor }
+    if { !exists(global.arborctlLdd) || !global.arborctlLdd }
+        set var.arborWhy = "ArborCTL hasn''t loaded"
+    elif { exists(global.nxtDaemonEnabled) && !global.nxtDaemonEnabled }
+        set var.arborWhy = "nxt''s daemon is paused"
+    elif { exists(global.arborctlDaemonEnabled) && !global.arborctlDaemonEnabled }
+        set var.arborWhy = "ArborCTL''s daemon is paused"
+    elif { !exists(global.arborVFDCommReady) || !global.arborVFDCommReady[var.spindleID] }
+        set var.arborWhy = "ArborCTL isn''t connected to the VFD"
+    elif { exists(global.arborVFDCommLost) && global.arborVFDCommLost[var.spindleID] }
+        set var.arborWhy = "the VFD isn''t responding"
+if { var.arborWhy != null }
+    M5
+    abort { "nxt: Spindle #" ^ var.spindleID ^ " not started: " ^ var.arborWhy ^ ". If it''s turning, stop it at the VFD." }
+
 ; All safety checks have now been passed, so we can start the spindle using M4 here.
 
 ; Account for all permutations of M4 command
@@ -88,27 +114,18 @@ if { var.dwellTime <= 0 }
 if { !global.nxtExpertMode }
     echo { "nxt: Waiting up to " ^ var.dwellTime ^ "s for spindle #" ^ var.spindleID ^ " ready" }
 
-; Prefer ArborCTL stable flag; else timed G4. Timeout continues (never abort).
-var useVfdStatus = false
-if { exists(global.arborVFDStatus) }
-    if { global.arborVFDStatus[var.spindleID] != null }
-        set var.useVfdStatus = true
-if { var.useVfdStatus }
-    if { exists(global.arborVFDCommReady) }
-        if { !global.arborVFDCommReady[var.spindleID] }
-            set var.useVfdStatus = false
-
-if { !var.useVfdStatus }
+if { !var.arbor }
     G4 S{var.dwellTime}
     M99
 
-if { fileexists("0:/sys/arborctl/control-spindle.g") }
-    M98 P"arborctl/control-spindle.g" S{var.spindleID}
-
+; Wait for ArborCTL's daemon to report the spindle at speed ([4] stable).
 var endMs = { state.upTime * 1000 + state.msUpTime + (var.dwellTime * 1000) }
 var gotReady = false
-while { !var.gotReady && var.endMs > state.upTime * 1000 + state.msUpTime }
-    if { global.arborVFDStatus[var.spindleID][4] }
+var noReply = false
+while { !var.gotReady && !var.noReply && var.endMs > state.upTime * 1000 + state.msUpTime }
+    if { exists(global.arborVFDCommLost) && global.arborVFDCommLost[var.spindleID] }
+        set var.noReply = true
+    elif { global.arborVFDStatus[var.spindleID] != null && global.arborVFDStatus[var.spindleID][4] }
         set var.gotReady = true
     else
         G4 P250
@@ -116,5 +133,17 @@ while { !var.gotReady && var.endMs > state.upTime * 1000 + state.msUpTime }
 if { var.gotReady }
     if { !global.nxtExpertMode }
         echo { "nxt: Spindle #" ^ var.spindleID ^ " stable" }
-else
-    echo { "nxt: Spindle #" ^ var.spindleID ^ " status timeout — continuing after " ^ var.dwellTime ^ "s" }
+    M99
+
+; Running but not yet at speed: carry on, as before.
+var vfdRun = false
+if { !var.noReply && global.arborVFDStatus[var.spindleID] != null }
+    set var.vfdRun = { global.arborVFDStatus[var.spindleID][0] }
+if { var.vfdRun }
+    echo { "nxt: Spindle #" ^ var.spindleID ^ " not at speed after " ^ var.dwellTime ^ "s — continuing" }
+    M99
+
+; Not confirmed running: stop the job rather than cut with the spindle stopped.
+M5
+var why = { var.noReply ? "the VFD isn''t responding" : "the VFD doesn''t report it running" }
+abort { "nxt: Spindle #" ^ var.spindleID ^ " not started after " ^ var.dwellTime ^ "s: " ^ var.why ^ ". If it''s turning, stop it at the VFD." }

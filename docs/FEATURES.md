@@ -65,7 +65,7 @@ These features form the core of the new nxt system and must be implemented for t
 - [x] **UI-Driven Probing:** Probing cycles are started and configured in the DWC UI. Probing tab **Work offsets** lists live G54–G59.3 (`workplaceOffsets`), with edit / activate / probe / clear. At job start, `G6600` lists the probe cycles in dialogs instead: DWC shows a job's prompts as modal dialogs, so the Probing tab can't be used while the job waits (#148).
 
 #### **Machine Control**
-- [x] **Spindle Control:** Core macros for safe spindle start/stop with acceleration waits (`M3.9`, `M4.9`, `M5.9`). Full accel/decel seconds (floor **10 s** if unset); with ArborCTL, early-exit on VFD stable/stopped else continue after timeout. VFD Apply persists the ramp into `nxtSpindleAccelSec` / `nxtSpindleDecelSec` and the drive (`J`/`K`). Prefer these wrappers over plain `M3`/`M5` when ArborCTL is live (`arborctlDaemonEnabled` must stay true). Huanyang: `PD001=2` / `PD002=2` + power-cycle after Apply.
+- [x] **Spindle Control:** Core macros for safe spindle start/stop with acceleration waits (`M3.9`, `M4.9`, `M5.9`). Full accel/decel seconds (floor **10 s** if unset); with ArborCTL, wait for the VFD to report stable/stopped, stop the job if the spindle can't be started, and ask for confirmation when a stop can't be confirmed. VFD Apply persists the ramp into `nxtSpindleAccelSec` / `nxtSpindleDecelSec` and the drive (`J`/`K`). Prefer these wrappers over plain `M3`/`M5` when ArborCTL is live (`arborctlDaemonEnabled` must stay true). Huanyang: `PD001=2` / `PD002=2` + power-cycle after Apply.
 - [x] **Coolant Control:** Core macros for coolant control (`M7`, `M8`, `M9`, and `M7.1`).
 - [x] **Coolant pulse:** Optional per-type pulsing for mist (`M7`) and flood (`M8`); defaults 5 s ON / 25 s OFF; configured in DWC Configuration.
 - [x] **Enclosure fans (experimental):** Extraction fan and optional intake fan on gpOut outputs, on with mist or flood, power 0–100 %, optional spin-up before the coolant and run-on after `M9` (default 30 s); configured in DWC Configuration. Not yet tested with a real filter enclosure.
@@ -81,10 +81,10 @@ These features add value but are not part of the initial core rewrite. They can 
 - [x] **Drilling Canned Cycles:** `G80`, `G81`, `G73`, `G83`, plus `G82`, `G85`, `G89`, and `G98`/`G99` retract mode (see `docs/CODE.md` §8.1). LinuxCNC-oriented; absolute XY/Z only in v1.
 - [x] **Variable Spindle Speed Control (VSSC):** CAM `M7000 P… V…` / `M7001`; daemon sine around programmed RPM (`nxt-run-vssc.g`). No operator override UI yet.
 - [ ] **Spindle Feedback:** Use sensor input to detect when the spindle has reached target speed or stopped.
-- [ ] **Stock Preparation UI:** A dedicated UI panel for generating facing toolpaths to prepare raw stock. The panel and its toolpath code exist (`StockPreparationPanel.vue`, [STOCK_PREPARATION.md](STOCK_PREPARATION.md)), but it has no menu entry in v0.7.0, so it can't be opened. Features include:
+- [x] **Stock Preparation UI (experimental):** A tab on the nxt page for generating facing toolpaths to prepare raw stock. Tested on a Miley with rectangular stock; round stock hasn't been cut yet. Features include:
   - [x] Multiple pattern types: rectilinear, zigzag, and spiral
   - [x] Support for rectangular and circular stock geometries
-  - [x] Configurable parameters: tool radius, stock dimensions, pattern angle, stepover/stepdown, feed rates, spindle speed
+  - [x] Configurable parameters: tool radius, stock dimensions, pattern angle, stepover/stepdown, feed rates, spindle speed, coolant
   - [x] Real-time 2D SVG plan-view preview (stock outline, rapids vs cuts); 3D preview off for plugin stability
   - [x] G-code generation with safety features (M3.9/M5.9 wrappers, parking)
   - [x] Save-as-file or run-immediately functionality

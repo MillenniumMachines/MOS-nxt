@@ -208,7 +208,7 @@ In nxt, **“skew” means in-plane workpiece rotation vs machine +X**, not mach
 ### M4006: REQUIRE TOUCH-PROBE DEFLECTION
 
 *   **Code:** `M4006`
-*   **Description:** When `nxtFeatureTouchProbe` is true, aborts unless `nxtProbeDeflection` is a non-zero `{X,Y,Z}` vector.
+*   **Description:** When `nxtFeatureTouchProbe` is true, aborts unless `nxtProbeDeflection` is a non-zero `{X,Y,Z}` vector. If `nxtProbeDeflectionBasis` is set and X or Y steps/mm or backlash changed since the deflection was measured, echoes a warning; the job still starts.
 *   **Arguments:** none (usually called from `M4005`)
 
 ### M5.9: SPINDLE OFF
@@ -508,10 +508,8 @@ In nxt, **“skew” means in-plane workpiece rotation vs machine +X**, not mach
     *   Checks if `global.mosFeatCoolantControl` is enabled. If not, the macro exits silently.
     *   Executes `M400` to wait for all movement to stop before adjusting coolant outputs.
     *   A `restore` variable is set to `true` if `R1` is present.
-    *   For each configured coolant output (air, mist, flood, identified by `global.mosCAID`, `global.mosCMID`, `global.mosCFID` respectively):
-        *   If `restore` is `true`, the output is set to its previously saved state (`global.mosPS[pinID]`).
-        *   Otherwise, the output is set to `S0` (off).
-    *   The `M42` command is used to control the state of the general-purpose output pins.
+    *   Without `R1`, `nxt-coolant-pulse-stop.g` clears the mist and flood requests and switches the air, mist and flood outputs off.
+    *   With `R1`, mist and flood are requested again if their outputs were on when `pause.g` saved them in `global.nxtPinStates`, so pulsing carries on too. If air blast was on, it runs `M7.1`.
 
 ### M9999: RELOAD MOS
 
@@ -1130,7 +1128,7 @@ In nxt, **“skew” means in-plane workpiece rotation vs machine +X**, not mach
     *   `D1`: (Optional) If present, the machine will *not* move to the `safeZ` height after the probe operation; it will stay at the probed height.
     *   `R<retries>`: (Optional) Fine-touch count (passed to `G6512.1`). Ignored while `global.nxtProbeMaxSampleSpreadMm` > 0 (the default): `G6512.1` then takes 3 fine touches that must agree pairwise.
     *   `E0`: (Optional) Disables error reporting for automated probing (passed to `G6512.1`).
-*   **Touch sampling (`macros/probing/G6512.g`):** Without `F`, when the first touch runs faster than the rest (rough feed above the fine feed after the touch-probe caps of 200 / 50 mm/min), it only finds the surface. It is echoed as `G6512: locate axis <letter> = <value> mm (not averaged)` and is not pair-checked, averaged or recorded as an `H` hit. Then 3 fine touches are checked pair by pair (1–2, 2–3) against the pair limit (`global.nxtProbeMaxSampleSpreadMm`, or G6512.g's `L` pair-limit override when given; the argument list above predates G6512.g, see GCODE.md) and averaged; with the limit at 0, `R` fine touches are averaged. A failed set is retried with fine touches only, up to `1 + global.nxtProbeSampleOuterRetries` sets. With `F`, every touch counts as before, so touch-probe calls with an explicit `F` above 50 mm/min still average a faster first touch (the caps lower the fine feed to 50). Re-run Calibration Phase 1 after updating: deflection measured with the fast touch in the average is biased.
+*   **Touch sampling (`macros/probing/G6512.g`):** Without `F`, when the first touch runs faster than the rest (rough feed above the fine feed after the touch-probe caps of 200 / 50 mm/min), it only finds the surface. It is echoed as `G6512: locate axis <letter> = <value> mm (not averaged)` and is not pair-checked, averaged or recorded as an `H` hit. Then 3 fine touches are checked pair by pair (1–2, 2–3) against the pair limit (`global.nxtProbeMaxSampleSpreadMm`, or G6512.g's `L` pair-limit override when given; the argument list above predates G6512.g, see GCODE.md) and averaged; with the limit at 0, `R` fine touches are averaged. A failed set is retried with fine touches only, up to `1 + global.nxtProbeSampleOuterRetries` sets. With `F`, every touch counts as before, so touch-probe calls with an explicit `F` above 50 mm/min still average a faster first touch (the caps lower the fine feed to 50). Measure the deflection again after updating (Calibration, the 1-2-3 block in position 1): deflection measured with the fast touch in the average is biased.
 *   **How it works:**
     *   Validates that all axes are homed.
     *   Validates the `I` parameter, ensuring it's a valid probe ID if provided.

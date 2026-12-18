@@ -1,0 +1,47 @@
+name: Repo checks
+
+# Checks that read docs as well as code. They run on every change, including
+# docs-only ones, which check.yml skips.
+on:
+  push:
+    branches:
+      - main
+      - 'v*.*.*'
+      - 'v*.*.*-beta.*'
+  pull_request:
+    branches:
+      - main
+      - 'v*.*.*'
+      - 'v*.*.*-beta.*'
+
+jobs:
+  naming:
+    name: nxt naming
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Naming regression guard
+        run: |
+          chmod +x dist/audit-naming.sh
+          ./dist/audit-naming.sh
+
+  line-endings:
+    name: LF line endings (no CRLF)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check tracked files for CR
+        run: |
+          chmod +x dist/check-line-endings.sh
+          ./dist/check-line-endings.sh
+
+  cal-removed:
+    name: Removed calibration codes
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check nothing refers to G9000, M5015, M5018 or the travel-table backlash
+        run: node dist/check-cal-removed.mjs

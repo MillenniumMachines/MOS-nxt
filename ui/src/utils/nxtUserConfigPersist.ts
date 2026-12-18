@@ -229,8 +229,7 @@ export async function persistNxtUserConfig(
       'nxtScyllaMotorVoltage',
       'nxtBoardPackExpectedEntry',
       'nxtRgbLedIndex',
-      'nxtCalDefZ',
-      'nxtCalDefSpan'
+      'nxtCalDefZ'
     ] as const) {
       try {
         await clearFirmwareGlobalIfExists(dep, opts.sendCode)

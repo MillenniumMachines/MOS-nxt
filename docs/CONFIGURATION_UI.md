@@ -32,8 +32,8 @@ Configure your CNC spindle parameters:
 **Usage Notes:**
 - Spindle ID should match your RRF configuration
 - **VFD run inputs** shows only for a spindle with a direction / reverse pin, and not when ArborCTL is live (it runs the VFD over RS-485, so the run inputs aren't used). It can only be changed while the spindle is stopped. It applies at once and is kept as `nxtSpindleType` when you **Save**; `nxt.g` re-applies it after the board pack (`nxt-spindle-type-apply.g`), for machines with or without pack loading. Choose **Forward + Reverse** for a VFD wired with separate FOR and REV run inputs: with Enable + Direction, `M4` turns both inputs on and the VFD shows REV but doesn't run, with no error (#29).
-- Acceleration/deceleration times are the full wait ceiling for M3.9/M4.9/M5.9 (and the VFD ramp when Apply pushes `J`/`K`). Boot default is **10 s**. With ArborCTL status live, those macros early-exit when the VFD reports ready/stopped, otherwise continue after the timeout. When ArborCTL firmware is live, Configuration disables hold-to-measure and shows the VFD ramp; **VFD Apply** persists `nxtSpindleAccelSec` / `nxtSpindleDecelSec`.
-- With ArborCTL + RS485 VFD: keep `arborctlDaemonEnabled` **true** (it is paused only during plugin ZIP updates). Prefer **`M3.9` / `M4.9` / `M5.9`** over plain `M3`/`M5` so nxt issues a control tick and waits on `arborVFDStatus`. Plain `M3` only updates RRF spindle OM; the daemon must be running for the drive to spin. Huanyang: after Apply, confirm keypad **`PD001=2`** and **`PD002=2`**, then power-cycle the VFD.
+- Acceleration/deceleration times are the full wait ceiling for M3.9/M4.9/M5.9 (and the VFD ramp when Apply pushes `J`/`K`). Boot default is **10 s**. With ArborCTL, those macros return as soon as the VFD reports ready/stopped, and `M5.9` keeps waiting past the deceleration time while the VFD is still slowing down (up to 3 times; it says so, and the time should then be raised). If it doesn't, `M3.9`/`M4.9` stop the job and `M5.9` asks you to confirm the spindle has stopped (see GCODE.md). When ArborCTL firmware is live, Configuration disables hold-to-measure and shows the VFD ramp; **VFD Apply** persists `nxtSpindleAccelSec` / `nxtSpindleDecelSec`.
+- With ArborCTL + RS485 VFD: keep `arborctlDaemonEnabled` **true** (it is paused only during plugin ZIP updates). Prefer **`M3.9` / `M4.9` / `M5.9`** over plain `M3`/`M5` so nxt waits on `arborVFDStatus` and stops the job if ArborCTL can't reach the VFD. Plain `M3` only updates RRF spindle OM; the daemon must be running for the drive to spin. Huanyang: after Apply, confirm keypad **`PD001=2`** and **`PD002=2`**, then power-cycle the VFD.
 
 ### 3. Touch Probe Configuration
 
@@ -44,11 +44,11 @@ Configure your touch probe settings:
 | Touch probe sensor | RRF probe index | `0` |
 | Invert pin (active low) | Pin polarity (`!` in `M558 C"…"`); see [Pin polarity at boot](#pin-polarity-at-boot) | on |
 | Probe tip radius | Radius of probe tip for horizontal compensation | `1.5` mm |
-| Deflection X / Y | Measured in Calibration, Phase 1 (mm). Z isn't used and stays 0, so it has no field | `0.025` / `0.025` |
+| Deflection X / Y | Measured in Calibration with the 1-2-3 block (mm). Z isn't used and stays 0, so it has no field | `0.025` / `0.025` |
 
 **Additional Features:**
-- **Go to Calibration** button: opens the Calibration tab, where Phase 1 measures the deflection
-- Manual input supported for pre-calculated deflection values
+- **Go to Calibration** button: opens the Calibration tab, where step 2 measures the deflection
+- Manual input supported for pre-calculated deflection values. A deflection typed here and saved is recorded as right for the steps/mm and backlash in use at Save
 
 ### 4. Toolsetter Configuration
 

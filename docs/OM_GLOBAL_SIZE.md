@@ -28,7 +28,7 @@ Configuration / Calibration **Save** and Custom **Apply** share [`ui/src/utils/n
 ## Rules
 
 1. Prefer `null` slots over filled templates (`nxtTT`).
-2. Do not expand `nxtProbeResults` / `nxtProbeHitXY` / cal travel vectors at boot.
+2. Do not expand `nxtProbeResults` / `nxtProbeHitXY` / the calibration results (`nxtCalBacklashMeas`, `nxtCalBlockMeas`, `nxtProbeBlockSize`) at boot: `nxt-vars.g` declares them `null` and the macro that measures fills them.
 3. Do not pre-fill `nxtToolLife` with `vector(limits.tools, 0.0)` — leave `null` and allocate on first use (`nxt-tool-life-ensure.g`). Do not expand it in `nxt.g` just because `nxt-maintenance.g` exists.
 4. Do not put `nxtCustom*` or deprecated `nxtBoardKitKey` / `nxtScyllaMotorVoltage` in `nxt-vars.g`.
 5. Do not declare touch/toolsetter-specific sample-count triples in `nxt-vars.g` (optional via overrides).
@@ -53,7 +53,7 @@ The checker does **four** things:
 1. **Hygiene** — Custom gating, null session vectors, null-filled `nxtTT`, no deprecated keys, …
 2. **Known bloat bans** — e.g. `nxtToolLife = { vector(limits.tools, 0.0) }` at boot (this alone can push Custom machines over 8 KiB)
 3. **Estimated JSON size** — lean boot (`nxt-vars` + tooltable) and lean + all Custom null declares
-4. **Sibling idle** — adds `nxt-probe-wcs.g` (always-on Deg/scalars, not the lazy WP pack) plus sibling `arborctl-vars.g` and MosFourthAxis init when those repos sit next to NeXT; fails `siblingsIdle` if too close to 8192
+4. **Sibling idle** — adds `nxt-probe-wcs.g` (always-on Deg/scalars, not the lazy WP pack) plus sibling `arborctl-vars.g` and MosFourthAxis init when those repos sit next to MOS-nxt; fails `siblingsIdle` if too close to 8192
 
 Example OK line:
 

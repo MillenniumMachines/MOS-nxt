@@ -1,28 +1,32 @@
 name: Checks
 
+# Code checks. Skipped when a push or PR changes only docs; the checks that read
+# docs (naming, line endings, removed calibration codes) are in repo-checks.yml,
+# which always runs.
 on:
   push:
     branches:
       - main
       - 'v*.*.*'
       - 'v*.*.*-beta.*'
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
   pull_request:
     branches:
       - main
       - 'v*.*.*'
       - 'v*.*.*-beta.*'
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
 
 jobs:
-  naming-and-contract:
-    name: nxt naming and plugin contract
+  plugin-contract:
+    name: Plugin contract and post-processor naming
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-
-      - name: Naming regression guard
-        run: |
-          chmod +x dist/audit-naming.sh
-          ./dist/audit-naming.sh
 
       - name: Plugin id / path contract
         run: node dist/verify-nxt-plugin-contract.mjs
@@ -63,6 +67,15 @@ jobs:
 
       - name: Check G6510 raises before crossing unprobed ground
         run: node dist/check-g6510-return.mjs
+
+  g6600-probe-menu:
+    name: G6600 probe cycle menu
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check each G6600 menu entry runs its own cycle on the job's WCS
+        run: node dist/check-g6600-probe-menu.mjs
 
   om-global-budget:
     name: OM global size budget (~8KB)
@@ -142,6 +155,21 @@ jobs:
       - name: Check saved steps/backlash are applied at boot
         run: node dist/check-calibration-persist.mjs
 
+      - name: Check M5014 restores M425 and reads the dial from both sides
+        run: node dist/check-m5014-backlash.mjs
+
+      - name: Check G6503 S1 measures sizes without a result or WCS
+        run: node dist/check-g6503-block-size.mjs
+
+      - name: Check M5017 probes the block on its side with protected moves
+        run: node dist/check-m5017-block.mjs
+
+      - name: Check the deflection basis (M4006 warns, import clears, typed D records it)
+        run: node dist/check-deflection-basis.mjs
+
+      - name: Check the Calibration panel session (v1 migration, round trip, macro results)
+        run: node dist/check-cal-session.mjs
+
   rotation-skew-math:
     name: Rotation skew math
     runs-on: ubuntu-latest
@@ -178,6 +206,15 @@ jobs:
       - name: Check idle lowers fan 0 only, and waking restores it
         run: node dist/check-idle-fan.mjs
 
+  coolant-resume:
+    name: Resuming a job turns the same coolant back on
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check mist, flood and air blast come back after a pause
+        run: node dist/check-coolant-resume.mjs
+
   wcs-skew-persist:
     name: Probed skews survive a restart
     runs-on: ubuntu-latest
@@ -196,17 +233,6 @@ jobs:
       - name: Check daemon.g's loop ends while the board is halted
         run: node dist/check-daemon-halted.mjs
 
-  line-endings:
-    name: LF line endings (no CRLF)
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Check tracked files for CR
-        run: |
-          chmod +x dist/check-line-endings.sh
-          ./dist/check-line-endings.sh
-
   tool-change-cancel:
     name: Cancelled tool changes
     runs-on: ubuntu-latest
@@ -215,6 +241,15 @@ jobs:
 
       - name: Check a cancelled tool change ends on the right tool
         run: node dist/check-tool-change-cancel.mjs
+
+  spindle-vfd-comms:
+    name: Spindle macros with ArborCTL
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check M3.9 / M4.9 / M5.9 don't carry on when ArborCTL can't reach the VFD
+        run: node dist/check-spindle-vfd-comms.mjs
 
   dwc-build-pin:
     name: DWC build pin alignment
@@ -229,3 +264,12 @@ jobs:
 
       - name: Verify ci/dwc-build-ref matches DWC package.json
         run: ./dist/verify-dwc-build-alignment.sh dwc-build
+
+  stock-prep:
+    name: Stock Preparation G-code
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Simulate the facing programs
+        run: node dist/check-stock-prep.mjs
