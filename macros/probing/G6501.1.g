@@ -46,7 +46,7 @@ var nxtBossF = { 0 }
 if { exists(global.nxtWPRad) && exists(global.nxtDfltWPRad) }
     if { global.nxtWPRad[var.workOffset] != global.nxtDfltWPRad }
         set var.nxtBossF = { global.nxtWPRad[var.workOffset] * 2 }
-M291 P"Please enter approximate boss diameter in mm." R"nxt: Probe Boss" J1 T0 S6 F{var.nxtBossF}
+M291 P"Please enter approximate boss diameter in mm." R"nxt: Probe Boss" J2 T0 S6 F{var.nxtBossF}
 if { result != 0 }
     abort { "Boss probe aborted!" }
 
@@ -56,7 +56,7 @@ if { var.bossDiameter < 1 }
     abort { "Boss diameter too low!" }
 
 ; Prompt for clearance distance
-M291 P"Please enter clearance distance in mm." R"nxt: Probe Boss" J1 T0 S6 F{global.nxtClearance}
+M291 P"Please enter clearance distance in mm." R"nxt: Probe Boss" J2 T0 S6 F{global.nxtClearance}
 if { result != 0 }
     abort { "Boss probe aborted!" }
 
@@ -65,7 +65,7 @@ if { var.clearance < 1 }
     abort { "Clearance distance too low!" }
 
 ; Prompt for overtravel distance
-M291 P"Please enter the overtravel distance in mm." R"nxt: Probe Boss" J1 T0 S6 F{global.nxtOvertravel}
+M291 P"Please enter the overtravel distance in mm." R"nxt: Probe Boss" J2 T0 S6 F{global.nxtOvertravel}
 if { result != 0 }
     abort { "Boss probe aborted!" }
 
@@ -74,13 +74,13 @@ if { var.overtravel < 0.1 }
     abort { "Overtravel distance too low!" }
 
 var nxtM291Msg5 = "Please jog the probe <b>OVER</b> the center of the boss and press <b>OK</b>.<br/><b>CAUTION</b>: The chosen height of the probe is assumed to be safe for horizontal moves!"
-M291 P{var.nxtM291Msg5} R"nxt: Probe Boss" X1 Y1 Z1 J1 T0 S3
+M291 P{var.nxtM291Msg5} R"nxt: Probe Boss" X1 Y1 Z1 J2 T0 S3
 if { result != 0 }
     abort { "Boss probe aborted!" }
 
 var nxtM291Depth = { "Please enter the depth to probe at in mm, relative to the current location." }
 var nxtM291Depth2 = { " A value of 10 will move the probe downwards 10mm before probing inwards." }
-M291 P{var.nxtM291Depth ^ var.nxtM291Depth2} R"nxt: Probe Boss" J1 T0 S6 F{global.nxtOvertravel}
+M291 P{var.nxtM291Depth ^ var.nxtM291Depth2} R"nxt: Probe Boss" J2 T0 S6 F{global.nxtOvertravel}
 if { result != 0 }
     abort { "Boss probe aborted!" }
 

@@ -36,7 +36,7 @@ if { exists(global.nxtWPDims) && global.nxtWPDims != null }
         if { global.nxtWPDims[var.workOffset] != null && global.nxtWPDims[var.workOffset][0] != null }
             set var.bW = { global.nxtWPDims[var.workOffset][0] }
 
-M291 P{"Please enter approximate <b>block width</b> in mm.<br/><b>NOTE</b>: <b>Width</b> is measured along the <b>X</b> axis."} R"nxt: Probe Rect. Block" J1 T0 S6 F{var.bW}
+M291 P{"Please enter approximate <b>block width</b> in mm.<br/><b>NOTE</b>: <b>Width</b> is measured along the <b>X</b> axis."} R"nxt: Probe Rect. Block" J2 T0 S6 F{var.bW}
 if { result != 0 }
     abort { "Rectangle block probe aborted!" }
 
@@ -51,7 +51,7 @@ if { exists(global.nxtWPDims) && global.nxtWPDims != null }
         if { global.nxtWPDims[var.workOffset] != null && global.nxtWPDims[var.workOffset][1] != null }
             set var.bL = { global.nxtWPDims[var.workOffset][1] }
 
-M291 P{"Please enter approximate <b>block length</b> in mm.<br/><b>NOTE</b>: <b>Length</b> is measured along the <b>Y</b> axis."} R"nxt: Probe Rect. Block" J1 T0 S6 F{var.bL}
+M291 P{"Please enter approximate <b>block length</b> in mm.<br/><b>NOTE</b>: <b>Length</b> is measured along the <b>Y</b> axis."} R"nxt: Probe Rect. Block" J2 T0 S6 F{var.bL}
 if { result != 0 }
     abort { "Rectangle block probe aborted!" }
 
@@ -61,7 +61,7 @@ if { var.blockLength < 1 }
     abort { "Block length too low!" }
 
 var nxtM291Msg4 = "Please enter <b>clearance</b> distance in mm (outside each face before diving)."
-M291 P{var.nxtM291Msg4} R"nxt: Probe Rect. Block" J1 T0 S6 F{global.nxtClearance}
+M291 P{var.nxtM291Msg4} R"nxt: Probe Rect. Block" J2 T0 S6 F{global.nxtClearance}
 if { result != 0 }
     abort { "Rectangle block probe aborted!" }
 
@@ -77,7 +77,7 @@ if { var.edgeInset >= var.mC }
 
 var nxtM291Msg5a = "Edge inset for outer face points (mm). Must be less than half the "
 var nxtM291Msg5b = { var.nxtM291Msg5a ^ "shorter side (" ^ var.mC ^ " mm)." }
-M291 P{var.nxtM291Msg5b} R"nxt: Probe Rect. Block" J1 T0 S6 F{var.edgeInset}
+M291 P{var.nxtM291Msg5b} R"nxt: Probe Rect. Block" J2 T0 S6 F{var.edgeInset}
 if { result != 0 }
     abort { "Rectangle block probe aborted!" }
 set var.edgeInset = { input }
@@ -85,7 +85,7 @@ if { var.edgeInset <= 0 || var.edgeInset >= var.mC }
     abort { "Edge inset invalid (must be > 0 and < half min side)!" }
 
 var nxtM291MsgPts = "Points per face (2-5). Default 2 is near/far inset from corners."
-M291 P{var.nxtM291MsgPts} R"nxt: Probe Rect. Block" J1 T0 S5 L2 H5 F{2}
+M291 P{var.nxtM291MsgPts} R"nxt: Probe Rect. Block" J2 T0 S5 L2 H5 F{2}
 if { result != 0 }
     abort { "Rectangle block probe aborted!" }
 var nPts = { input }
@@ -93,7 +93,7 @@ if { var.nPts < 2 || var.nPts > 5 || floor(var.nPts) != var.nPts }
     abort { "Points per face must be a whole number from 2 to 5!" }
 
 var nxtM291Msg6 = "Please enter <b>overtravel</b> distance in mm (past expected face into the block)."
-M291 P{var.nxtM291Msg6} R"nxt: Probe Rect. Block" J1 T0 S6 F{global.nxtOvertravel}
+M291 P{var.nxtM291Msg6} R"nxt: Probe Rect. Block" J2 T0 S6 F{global.nxtOvertravel}
 if { result != 0 }
     abort { "Rectangle block probe aborted!" }
 
@@ -103,12 +103,12 @@ if { var.overtravel < 0.1 }
 
 var nxtM291Msg7a = "Please jog the probe <b>OVER</b> the center of the rectangle block and press <b>OK</b>.<br/>"
 var nxtM291Msg7b = { var.nxtM291Msg7a ^ "<b>CAUTION</b>: The chosen height of the probe is assumed to be safe for horizontal moves!" }
-M291 P{var.nxtM291Msg7b} R"nxt: Probe Rect. Block" X1 Y1 Z1 J1 T0 S3
+M291 P{var.nxtM291Msg7b} R"nxt: Probe Rect. Block" X1 Y1 Z1 J2 T0 S3
 if { result != 0 }
     abort { "Rectangle block probe aborted!" }
 
 var nxtM291Msg8 = "Please enter the depth to probe at in mm, relative to the current location. A value of 10 will move the probe downwards 10mm before probing inwards."
-M291 P{var.nxtM291Msg8} R"nxt: Probe Rect. Block" J1 T0 S6 F{global.nxtOvertravel}
+M291 P{var.nxtM291Msg8} R"nxt: Probe Rect. Block" J2 T0 S6 F{global.nxtOvertravel}
 if { result != 0 }
     abort { "Rectangle block probe aborted!" }
 

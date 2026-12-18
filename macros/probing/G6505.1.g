@@ -62,7 +62,7 @@ if { exists(global.nxtWPDims) && global.nxtWPDims != null }
         if { global.nxtWPDims[var.workOffset] != null && global.nxtWPDims[var.workOffset][0] != null }
             set var.bW = { global.nxtWPDims[var.workOffset][0] }
 
-M291 P{"Please enter approximate <b>pocket width</b> in mm.<br/><b>NOTE</b>: <b>Width</b> is measured along the <b>" ^ var.pocketLetter ^ " axis."} R"nxt: Probe Pocket" J1 T0 S6 F{var.bW}
+M291 P{"Please enter approximate <b>pocket width</b> in mm.<br/><b>NOTE</b>: <b>Width</b> is measured along the <b>" ^ var.pocketLetter ^ " axis."} R"nxt: Probe Pocket" J2 T0 S6 F{var.bW}
 if { result != 0 }
     abort { "Pocket probe aborted!" }
 
@@ -82,7 +82,7 @@ if { var.mode == 0 }
             if { global.nxtWPDims[var.workOffset] != null && global.nxtWPDims[var.workOffset][1] != null }
                 set var.bL = { global.nxtWPDims[var.workOffset][1] }
 
-    M291 P{"Please enter approximate <b>pocket length</b> in mm.<br/><b>NOTE</b>: <b>Length</b> is measured along the <b>" ^ var.lengthLetter ^ "</b> axis."} R"nxt: Probe Pocket" J1 T0 S6 F{var.bL}
+    M291 P{"Please enter approximate <b>pocket length</b> in mm.<br/><b>NOTE</b>: <b>Length</b> is measured along the <b>" ^ var.lengthLetter ^ "</b> axis."} R"nxt: Probe Pocket" J2 T0 S6 F{var.bL}
     if { result != 0 }
         abort { "Pocket probe aborted!" }
 
@@ -93,7 +93,7 @@ if { var.mode == 0 }
 
 ; Prompt for clearance distance
 var nxtM291Msg6 = "Please enter <b>clearance</b> distance in mm.<br/>This is how far away from the expected surfaces and corners we probe from, to account for any innaccuracy in the start position."
-M291 P{var.nxtM291Msg6} R"nxt: Probe Pocket" J1 T0 S6 F{global.nxtClearance}
+M291 P{var.nxtM291Msg6} R"nxt: Probe Pocket" J2 T0 S6 F{global.nxtClearance}
 if { result != 0 }
     abort { "Pocket probe aborted!" }
 
@@ -114,14 +114,16 @@ if { var.mode == 0 }
     if { var.surfaceClearance >= var.mC }
         var defCC = { max(1, var.mC-1) }
         var nxtM291Msg7 = {"The <b>clearance</b> distance is more than half of the length of the pocket.<br/>Please enter an <b>edge clearance</b> distance less than <b>" ^ var.mC ^ "</b>."}
-        M291 P{var.nxtM291Msg7} R"nxt: Probe Pocket" J1 T0 S6 F{var.defCC}
+        M291 P{var.nxtM291Msg7} R"nxt: Probe Pocket" J2 T0 S6 F{var.defCC}
+        if { result != 0 }
+            abort { "Pocket probe aborted!" }
         set var.edgeClearance = { input }
         if { var.edgeClearance >= var.mC }
             abort { "Edge clearance distance too high!" }
 
 ; Prompt for overtravel distance
 var nxtM291Msg8 = "Please enter <b>overtravel</b> distance in mm.<br/>This is how far we move past the expected surfaces to account for any innaccuracy in the dimensions."
-M291 P{var.nxtM291Msg8} R"nxt: Probe Pocket" J1 T0 S6 F{global.nxtOvertravel}
+M291 P{var.nxtM291Msg8} R"nxt: Probe Pocket" J2 T0 S6 F{global.nxtOvertravel}
 if { result != 0 }
     abort { "Pocket probe aborted!" }
 
@@ -131,12 +133,12 @@ if { var.overtravel < 0.1 }
 
 var nxtM291Msg9a = "Please jog the probe <b>OVER</b> the approximate midpoint of the pocket and press <b>OK</b>.<br/>"
 var nxtM291Msg9b = { var.nxtM291Msg9a ^ "<b>CAUTION</b>: The chosen height of the probe is assumed to be safe for horizontal moves!" }
-M291 P{var.nxtM291Msg9b} R"nxt: Probe Pocket" X1 Y1 Z1 J1 T0 S3
+M291 P{var.nxtM291Msg9b} R"nxt: Probe Pocket" X1 Y1 Z1 J2 T0 S3
 if { result != 0 }
     abort { "Pocket probe aborted!" }
 
 var nxtM291Msg10 = "Please enter the depth to probe at in mm, relative to the current location. A value of 10 will move the probe downwards 10mm before probing inwards."
-M291 P{var.nxtM291Msg10} R"nxt: Probe Pocket" J1 T0 S6 F{global.nxtOvertravel}
+M291 P{var.nxtM291Msg10} R"nxt: Probe Pocket" J2 T0 S6 F{global.nxtOvertravel}
 if { result != 0 }
     abort { "Pocket probe aborted!" }
 

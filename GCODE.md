@@ -54,7 +54,7 @@ Stops the spindle and goes to Z max, moves over the setter, then probes down: a 
 
 **Requirements:** toolsetter enabled and set up with **M5016**, all axes homed, a tool selected. Not for the touch probe (its datum comes from **G6511** when it's loaded), and not while a job is paused.
 
-With the toolsetter disabled, `tpost` runs **`G37.1`** instead: you jog the new tool above the Z origin of the current WCS, it probes down to the surface (`G6512.2`), and sets the Z origin of that WCS there. `G37.1` is for tool changes only.
+With the toolsetter disabled, `tpost` runs **`G37.1`** instead: you jog the new tool above the Z origin of the current WCS, it probes down to the surface (`G6512.2`), and sets the Z origin of that WCS there. `G37.1` is for tool changes only. Cancel in its prompts cancels the tool change: in a job, the job ends and `stop.g` runs, as when you cancel the tool removal or install.
 
 ---
 

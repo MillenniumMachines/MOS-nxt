@@ -103,7 +103,7 @@ while true
     M98 P"nxt-probe-tool-ready.g"
 
     if { var.pick == 0 }
-        M291 P{var.nxtJogMsgB} R"Workpiece probe" X1 Y1 Z1 J1 T0 S3
+        M291 P{var.nxtJogMsgB} R"Workpiece probe" X1 Y1 Z1 J2 T0 S3
         if { result != 0 }
             abort { "G6600: Vise corner probing cancelled" }
 
@@ -124,28 +124,28 @@ while true
                     if { global.nxtWPDims[var.wpIdx][1] != null }
                         set var.defI = { global.nxtWPDims[var.wpIdx][1] }
 
-        M291 P{var.hMsg} R"Vise corner" J1 T0 S6 F{var.defH}
+        M291 P{var.hMsg} R"Vise corner" J2 T0 S6 F{var.defH}
         if { result != 0 }
             abort { "G6600: Vise corner probing cancelled" }
         set var.faceH = { input }
         if { var.faceH <= 0 }
             abort { "G6600: Length along X (H) must be positive" }
 
-        M291 P{var.iMsg} R"Vise corner" J1 T0 S6 F{var.defI}
+        M291 P{var.iMsg} R"Vise corner" J2 T0 S6 F{var.defI}
         if { result != 0 }
             abort { "G6600: Vise corner probing cancelled" }
         set var.faceI = { input }
         if { var.faceI <= 0 }
             abort { "G6600: Length along Y (I) must be positive" }
 
-        M291 P{var.zMsg} R"Vise corner" J1 T0 S6 F{global.nxtClearance}
+        M291 P{var.zMsg} R"Vise corner" J2 T0 S6 F{global.nxtClearance}
         if { result != 0 }
             abort { "G6600: Vise corner probing cancelled" }
         set var.zDist = { input }
         if { var.zDist <= 0 }
             abort { "G6600: Probe distance must be positive" }
 
-        M291 P{var.dMsg} R"Vise corner" J1 T0 S6 F{global.nxtOvertravel}
+        M291 P{var.dMsg} R"Vise corner" J2 T0 S6 F{global.nxtOvertravel}
         if { result != 0 }
             abort { "G6600: Vise corner probing cancelled" }
         set var.depth = { input }

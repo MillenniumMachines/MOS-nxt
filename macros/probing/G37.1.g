@@ -4,6 +4,12 @@
 ; current WCS must be re-set after each tool change using a manual probe with the installed tool.
 ;
 ; NOTE: Intended for tool-change use only (see tooling/tpost.g). Not a general probing macro.
+;
+; Cancel (M291 J2, #128): in a tool change (tpost.g sets nxtToolChangeState 4) set
+; nxtToolChangeCancelled and return. tpost.g then parks and hands over to
+; nxt-tc-cancelled.g, which ends a running job with M0 as a cancel in tfree/tpre does
+; (#104; the tool change macros never abort, see tpost.g). Called any other way, Cancel
+; aborts.
 
 if { !inputs[state.thisInput].active }
     M99
@@ -20,12 +26,18 @@ if { global.nxtTutorialMode && !global.nxtDialogDisplayed[12] }
     M291 P{var.nxtG371Msg2} R"nxt: Reset Z Origin" S2 T0
     set global.nxtDialogDisplayed[12] = true
 
-M291 P"Please jog the tool above your origin point in Z.<br/><b>CAUTION</b>: Remember - Jogging in RRF does <b>NOT</b> watch the probe status. Be careful!" R"nxt: Reset Z Origin" X1 Y1 Z1 T0 S3
+M291 P"Please jog the tool above your origin point in Z.<br/><b>CAUTION</b>: Remember - Jogging in RRF does <b>NOT</b> watch the probe status. Be careful!" R"nxt: Reset Z Origin" X1 Y1 Z1 T0 J2 S3
 if { result != 0 }
+    if { global.nxtToolChangeState == 4 }
+        set global.nxtToolChangeCancelled = true
+        M99
     abort { "G37.1: Surface probe aborted!" }
 
-M291 P"Please enter the distance to probe towards the surface in mm." R"nxt: Reset Z Origin" J1 T0 S6 F{global.nxtClearance}
+M291 P"Please enter the distance to probe towards the surface in mm." R"nxt: Reset Z Origin" J2 T0 S6 F{global.nxtClearance}
 if { result != 0 }
+    if { global.nxtToolChangeState == 4 }
+        set global.nxtToolChangeCancelled = true
+        M99
     abort { "G37.1: Surface probe aborted!" }
 
 var probeDist = { input }
@@ -33,8 +45,11 @@ if { var.probeDist < 0 }
     abort { "G37.1: Probe distance was negative!" }
 
 var nxtG371OtMsg = { "Please enter <b>overtravel</b> distance in mm.<br/>This is how far we move past the expected surface to account for any innaccuracy in the dimensions." }
-M291 P{var.nxtG371OtMsg} R"nxt: Reset Z Origin" J1 T0 S6 F{global.nxtOvertravel}
+M291 P{var.nxtG371OtMsg} R"nxt: Reset Z Origin" J2 T0 S6 F{global.nxtOvertravel}
 if { result != 0 }
+    if { global.nxtToolChangeState == 4 }
+        set global.nxtToolChangeCancelled = true
+        M99
     abort { "G37.1: Surface probe aborted!" }
 
 var overtravel = { input }
