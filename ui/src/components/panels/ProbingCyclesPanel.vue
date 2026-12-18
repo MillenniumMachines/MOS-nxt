@@ -122,6 +122,10 @@
             <div class="text-caption">{{ cycleConfig.description }}</div>
           </v-alert>
 
+          <div v-if="guidedJog" class="text-caption text-medium-emphasis mb-2">
+            {{ $t('plugins.nxt.panels.probingCycles.guidedFieldsUnused') }}
+          </div>
+
           <v-form ref="cycleForm" v-model="formValid">
             <v-row density="compact">
               <!-- Common Parameters -->
@@ -139,7 +143,7 @@
               <v-col cols="12" sm="6" md="4" v-if="cycleConfig.params.includes('W')">
                 <v-text-field
                   v-model.number="params.width"
-                  label="Width (W)"
+                  :label="cycleConfig.params.includes('H') ? 'Width in X (W)' : 'Width (W)'"
                   suffix="mm"
                   type="number"
                   variant="outlined"
@@ -150,7 +154,7 @@
               <v-col cols="12" sm="6" md="4" v-if="cycleConfig.params.includes('H')">
                 <v-text-field
                   v-model.number="params.height"
-                  label="Height (H)"
+                  label="Length in Y (H)"
                   suffix="mm"
                   type="number"
                   variant="outlined"
@@ -463,8 +467,11 @@
             :loading="executing"
           >
             <v-icon class="mr-2">mdi-play</v-icon>
-            {{ $t('plugins.nxt.panels.probingCycles.execute', [cycleConfig.gcode]) }}
+            {{ $t('plugins.nxt.panels.probingCycles.execute') }}
           </v-btn>
+          <div v-if="executeHint" class="text-caption text-medium-emphasis text-center mt-2">
+            {{ executeHint }}
+          </div>
         </v-card-text>
       </v-card>
 
@@ -640,7 +647,7 @@ export default defineNxtComponent({
           gcode: 'G6508',
           name: 'Outside Corner',
           description:
-            'Probes an outside 90° corner with 1 or 3 points per face (from face lengths). Select the corner, enter face lengths, jog near it in air, then Execute.',
+            'Probes an outside 90° corner with 1 or 3 points per face (from face lengths). Select the corner, enter face lengths, jog near it in air, then start probing.',
           icon: 'mdi-arrow-top-left',
           params: ['CORNER', 'L', 'C', 'E', 'FACE_H', 'FACE_I']
         },
@@ -648,7 +655,7 @@ export default defineNxtComponent({
           gcode: 'G6509',
           name: 'Inside Corner',
           description:
-            'Probes an inside 90° pocket corner with 1 or 3 points per face. Select the corner, enter face lengths, jog inside near it, then Execute.',
+            'Probes an inside 90° pocket corner with 1 or 3 points per face. Select the corner, enter face lengths, jog inside near it, then start probing.',
           icon: 'mdi-arrow-bottom-right',
           params: ['CORNER', 'L', 'C', 'E', 'FACE_H', 'FACE_I']
         },
@@ -664,7 +671,7 @@ export default defineNxtComponent({
           gcode: 'G6520',
           name: 'Vise Corner',
           description:
-            'Probes the top of the vise for Z (one point), then the outside corner for X and Y with 1 or 3 points per face. Enter the face lengths, jog near the corner, then Execute.',
+            'Probes the top of the vise for Z (one point), then the outside corner for X and Y with 1 or 3 points per face. Enter the face lengths, jog near the corner, then start probing.',
           icon: 'mdi-desk',
           params: ['CORNER', 'L', 'C', 'E', 'FACE_H', 'FACE_I']
         }
@@ -743,13 +750,25 @@ export default defineNxtComponent({
       if (!this.selectedCycle) return null
       return this.cycleConfigs[this.selectedCycle] || null
     },
-    canExecute(): boolean {
-      const jogOk = this.guidedJogMode &&
+    /** Guided jog probing applies to this cycle: its macro asks for the sizes, the form isn't used. */
+    guidedJog(): boolean {
+      return this.guidedJogMode &&
         this.selectedCycle != null &&
         this.jogCapableCycles.includes(this.selectedCycle)
+    },
+    /** Why the button is disabled, when the form is the reason (the alerts above cover the probe). */
+    executeHint(): string {
+      if (!this.selectedCycle || this.executing || this.guidedJog || this.formValid) return ''
+      if (!this.touchProbeEnabled || !this.touchProbeSelected) return ''
+      const key = this.jogCapableCycles.includes(this.selectedCycle)
+        ? 'executeNeedsFormOrGuided'
+        : 'executeNeedsForm'
+      return this.$t(`plugins.nxt.panels.probingCycles.${key}`).toString()
+    },
+    canExecute(): boolean {
       return this.touchProbeEnabled &&
              this.touchProbeSelected &&
-             (jogOk || this.formValid) &&
+             (this.guidedJog || this.formValid) &&
              !this.executing &&
              this.selectedCycle !== null
     }
@@ -817,7 +836,7 @@ export default defineNxtComponent({
     },
     /**
      * Run the selected cycle into `wcsArg` (1–9, from Workplace Origins' probe button), or into
-     * Target WCS. The Execute button passes its click event, which isn't a WCS.
+     * Target WCS. The Start probing button passes its click event, which isn't a WCS.
      */
     async executeCycle(wcsArg?: unknown) {
       if (!this.canExecute || !this.selectedCycle) return
@@ -828,6 +847,9 @@ export default defineNxtComponent({
         typeof wcsArg === 'number' && Number.isInteger(wcsArg) && wcsArg >= 1 && wcsArg <= 9
           ? wcsArg
           : this.targetWcs
+      // The cycle's name for the messages, and whether its macro asked for the sizes
+      const name = this.cycleConfig?.name ?? this.selectedCycle
+      const guided = this.guidedJog
 
       try {
         const gcode = this.buildGcode(wcs)
@@ -838,7 +860,7 @@ export default defineNxtComponent({
           this.$store.state.settings?.plugins
         )
         let wcsNote = ''
-        if (!this.guidedJogMode) {
+        if (!guided) {
           if (this.selectedCycle === 'G6510') {
             const faceName = this.surfaceFaceName(this.params.face)
             wcsNote = `. WCS${wcs} set from the ${faceName.toLowerCase()} face; back at the start`
@@ -848,12 +870,12 @@ export default defineNxtComponent({
         }
         this.$store.dispatch('machine/showMessage', {
           type: 'success',
-          message: `${this.selectedCycle} completed successfully${wcsNote}`
+          message: `${name} finished${wcsNote}`
         })
       } catch (error) {
         this.$store.dispatch('machine/showMessage', {
           type: 'error',
-          message: `${this.selectedCycle} failed: ${error}`
+          message: `${name} failed: ${error}`
         })
       } finally {
         this.executing = false
@@ -862,7 +884,7 @@ export default defineNxtComponent({
     buildGcode(wcs: number): string {
       if (!this.selectedCycle) return ''
 
-      if (this.guidedJogMode && this.jogCapableCycles.includes(this.selectedCycle)) {
+      if (this.guidedJog) {
         return `M5012\n${this.selectedCycle}.1 W${wcs - 1}`
       }
 
