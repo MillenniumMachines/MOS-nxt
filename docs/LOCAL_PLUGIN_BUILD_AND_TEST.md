@@ -149,9 +149,9 @@ Clone [DuetWebControl](https://github.com/Duet3D/DuetWebControl) at the tag in `
 
 **UI plugins additionally need:**
 
-- Plugin root: `index.ts` or `index.js`, `plugin.json` at UI root.
+- `plugin.json` at the UI root, and an entry point at `index.ts`, `dwc-src/index.ts` or `src/index.ts`.
 - `dwcWebpackChunk` in `plugin.json` must match `id`.
-- For symlinked dev: a `tsconfig.json` at the UI root (copy/adapt from [ui/tsconfig.json](../ui/tsconfig.json)) so `ts-loader` resolves `@/*` via the DWC tree.
+- A `tsconfig.json` at the UI root (copy/adapt from [ui/tsconfig.json](../ui/tsconfig.json)) so editors resolve `@/*` via the DWC tree.
 
 **Macro-only plugins:**
 
@@ -199,7 +199,7 @@ cd ../DuetWebControl
 npm run dev
 ```
 
-Open `http://localhost:8080/`. First time: cancel connect dialog → **Settings → Plugins → Start** your plugin → connect to the machine or work disconnected.
+Open `http://localhost:3000/`. First time: cancel connect dialog → **Settings → Plugins → Start** your plugin → connect to the machine or work disconnected.
 
 **Caveat:** `./dist/build-plugin.sh` removes `src/plugins/<Id>` from the DWC tree. Re-run `setup-dwc-dev-symlink.sh` after a production build. See [UI_DEVELOPMENT.md](UI_DEVELOPMENT.md) troubleshooting.
 

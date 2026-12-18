@@ -2,7 +2,7 @@
 
 ## Intro
 
-The Fusion360 post-processor for nxt outputs a relatively basic gcode flavour that is designed to work with the RRF 3.5+ gcode format. It also targets some custom gcodes implemented by nxt, used for workpiece probing, reference surface probing and tool length probing.
+The Fusion360 post-processor for nxt outputs a relatively basic gcode flavour that is designed to work with RepRapFirmware 3.7.1 or later. It also targets some custom gcodes implemented by nxt, used for workpiece probing, reference surface probing and tool length probing.
 
 ## Installation
 
@@ -28,32 +28,29 @@ By default, the post-processor will wrap your operations with a number of comman
 
 By default, a program will follow roughly these steps:
 
-  1. Pass tool details from Fusion360 to RepRapFirmware to ease tool changes
-  2. Home machine in X, Y and Z using G28
-  3. Configure movement options
-  4. Probe reference surface using touch probe if using more than 1 tool
-  5. Run operations
-  6. Park the spindle (this also triggers a spindle stop)
-  7. End program
+  1. Check the nxt version matches the post (`M4005`)
+  2. Pass tool details from Fusion360 to RepRapFirmware (`M4000`)
+  3. Home the machine with `G28`, if **Home before start** is on (off by default)
+  4. Probe the reference surface with the touch probe (`G6511`; nothing happens if it's already probed)
+  5. Configure movement options
+  6. Run operations
+  7. Park the spindle (`G27`) and make sure it has stopped (`M5.9`)
+  8. End program
 
 For each of your operations, the following steps will be taken:
 
   1. If the new work offset is not the current work offset:
-     1. Park the spindle (including stop)
-     2. Prompt the operator to probe the work piece and save its' zero to the new work offset
-  2. Switch into the new work offset
-  3. If the new tool is not current tool, or probe was required:
-     1. Set new tool
-     2. Run tool change process (M6)
-     3. Tool change process prompts operator to install right tool, and
-     4. Runs G37 to probe the new tool's offset.
-  4. Enable VSSC if requested
-  5. Start spindle at requested RPM
-  6. Wait for spindle to reach target RPM
-  7. Move to operation starting position in Z
-  8. Move to operation starting position in X and Y
-  9. Run cutting moves
-  10. Disable VSSC if it was enabled
+     1. Park the spindle (`G27`, which also stops it)
+     2. Switch into the new work offset
+     3. Prompt the operator to probe the work piece and save its zero to the new work offset (`G6600`)
+     4. Apply the work offset's probed skew if needed (`M5011`)
+  2. If the new tool is not the current tool, or the work piece was just probed, select the tool (`T`). nxt's tool change prompts the operator to install it and measures it on the toolsetter. The post outputs no `M6` or `G37`.
+  3. Enable VSSC if requested
+  4. Start the spindle at the requested RPM and wait for it to reach speed (`M3.9`)
+  5. Move to the operation's starting position in X and Y
+  6. Move to the operation's starting position in Z
+  7. Run cutting moves
+  8. Disable VSSC if it was enabled
 
 ## Probing
 

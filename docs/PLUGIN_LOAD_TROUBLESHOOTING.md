@@ -1,5 +1,7 @@
 # nxt plugin load failure (`can't access property "call"`)
 
+> **Note:** this guide was written for webpack-built DWC (3.6 and earlier builds). DWC 3.7.1 builds with Vite: the chunk is `dwc/js/nxt-<hash>.js` and the error text can differ. The 404, `dwcFiles` and version checks still apply.
+
 This guide assumes the failure is one of:
 
 1. **404** — `nxt.<hash>.js` not on the DWC web root  

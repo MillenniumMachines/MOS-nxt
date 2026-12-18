@@ -138,26 +138,9 @@ var gcode = {"G0 X" ^ var.x ^ " Y" ^ var.y}
 - `display-startup-messages.g` - Internal helper, called only by other macros
 - `nxt-canned-spindle.g`, `nxt-canned-zindex.g`, `nxt-canned-preliminary.g`, `nxt-canned-finish-retract.g` - Canned cycle helpers (`M98` only from `macros/canned/`)
 
-### 8.1 Canned drilling cycles (LinuxCNC-oriented)
+### 8.1 Canned drilling cycles
 
-nxt implements milling canned cycles as RRF macros under `macros/canned/`, aligned with [LinuxCNC G-code canned cycles](https://linuxcnc.org/docs/html/gcode/g-code.html#gcode:g73) for XY drilling with Z as the hole axis. **Not supported in v1:** G91 incremental hole patterns, `L` repeat, other planes (G18/G19), cutter compensation while cycling, or tapping cycles (`G84` / `G74` — RRF rigid tap is a separate workflow). **Deferred:** `G86` (spindle stop), `G76` (lathe), `G87`/`G88` (back-bore / manual out).
-
-**Modal state:** `global.nxtCannedCycle` (see `nxt-vars.g`) holds sticky `Z`, `R`, `Q`, `F`, series initial Z for G98, retract mode, and optional `P` (dwell). **`G80`** clears it. Switching cycle type (e.g. `G81` → `G83`) starts fresh parameters.
-
-**Retract mode:** **`G98`** — final rapid retract to the higher of series-start Z and `R`. **`G99`** — final retract to `R`. Default is **G98** (`global.nxtCannedRetractMode` in `nxt-vars.g`).
-
-**Conventions:** Absolute work coordinates (**G90**); **R** must be **above** **Z** (tool at positive Z is above the hole bottom). Spindle must be running (`M3`/`M4`); macros use `global.nxtSpindleID`. Chip-break clearance between pecks matches LinuxCNC (0.254 mm); **G73** uses short retracts, **G83** full retract to **R**.
-
-| Code | First block requires | Notes |
-|------|----------------------|--------|
-| `G81` | `Z`, `R`, `F` | Single feed to depth |
-| `G73` | `Z`, `R`, `Q`, `F` | Peck, chip break |
-| `G83` | `Z`, `R`, `Q`, `F` | Peck, full retract to R |
-| `G82` | `Z`, `R`, `F`, `P` | Dwell `P` in seconds (`G4 S`) at bottom |
-| `G85` | `Z`, `R`, `F` | Feed out to R then rapid clear |
-| `G89` | `Z`, `R`, `F`, `P` | Dwell then feed out to clear height |
-
-**Pause and resume:** a pause during a cycle takes effect once the hole is finished. Each cycle ends with `M400`, and RRF holds a pause until the cycle macro returns. Without the `M400` the macro returns as soon as its moves are queued, so RRF could pause mid-hole and resume the job at the line after the cycle, dropping the rest of the hole and moving to the next hole from drilling depth (#78).
+The canned cycles (`G73`, `G80`–`G85`, `G89`, `G98`, `G99`) are documented for users in [GCODE.md](../GCODE.md#g73-g81g85-g89-g80-g98-g99-canned-drilling-cycles). Implementation notes: modal state is `global.nxtCannedCycle` (`nxt-vars.g`); the helpers in `macros/canned/` are called with `M98` only; each cycle ends with `M400` so a pause can't split a hole (#78).
 
 ---
 

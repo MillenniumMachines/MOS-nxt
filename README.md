@@ -26,7 +26,7 @@ Install nxt as described under [Installation](#installation) below.
 
 If you have not already installed a supported RRF configuration, then you should follow the instructions for the [Milo V1.5](https://millenniummachines.github.io/docs/milo_1.5/) or the [Milo V2.0](https://millenniummachines.github.io/docs/milo_2.0/) ([Installing RRF](https://millenniummachines.github.io/docs/milo_2.0/install_rrf/)).
 
-If you are not using a Millennium Machine, you will need to create a compatible configuration yourself.
+If you are not using a Millennium Machines mill, you will need to create a compatible configuration yourself.
 
 ## Liability
 
@@ -44,9 +44,13 @@ If you find any bugs or issues, please create an issue on this repository. Best-
 
 The release notes list every merged pull request. These are the changes that need something from you, or that change what the machine does.
 
+**Before upgrading**
+
+- **Update RRF and DWC to 3.7.1.** rc9 ran on 3.7.0-beta.1; this release needs 3.7.1, and its plugin only loads in DWC 3.7.1. For the Scylla, that's TeamGloomy's [3.7.1 release](https://github.com/gloomyandy/RepRapFirmware/releases/tag/v3.7.1). See [Notes](#notes) and [RRF_3.7_MIGRATION.md](docs/RRF_3.7_MIGRATION.md) ([#127](https://github.com/MillenniumMachines/MOS-nxt/pull/127)).
+
 **After upgrading**
 
-- **Re-run Calibration Phase 1.** Probing no longer averages its fast first touch, and deflection measured before included it ([#55](https://github.com/MillenniumMachines/MOS-nxt/pull/55)).
+- **Measure the probe deflection again** (Calibration, step 2, the block in position 1). Probing no longer averages its fast first touch, and deflection measured before included it ([#55](https://github.com/MillenniumMachines/MOS-nxt/pull/55)). The deflection now also records the steps/mm and backlash it was measured with, and a deflection from before shows "Not recorded" until you measure it ([#132](https://github.com/MillenniumMachines/MOS-nxt/pull/132)).
 - **Tool library auto-save opt-out:** if `nxt-user-overrides.g` has `global nxtAutoPersistTools = false`, change it to `set global.nxtAutoPersistTools = false`. Otherwise boot stops with "variable already exists" ([#80](https://github.com/MillenniumMachines/MOS-nxt/pull/80)).
 - **`G6508`, `G6509` and `G6520`:** `H` and `I` are now the part's lengths along X and Y, as in the guided cycles. If you call these with `H` and `I` yourself, swap them ([#84](https://github.com/MillenniumMachines/MOS-nxt/pull/84)).
 - **Scylla cabinet fan:** the default is now `aux1` (PA5), to match the UEB wiring. If your fan is on PA4, choose `aux0` in Configuration ([#48](https://github.com/MillenniumMachines/MOS-nxt/pull/48)).
@@ -56,12 +60,21 @@ The release notes list every merged pull request. These are the changes that nee
 **What works differently**
 
 - **Cancelled tool change:** in a job, cancelling a tool change now ends the job, and `stop.g` runs. If you cancel the removal, the old tool stays selected; if you cancel the install, no tool is selected. A change cancelled while resuming a paused job asks you to change the tool again or make an emergency stop ([#101](https://github.com/MillenniumMachines/MOS-nxt/pull/101), [#104](https://github.com/MillenniumMachines/MOS-nxt/pull/104)).
-- **`M4000`** asks before it redefines the tool in the spindle as a different cutter ([#63](https://github.com/MillenniumMachines/MOS-nxt/pull/63)).
+- **`M4000`** asks before it redefines the tool in the spindle as a different cutter ([#63](https://github.com/MillenniumMachines/MOS-nxt/pull/63)). A different name counts, and FreeCAD numbers the tool controllers it copies (`TC: 6mm Endmill001`), so each job of a document can give the same tool another name. The machine post gives a copy the original's name, so nxt doesn't ask; see [Tool names](post-processors/freecad/README.md#tool-names) ([#156](https://github.com/MillenniumMachines/MOS-nxt/pull/156)). The legacy post uses the numbered name, so with it nxt asks at the start of such a job: choose Same cutter.
 - **`G37`** measures the loaded tool on the toolsetter and sets its tool length offset, as in MillenniumOS ([#95](https://github.com/MillenniumMachines/MOS-nxt/pull/95)).
 - **Tool lengths are saved** to the tool library after each measured tool change ([#56](https://github.com/MillenniumMachines/MOS-nxt/pull/56)).
 - **Bore and boss probes** (`G6500`, `G6501`) stop with an error when their touches don't agree within `nxtProbeMaxSampleSpreadMm`, as surface probes already did ([#54](https://github.com/MillenniumMachines/MOS-nxt/pull/54)).
 - **Jog position:** `G6502` needs the jog within `C` (5 mm by default) of the pocket centre, and from the panel the pocket must be over 10 mm each way ([#94](https://github.com/MillenniumMachines/MOS-nxt/pull/94)). `G6520` needs it within `E` of the corner ([#92](https://github.com/MillenniumMachines/MOS-nxt/pull/92)).
 - **Fusion post:** Low Memory Mode is now off by default, so arcs come out as `G2`/`G3` ([#106](https://github.com/MillenniumMachines/MOS-nxt/pull/106)). Warp speed mode now outputs the `G0` moves it describes ([#87](https://github.com/MillenniumMachines/MOS-nxt/pull/87)).
+- **Calibration** is one path in the Calibration tab: backlash with a dial or digital indicator (`M5014`), then steps/mm and probe deflection from a 1-2-3 block on its side (`M5017`). `G9000`, `M5015` and `M5018` are gone. See [CALIBRATION.md](docs/CALIBRATION.md) ([#132](https://github.com/MillenniumMachines/MOS-nxt/pull/132)).
+- **Stock Preparation** is a tab on the nxt page: it faces rectangular or round stock with the loaded tool, without CAM. In rc9 the panel was disabled. It's experimental and has only cut rectangular stock so far, so do an air cut first. The nxt page now also opens on the tab you used last. See [STOCK_PREPARATION.md](docs/STOCK_PREPARATION.md) ([#153](https://github.com/MillenniumMachines/MOS-nxt/pull/153)).
+- **Rectangle pocket and block probes** (`G6502`, `G6503`) now measure the part's skew; it always came out as 0. Once the result is applied to a work coordinate system (WCS, G54 to G59.3), a job that uses it asks at the start whether to apply the skew, as after a corner probe ([#89](https://github.com/MillenniumMachines/MOS-nxt/pull/89), [#94](https://github.com/MillenniumMachines/MOS-nxt/pull/94)).
+- **Probing at job start** (`G6600`): Reprobe, or a WCS with no origin yet, now lists the probe cycles, as MillenniumOS did, and runs the one you pick on the job's WCS. The list comes back until you press Done, so X/Y and Z can come from different cycles. Before, it offered only the vise corner, and the Probing tab couldn't be used while it waited. The vise corner also asks for the probe distance and the side depth now ([#148](https://github.com/MillenniumMachines/MOS-nxt/pull/148)).
+- **Probing Cycles' Target WCS** is the machine's active WCS unless you pick another one in the panel. A pick isn't saved and is dropped when the active WCS changes, and the panel warns while the two differ. Before, it could come back with an old choice after a reload ([#150](https://github.com/MillenniumMachines/MOS-nxt/pull/150)).
+- **Kept over a restart:** probed skews ([#123](https://github.com/MillenniumMachines/MOS-nxt/pull/123)), calibrated steps/mm and backlash ([#96](https://github.com/MillenniumMachines/MOS-nxt/pull/96)) and the toolsetter datum ([#91](https://github.com/MillenniumMachines/MOS-nxt/pull/91)).
+- **Wide tools:** with `nxtToolSetterRadius` set, tools wider than the toolsetter pad are also touched around their rim, where face mills are lowest ([#85](https://github.com/MillenniumMachines/MOS-nxt/pull/85)).
+- **Spindle with ArborCTL:** `M3.9` and `M4.9` stop the job if ArborCTL can't reach the VFD or the spindle doesn't start, and `M5.9` asks you to confirm the spindle has stopped when it can't tell ([#139](https://github.com/MillenniumMachines/MOS-nxt/pull/139)).
+- **Air blast** (`M7.1`) comes back on when a paused job resumes. Before, only mist and flood did ([#154](https://github.com/MillenniumMachines/MOS-nxt/pull/154)).
 
 ---
 
@@ -72,15 +85,14 @@ The information contained here is for advanced users who want to understand furt
 ### Notes
 
 - You _must_ be using RRF and DWC **3.7.1** or a later 3.7.x on branch **`v0.7.0`**. For the Scylla, that's TeamGloomy's [3.7.1 release](https://github.com/gloomyandy/RepRapFirmware/releases/tag/v3.7.1). On the Scylla, RRF 3.7.0 moves `G0`/`G1` to the wrong place while `G68` is active, which nxt uses for a probed skew, and the plugin needs DWC 3.7.1 ([#109](https://github.com/MillenniumMachines/MOS-nxt/issues/109)). The 3.7.0 betas aren't supported either: on the Scylla, spindle speed control does not work on 3.7.0-beta.1 ([#29](https://github.com/MillenniumMachines/MOS-nxt/issues/29)). nxt uses meta G-code features that do not exist in earlier versions. For **3.6.x** machines, stay on nxt **`v0.6.0`** releases.
-
-**Reference firmware for development:** When reviewing or extending nxt on branch **`v0.7.0`**, treat **[RepRapFirmware 3.7.1](docs/RRF_REFERENCE.md)** as the evaluation baseline. See [`docs/RRF_REFERENCE.md`](docs/RRF_REFERENCE.md) and [`docs/VERSIONING.md`](docs/VERSIONING.md).
+- **Reference firmware for development:** when reviewing or extending nxt on branch **`v0.7.0`**, treat **[RepRapFirmware 3.7.1](docs/RRF_REFERENCE.md)** as the evaluation baseline. See [`docs/VERSIONING.md`](docs/VERSIONING.md).
 - nxt includes a background daemon loop (source [`macros/system/daemon.g`](macros/system/daemon.g)). Plugin ZIPs ship it as `sd/sys/daemon.install`; [`nxt.g`](macros/system/nxt.g) renames it to `0:/sys/daemon.g` so DSF upgrades do not overwrite an open forever-loop file. If an older install still lists `daemon.g` in the plugin file list, use **Prepare for plugin update** in the UI (or `M6525`) once before upgrading — see [docs/PLUGIN_LOAD_TROUBLESHOOTING.md](docs/PLUGIN_LOAD_TROUBLESHOOTING.md). For custom background tasks, create `user-daemon.g` in `/sys` (nxt runs it each daemon tick). Do not use long-running loops inside `user-daemon.g`.
 
 ### RRF Config
 
 You need a working RRF config with all of your machine axes moving in the right direction before you start.
 
-If you can't home your machine, make that work first - following the nxt configuration wizard will be impossible without a machine that moves correctly.
+If you can't home your machine, make that work first - setting up nxt in its Configuration tab will be impossible without a machine that moves correctly.
 
 You need to configure your Toolsetter and optionally, Touch Probe, in RRF before trying to use them in nxt.
 
@@ -92,7 +104,7 @@ This involves configuring both of them as Z probes, which can be done with the `
 
 ; Configure the touch probe as Z-Probe 0 on pin "probe" - mainboard specific, DO NOT COPY AND PASTE!
 ; Type P5             = filtered digital
-; Dive Height H5      = back-off 5mm before repeat probing
+; Dive Height H2      = back-off 2mm before repeat probing
 ; Max Retries A10     = retry probe a maximum of 10 times
 ; Tolerance S0.01     = when tolerance is reached, stop probing
 ; Travel Speed T1200  = travel moves run at this speed to the start of the probing location
@@ -126,13 +138,17 @@ Your touch probe may not need filtering, and you can test this by moving it to a
 
 Due to some issues with RRF as it currently stands, there are a small number of situations where you can shoot yourself in the foot when running nxt macros. These are:
 
-- Clicking Cancel on a message box to abort a probing routine may trigger undesired behaviour. Most nxt message boxes use `M291 J1`, and clicking Cancel on one of those only ends the macro that showed the box. The macro that called it carries on, so we could end up running moves that were unexpected. This applies during a print too, because only a message box in the print file itself cancels the whole print. For example, clicking Cancel in the vise-corner prompts of the job-start workpiece probe (`G6600`), or in the Z touch-off after a tool change on a machine without a toolsetter (`G37.1`), lets the print carry on. RRF 3.6.0 added `M291 J2` ([RepRapFirmware#1057](https://github.com/Duet3D/RepRapFirmware/pull/1057)), which lets a macro detect Cancel and stop cleanly. So far nxt uses it only in a few prompts of the web and pocket probing cycles. Switching the rest is tracked in [#128](https://github.com/MillenniumMachines/MOS-nxt/issues/128).
+- Clicking Cancel on a message box to abort a probing routine may trigger undesired behaviour. Most nxt message boxes use `M291 J1`, and clicking Cancel on one of those only ends the macro that showed the box. The macro that called it carries on, so we could end up running moves that were unexpected. This applies during a job too, because only a message box in the file itself cancels the whole print. For example, clicking Cancel in the vise-corner prompts of the job-start workpiece probe (`G6600`), or in the Z touch-off after a tool change on a machine without a toolsetter (`G37.1`), lets the job carry on. RRF 3.6.0 added `M291 J2` ([RepRapFirmware#1057](https://github.com/Duet3D/RepRapFirmware/pull/1057)), which lets a macro detect Cancel and stop cleanly. So far nxt uses it only in a few prompts of the web and pocket probing cycles. Switching the rest is tracked in [#128](https://github.com/MillenniumMachines/MOS-nxt/issues/128).
+- Arcs jerk while a probed skew is applied. When a job applies a probed skew (`M5011` sets `G68`), RRF starts each `G2`/`G3` arc at the wrong point on its circle, off by twice the skew angle. The tool stays on the arc's path, but at one end of each arc it makes a short move backwards, which shows as a jerk or a brief stop. The length of that move is the arc's radius times twice the skew angle (in radians): about 0.7 mm on a 120 mm radius at a skew of 0.17°, and 0.03 mm on a 5 mm radius. Straight moves aren't affected. This has been in RRF since 3.6.1, and 3.7.1 has it too. Until it's fixed in RRF, there are two ways around it:
+  - Post arcs as straight moves. In the Fusion post, turn on **Low Memory Mode**. In FreeCAD, turn on **Split Arcs** for the machine in the Machine editor (`processing.split_arcs` in the `.fcm`), then post the job again.
+  - Run the job without the skew. Square the workpiece to the machine's axes, and choose **Skip** when the job asks whether to apply the skew. If the job must line up with features cut in an earlier job on the same workpiece, make the same choice in both.
 
 #### Open issues tracked for 0.7.x
 
 These are known and tracked for a later 0.7.x release:
 
 - **Babystepping** ([#140](https://github.com/MillenniumMachines/MOS-nxt/issues/140)): while a babystep is set (`M290`, or DWC's babystep buttons), probe cycles and tool changes move Z by the babystep each time they return to a position they recorded, and a probed Z origin is off by it. With a positive babystep, their moves to the top of Z fail with "target position outside machine limits". RRF keeps a babystep until you clear it or restart the board, so clear it with `M290 R0 S0` before probing or a tool change.
+- **Variable spindle speed after a cancelled job** ([#149](https://github.com/MillenniumMachines/MOS-nxt/issues/149)): the posts turn variable spindle speed on with `M7000` and off with `M7001` at the end of the program, so it stays on when a job is cancelled or stops early. The spindle then keeps swinging around the speed you set, from the console and in a job that sends neither code, such as one from Stock Preparation. Send `M7001` after a cancelled job; a restart also turns it off.
 - **Simultaneous 4th-axis jobs** ([#110](https://github.com/MillenniumMachines/MOS-nxt/issues/110)): experimental and untested, from either post. From Fusion they may make unsafe moves, such as feeds far above the programmed feed. FreeCAD's post doesn't output inverse-time feeds (`G93`) yet, so a toolpath that turns A while cutting gets a mm/min feed on a move that's mostly rotation. Indexed (3+1) jobs aren't affected.
 - **Pendant on the PanelDue port** ([#93](https://github.com/MillenniumMachines/MOS-nxt/issues/93)): reported on a Scylla with a pendant on `P3`: DWC stops updating the machine's status and position, while commands still work. Not reproduced yet.
 - **Machine Power dialog** ([#35](https://github.com/MillenniumMachines/MOS-nxt/issues/35)): the Activate dialog only appears on the nxt page, not on the Dashboard.
@@ -140,7 +156,11 @@ These are known and tracked for a later 0.7.x release:
 
 #### Troubleshooting
 
-To help us work out any issues, please run `M7600 D1` and paste the whole output into any issue you create, or attach with any help request in Discord. This output includes the value of nxt specific variables and also the contents of the RRF object model - specifically the limits, move, sensors, spindles, state and tool keys which are essential for debugging nxt functionality (or lack thereof).
+To help us work out any issues, please include these in any issue you create, or with any help request in Discord:
+
+- the nxt version: send `echo global.nxtVersion` in the console;
+- the whole output of `M122`;
+- the console messages from around the problem, errors included.
 
 ---
 
@@ -164,55 +184,65 @@ For building and testing **additional** nxt-compatible plugins (sibling repos, c
 
 ### Quick Start
 
-**Prerequisites:** A local clone of [DuetWebControl](https://github.com/Duet3D/DuetWebControl) matching [`ci/dwc-build-ref`](ci/dwc-build-ref) (currently **`v3.7.1`**) with `npm install` completed. Run `./dist/ci-fetch-dwc.sh` to fetch the pinned tree.
+**Prerequisites:** a local copy of [DuetWebControl](https://github.com/Duet3D/DuetWebControl) at the tag in [`ci/dwc-build-ref`](ci/dwc-build-ref) (currently **`v3.7.1`**), with `npm install` run in it. `./dist/ci-fetch-dwc.sh` fetches that tree into `./dwc-build`. DWC 3.7 builds with Vite and needs Node ^20.19 or ≥22.12.
 
 ```powershell
-# 1. Create a directory junction (Windows) — folder name MUST match plugin.json "id"
+# 1. Link the UI into DWC's plugin folder (Windows junction) — the folder name MUST match plugin.json "id"
 mklink /J "<DWC_ROOT>\src\plugins\nxt" "<THIS_REPO>\ui"
 
 # On Linux/macOS use a symlink instead:
 # ln -s <THIS_REPO>/ui <DWC_ROOT>/src/plugins/nxt
 
-# 2. Start the dev server from the DWC root
+# 2. Start the Vite dev server from the DWC root
 cd <DWC_ROOT>
 npm run dev
-# → http://localhost:8080/
+# → http://localhost:3000/
 ```
 
-On first load: cancel the "Connect to Machine" dialog → **Settings → Plugins → Start "nxt"** → it appears under **Control** in the sidebar.
+DWC finds `src/plugins/nxt/plugin.json` and loads nxt as a built-in plugin. On first load: cancel the "Connect to Machine" dialog → **Settings → Plugins** → start **nxt** → it appears under **Control** in the sidebar.
 
 ### What the Plugin Provides
 
+**Control → nxt** has these tabs:
+
 | Tab | Features |
 |-----|----------|
-| **Status** | Live axis positions (machine + work coords), nxt system health (`nxtLoaded`), feature flags (touch probe, tool setter, coolant) |
-| **Configuration** | Globals snapshot, board pack / platform selection (`docs/NXT_BOARD_CONFIG.md`), feature config |
-| **Probing** | 11 probing cycles (bore, boss, pocket, block, web, corner, rotation, vise corner, single surface) with parameter forms and result-to-WCS push |
-| **Tool Library** _(separate sidebar item)_ | Lists all RRF-configured tools with number, description, radius, status |
+| **Status** | Positions, the selected tool and WCS, spindle, touch probe and toolsetter state, machine power, RGB light |
+| **Configuration** | Feature switches, spindle, touch probe, toolsetter, platform and board pack, outputs (coolant and fans), machine power ([CONFIGURATION_UI.md](docs/CONFIGURATION_UI.md)) |
+| **Calibration** | Datum setup, backlash, steps/mm and probe deflection ([CALIBRATION.md](docs/CALIBRATION.md)) |
+| **Probing** | Work offsets, the probing cycles with their parameters, and the probe results table with push to a WCS |
+| **Maintenance** | Axis travel and coolant run time with service reminders, idle actions |
+| **VFD** | ArborCTL's VFD settings; shown only when ArborCTL is installed |
 
-### Key Gotcha: `tsconfig.json`
+**Control → Tool Library** is a separate sidebar item: add, edit and delete tools, import a Fusion tool library, and save the library to the board or reload it ([TOOLCHANGING.md](docs/TOOLCHANGING.md)).
 
-Webpack resolves junctions/symlinks to their **real path**. When `ts-loader` walks up the MOS-nxt repo tree looking for `tsconfig.json`, it won't find one (it's in the DWC root, not here). The included `ui/tsconfig.json` solves this — it mirrors the DWC TypeScript config and maps `@/*` imports back to the DWC source tree. **Don't delete it.**
+With nxt installed, DWC also shows nxt's own layout on every page (`registerLayout`, `NxtShell`): the selected tool, its Z offset, the WCS and the spindle. **Settings → Display** switches back to DWC's built-in layout.
+
+### `ui/tsconfig.json`
+
+`ui/tsconfig.json` maps `@/*` imports to a DuetWebControl checkout next to this repository (`../../DuetWebControl/src`), so editors and TypeScript tools resolve DWC's imports from the linked folder. **Don't delete it.**
 
 ### Project Structure
 
 ```
 ui/
-├── index.ts                  # Plugin entry point (re-exports src/index.ts)
 ├── plugin.json               # DWC plugin manifest (id: "nxt")
-├── tsconfig.json             # TS config for junction-based dev
-├── package.json              # Peer dependencies (three.js for 3D viewer)
+├── tsconfig.json             # TS config for the linked-folder dev setup
+├── package.json              # Peer dependencies (three.js)
+├── scripts/                  # Node tests for UI utilities
 └── src/
-    ├── index.ts              # Route + i18n + plugin data registration
-    ├── nxt.vue              # Main dashboard component (3 tabs)
+    ├── index.ts              # Routes, layout, i18n and plugin data registration
+    ├── nxt.vue               # Control → nxt (the tabs above)
+    ├── layouts/NxtShell.vue  # Every-page CNC status layout
+    ├── compat/               # Vue 2 / Vuex call shapes over DWC's Vue 3 and Pinia
     ├── components/
     │   ├── base/             # BaseComponent.vue — shared store access
-    │   ├── inputs/           # Input components (Phase 2.2)
-    │   ├── panels/           # Status, Config, Probing, Tool Mgmt panels
-    │   └── overrides/        # DWC component overrides (disabled by default)
-    ├── locales/en.json       # English translations
-    ├── utils/                # Object model helpers, gcode utils
-    └── workers/              # Web worker for toolpath parsing
+    │   ├── panels/           # Status, Configuration, Calibration, Probing, Tool Library, VFD, ...
+    │   └── overrides/        # DWC component overrides
+    ├── generated/            # Board / machine pack manifest (dist/generate-nxt-config-manifest.mjs)
+    ├── locales/en.json       # English text
+    ├── utils/                # Object model helpers, persistence, calibration and probing maths
+    └── workers/              # Web worker for toolpath generation
 ```
 
 For detailed development workflow, see [docs/UI_DEVELOPMENT.md](docs/UI_DEVELOPMENT.md).
@@ -221,15 +251,17 @@ For detailed development workflow, see [docs/UI_DEVELOPMENT.md](docs/UI_DEVELOPM
 
 ## Documentation
 
-- **[docs/NAMING.md](docs/NAMING.md)** - Product (`nxt`), repository (`MOS-nxt`), and DWC plugin wiring
-- **[GCODE.md](GCODE.md)** - Complete reference for all nxt G-codes and M-codes
-- **[docs/CALIBRATION.md](docs/CALIBRATION.md)** - Comprehensive guide to machine calibration (steps-per-mm, backlash, probe deflection)
-- **[docs/STOCK_PREPARATION.md](docs/STOCK_PREPARATION.md)** - Stock preparation UI implementation approach and technical specifications
-- **[docs/ROADMAP.md](docs/ROADMAP.md)** - Development roadmap and feature implementation plan
-- **[docs/FEATURES.md](docs/FEATURES.md)** - Feature requirements and implementation status
-- **[docs/CODE.md](docs/CODE.md)** - Coding standards and style guide for contributors
-- **[docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)** - Development workflow and PR process
-- **[docs/TESTING.md](docs/TESTING.md)** - Testing procedures and guidelines
+The [docs index](docs/README.md) lists every document. The ones most users need:
+
+- **[GCODE.md](GCODE.md)** - nxt's G-codes and M-codes
+- **[docs/CONFIGURATION_UI.md](docs/CONFIGURATION_UI.md)** - the Configuration tab
+- **[docs/CALIBRATION.md](docs/CALIBRATION.md)** - steps/mm, backlash and probe deflection
+- **[docs/TOOLSETTING.md](docs/TOOLSETTING.md)** and **[docs/TOOLCHANGING.md](docs/TOOLCHANGING.md)** - the toolsetter datum, tool changes and the tool library
+- **[docs/NXT_BOARD_CONFIG.md](docs/NXT_BOARD_CONFIG.md)** and **[docs/NXT_BOARD_HOMING.md](docs/NXT_BOARD_HOMING.md)** - board and machine packs, homing
+- **[docs/RRF_3.7_MIGRATION.md](docs/RRF_3.7_MIGRATION.md)** - moving from RRF 3.6 and nxt 0.6
+- **[Fusion post](post-processors/fusion-360/README.md)** and **[FreeCAD posts](post-processors/freecad/README.md)**
+
+For contributors: [docs/CODE.md](docs/CODE.md) (macro style), [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) and [docs/VERSIONING.md](docs/VERSIONING.md).
 
 ---
 
@@ -243,50 +275,71 @@ See [GCODE.md](GCODE.md) for a description of all nxt implemented G- and M- code
 
 nxt is designed to work with a specific gcode dialect, designed for the Millennium Machines Milo. It does not support any other gcode dialects.
 
-The following is an example gcode style that nxt is designed to understand:
+This is the start and end of a job from the Fusion post with its default settings, shortened. The FreeCAD posts use the same codes.
 
 ```gcode
 (Exported by Fusion360)
-(Post Processor: Milo v1.5 by Millennium Machines, version: Unknown)
-(Output Time: Thu, 05 Oct 2023 20:03:20 GMT)
+(Post Processor: nxt v0.7.0 for Milo and Miley by Millennium Machines, ...)
+...
 
 (Begin preamble)
-(Pass tool details to firmware)
-M4000 P2 R1.5 S"3mm Flat Endmill F=1 L=12.0 CR=0.0"
-M4000 P3 R3 S"6mm Flat Endmill F=1 L=20.0 CR=0.0"
 
-(Home before start)
-G28
+(Check nxt version matches post-processor version)
+M4005 V"v0.7.0"
+
+(Pass tool details to firmware)
+M4000 P2 R1.5 S"3mm Flat Endmill"
+M4000 P3 R3 S"6mm Flat Endmill"
+
+(Probe reference surface if necessary)
+G6511
+
+(WCS Probing Mode: ON_CHANGE)
 
 (Movement Configuration)
 G90
 G21
 G94
 
-(Probe origin corner and save in WCS 3)
-G6600 W3
+(Park ready for WCS change)
+G27
 
-(Switch to WCS 3)
-G56
+(Switch to WCS 1)
+G54
 
-(Enable Variable Spindle Speed Control)
-M7000 P2000 V100
+(Probe origin in current WCS)
+G6600
+
+(Enable rotation compensation if necessary)
+M5011
 
 (TC: 3mm Flat Endmill L=12)
 T2
 
-(Start spindle and wait for it to accelerate)
+(Enable Variable Spindle Speed Control)
+M7000 P4000 V200
+
+(Start spindle at requested RPM and wait for it to accelerate)
 M3.9 S19000
 
-
 (Begin operation adaptive2d: 2D Adaptive1)
+
+(Move to starting position in X and Y)
+G0 X10 Y-5
+
 (Move to starting position in Z)
-G0 Z15.0
+G0 Z15
 ...
 
-(Stop spindle and wait for it to decelerate)
-M5.9
+(Disable Variable Spindle Speed Control)
+M7001
 
-(End Job)
-M0
+(Begin postamble)
+(Park)
+G27
+
+(Double-check spindle is stopped!)
+M5.9
 ```
+
+`G6600` asks the operator to probe the workpiece for that WCS (or keep the origin it has), and `T2` runs nxt's tool change, which measures the tool on the toolsetter. See [GCODE.md](GCODE.md) for each code.

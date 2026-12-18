@@ -69,7 +69,7 @@ Board `rgb.g` sets pin/strip only; strip type (`nxtRGBType`), colour order (`nxt
 Configuration / Calibration Save and Custom Apply share `persistNxtUserConfig` (bootstrap + custom sentinels idempotent).
 
 Resolver path: `nxt-config/board/<shortName>/[motor-24v|motor-48v/]entry.g`.  
-Legacy shim (one release): `nxt-config/<platform>/boards/...` if new path missing.
+Legacy fallback (pre-refactor SD layout): `nxt/config/<platform>/boards/<shortName>/...` if the new path is missing.
 
 ## Network configuration
 
@@ -99,11 +99,15 @@ The Configuration UI does **not** deploy `network.g` (sys-deploy covers homing a
 
 ## Pack path convention
 
+`nxt-board-pack-resolve.g` takes the board id from `nxtBoardShortNameOverride`, else `boards[0].shortName`:
+
 | Case | Board entry path |
 |------|------------------|
 | Single pack | `nxt-config/board/<shortName>/entry.g` |
-| 24 V | `.../motor-24v/entry.g` |
-| 48 V | `.../motor-48v/entry.g` |
+| 24 V | `.../motor-24v/entry.g` when `nxtBoardMotorVoltage == 24` |
+| 48 V | `.../motor-48v/entry.g` when `nxtBoardMotorVoltage == 48` |
+
+If the board pack has motor variants and `nxtBoardMotorVoltage` isn't 24 or 48, nothing loads and the console says so. If the entry it loads differs from the one expected for the short name and voltage, it logs a warning.
 
 Machine must exist on SD: `0:/sys/nxt-config/machine/<id>/OVERVIEW.txt`.
 
@@ -189,29 +193,11 @@ Firmware `serial.aux2`: TX=`PD_8` (`tx3`), RX=`PD_9` (`rx3`). [`uart.g`](../macr
 
 **Still from MosFourthAxis:** steps/° (`M92 A` / `M4806`), soft limits, speeds, and `homea.g`. `rotary-plugin-config.g` is loaded from that bootstrap; mapping (`M584` / `M574` / `M569`) is skipped when Scylla `axis-a.g` already mapped A. Do **not** also `M98` it from `config.g`.
 
-## Adding hardware
-
 ## Opt-in, opt-out, manual override
 
 - **Auto load (recommended):** Configuration → bootstrap **Auto** → **Save** (creates `nxt-board-bootstrap.requested`, and sets `nxtBoardBootstrapMode=auto`). The pack loader also runs when mode is **auto** even if the sentinel file is briefly missing after M999 (then recreates it).
 - **Hard disable:** create `0:/sys/nxt-board-bootstrap.skip` (pack never loads while skip exists).
 - **Manual chain:** add `0:/sys/nxt-user-board.g`; the loader runs this file and returns. See `macros/system/nxt-user-board.g.example`.
-
-## Pack path convention (`nxt-board-pack-resolve.g`)
-
-The loader delegates to **`nxt-board-pack-resolve.g`**, which builds paths under `nxt/config/<platform>/boards/<shortName>/`:
-
-**M98 and local variables:** RepRapFirmware does **not** pass `var.*` from a parent macro into a child called with `M98`. The loader therefore copies the board id into `global.nxtBoardPackResolveBrd` before calling the resolver. Do not use `var.brd` inside the resolver unless you set it there from that global.
-
-| Case | Path |
-|------|------|
-| Single pack | `.../boards/<shortName>/entry.g` |
-| 24 V motor variant | `.../motor-24v/entry.g` when `nxtBoardMotorVoltage == 24` |
-| 48 V motor variant | `.../motor-48v/entry.g` when `nxtBoardMotorVoltage == 48` |
-
-Platform must exist on SD: `0:/sys/nxt/config/<platform>/OVERVIEW.txt`.
-
-If the resolved entry differs from the path reconstructed from shortName + motor voltage, the resolver logs a warning before `M98`. The expected path is a comment in `nxt-user-vars.g`, not an OM global.
 
 ## DWC UI
 

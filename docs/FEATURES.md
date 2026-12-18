@@ -21,17 +21,17 @@ These features form the core of the new nxt system and must be implemented for t
 - [x] **Reorganized Macro Folders:** The `macro/` directory will be restructured by purpose (e.g., `macros/probing`, `macros/tooling`, `macros/spindle`) to improve clarity and maintainability.
 
 #### **Probing Engine & Safety**
-- [x] **Single-Axis Probing Core:** A new, fundamental probing macro that *only* moves along a single specified axis (X, Y, Z, A, etc.) per command. All complex, multi-axis probe moves will be removed. In particular, this applies to Bore and Boss probes that previously would probe at 120 degree angles.
+- [x] **Single-Axis Probing Core:** A fundamental probing macro (`G6512`) that *only* moves along a single specified axis (X, Y, Z, A) per command. Bore and boss probes still touch at 120° apart, through `G6513` and `G6512.1`.
 - [x] **Probe Compensation:** The core probing macro will be responsible for applying compensation for:
-    - [x] **Probe Tip Radius:** Applied for horizontal (X, Y) probing moves only.
+    - [x] **Probe Tip Radius:** Applied for horizontal (X, Y) probing moves only. Bore and boss probes fit the circle to the raw touches first, then apply it along each radius (#102).
     - [x] **Probe Deflection:** Applied for **XY** probing. **Z deflection discarded for now** — Z probes use the raw trigger (no D, no tip radius).
-- [x] **Probe Deflection Measurement:** A dedicated mechanism (UI component) to automatically measure probe deflection by probing a known-sized object. This will be part of the new UI-based configuration and not implemented in a macro.
+- [x] **Probe Deflection Measurement:** The Calibration tab measures it with a 1-2-3 block on its side (`M5017`, through `G6503 S1`), together with steps/mm. See [CALIBRATION.md](CALIBRATION.md).
 - [x] **Manual Deflection Input:** The UI will allow operators to manually enter their own pre-calculated deflection values.
-- [x] **Protected Moves:** A critical safety feature. If the touch probe is triggered unexpectedly during any non-probing move (e.g., jogging, travel moves), the movement must halt immediately and the running macro must be aborted.
+- [x] **Protected Moves:** A critical safety feature. If the touch probe is triggered unexpectedly during a probing cycle's travel moves (`G6550`), the movement halts and the macro is aborted. Jogging isn't protected.
 
 #### **Probe Results Management**
 - [x] **Decoupled Probing:** Probing cycles will **no longer** directly set a Work Coordinate System (WCS) origin. Their sole purpose is to find a coordinate and record it.
-- [x] **Probe Results Table:** A new global variable (e.g., a vector) will be implemented to store a history of the last ~10 probe results. Each entry will record the axis/axes probed and the final, compensated coordinate(s).
+- [x] **Probe Results Table:** A global vector (`nxtProbeResults`) holds 9 probe results (rows 0-8, `U1`-`U9`). Each entry records the axis/axes probed and the final, compensated coordinate(s).
 - [x] **UI for WCS Application & Result Manipulation:** A new UI panel will display the Probe Results Table. From this panel, the user can:
     - [x] **Push to WCS:** Select a result row and apply its coordinates to a chosen WCS.
     - [x] **Merge Results:** Select a result row, run a new probe cycle for a different axis, and have the new result populate the selected row.
@@ -43,26 +43,26 @@ These features form the core of the new nxt system and must be implemented for t
     - [x] Bore (`G6500`) - Three triangulated inward touches at 120° via `G6513` (`D1 H1` stay at dive Z); circumcenter fit
     - [x] Boss (`G6501`) - Three triangulated OD touches at 120° via `G6513` with approach clearance `C`; raise between touches; circumcenter fit
     - [x] Rectangle Pocket (`G6502`) - Probe N points on each of the 4 pocket walls from inside (default 2 per wall inset from corners, max 5; CCW perimeter) and find the centre and skew
-    - [x] Rectangle Block (`G6503`) - Probe N points on each of 4 outside faces (default 2 per face inset from corners, max 5; CCW perimeter) and find the centre
+    - [x] Rectangle Block (`G6503`) - Probe N points on each of 4 outside faces (default 2 per face inset from corners, max 5; CCW perimeter) and find the centre and skew
     - [x] Web (X/Y) (`G6504`) - Probe a block (web) in either X OR Y, and find the centre point on that axis (2 probe points total)
     - [x] Pocket (X/Y) (`G6505`) - Probe a pocket in either X OR Y, and find the centre point on that axis (2 probe points total)
     - [x] Rotation (`G6506`) - Probe 2 points along a single surface in X or Y to find the rotation of that surface against the relevant axis (2 probe points total)
-    - [x] Outside Corner (`G6508`) - Probe each surface forming an assumed-90-degree outside corner, finding the intersection point of the two surfaces (2 probe points total)
-    - [x] **New:** Inside Corner (`G6509`) - Probe each surface forming an assumed-90-degree inside corner, finding the intersection point of the two surfaces (2 probe points total)
+    - [x] Outside Corner (`G6508`) - Probe each surface forming an assumed-90-degree outside corner (1 or 3 points a face), finding the intersection point of the two surfaces and the skew
+    - [x] **New:** Inside Corner (`G6509`) - Probe each surface forming an assumed-90-degree inside corner (1 or 3 points a face), finding the intersection point of the two surfaces and the skew
     - [x] Single Surface (`G6510`) - Probe one operator-relative face (Left/Right/Front/Back/Top); Top is one Z contact, XY can multi-point with face length `S`
-    - [x] Vise Corner (`G6520`) - Run a single surface Z probe to find the top of a vise corner, then run an outside corner probe to find the corner point in X and Y (3 probe points total)
+    - [x] Vise Corner (`G6520`) - Run a single surface Z probe to find the top of a vise corner, then probe each face over its length to find the corner point in X and Y and the skew
 
 #### **Tool Change Logic**
-- [x] **Probe-on-Removal:** Standard cutting tools will have their length measured by the toolsetter during the `tfree.g` (tool removal) phase.
-- [x] **Relative Offset Calculation:** Mill `G10 L1` is **`-(Z_act − nxtProbeVirtualTsZ)`** vs **M5016 platen Z**. No-virtual mill-to-mill uses `oldL1 − (Z_new − Z_old)`. Missing setter Z aborts (run M5016). G37.1 only when the toolsetter path is unavailable. `tfree`/`tpre` full-`G27` before M291; tpost starts `G27 Z1` and ends with a full `G27`.
+- [x] **Measure on install:** Cutting tools are measured on the toolsetter in `tpost.g`, after they're installed (`nxt-ts-measure.g`). `G37` measures the tool already in the spindle.
+- [x] **Relative Offset Calculation:** Mill `G10 L1` is **`-(Z_act − nxtProbeVirtualTsZ)`** vs **M5016 platen Z**. No-virtual mill-to-mill uses `oldL1 − (Z_new − Z_old)`. Missing setter Z: tpost asks for M5016 and finishes the change without setting the offset. G37.1 only when the toolsetter path is unavailable. `tfree`/`tpre` full-`G27` before M291; tpost starts `G27 Z1` and ends with a full `G27`.
 - [x] **Touch Probe Handling:** Probe `tpost` **`G6511 R1 S0`** on the saved reference surface every T49 (stylus Z0). Probe stays **`G10 L1 Z0`**. Enable Probe is raise + `T` only; tpost owns G6511.
 
 #### **UI-Driven Workflow**
 - [x] **Persistent UI Screen:** A new primary screen/view in DWC dedicated to nxt, containing always-visible widgets for core status and actions.
     - [x] **Status Widget:** Every-page CNC status via DWC `registerLayout` (`NxtShell`): selected tool name, tool Z offset, WCS, spindle (direction/RPM), axes, probe/toolsetter. First load takes over the shell (`takeoverOnFirstLoad`); switch back in **Settings → Display** or `/BuiltInLayout`. (Vue 2 global `CNCContainerPanel` override is inert on DWC 3.7.)
-    - [x] **Action Confirmation Widget:** A persistent widget that replaces blocking `M291` dialogs. It will pause the job queue and display a confirmation request (e.g., "Start Spindle?") that the operator must interact with to resume the job.
+    - [ ] **Action Confirmation Widget:** A persistent widget to replace blocking `M291` dialogs. The component exists (`ActionConfirmationWidget.vue`) but nothing shows it in v0.7.0; macros use DWC's `M291` dialogs.
 - [x] **UI-Based Configuration:** A new settings panel within the UI plugin will completely replace the `G8000` configuration wizard, allowing for non-serial, direct editing of all settings. Includes directory-driven platform/board selection and **Apply platform sys files** for homing macros ([NXT_BOARD_HOMING.md](NXT_BOARD_HOMING.md)).
-- [x] **UI-Driven Probing:** All probing cycles will be initiated and configured through the DWC UI. Probing tab **Work offsets** lists live G54–G59.3 (`workplaceOffsets`), with edit / activate / probe / clear.
+- [x] **UI-Driven Probing:** Probing cycles are started and configured in the DWC UI. Probing tab **Work offsets** lists live G54–G59.3 (`workplaceOffsets`), with edit / activate / probe / clear. At job start, `G6600` lists the probe cycles in dialogs instead: DWC shows a job's prompts as modal dialogs, so the Probing tab can't be used while the job waits (#148).
 
 #### **Machine Control**
 - [x] **Spindle Control:** Core macros for safe spindle start/stop with acceleration waits (`M3.9`, `M4.9`, `M5.9`). Full accel/decel seconds (floor **10 s** if unset); with ArborCTL, wait for the VFD to report stable/stopped, stop the job if the spindle can't be started, and ask for confirmation when a stop can't be confirmed. VFD Apply persists the ramp into `nxtSpindleAccelSec` / `nxtSpindleDecelSec` and the drive (`J`/`K`). Prefer these wrappers over plain `M3`/`M5` when ArborCTL is live (`arborctlDaemonEnabled` must stay true). Huanyang: `PD001=2` / `PD002=2` + power-cycle after Apply.
@@ -74,7 +74,7 @@ These features form the core of the new nxt system and must be implemented for t
 
 ---
 
-## 2. Nice-to-Have Features
+## 3. Nice-to-Have Features
 
 These features add value but are not part of the initial core rewrite. They can be implemented in a later phase after the critical systems are stable.
 
@@ -92,11 +92,11 @@ These features add value but are not part of the initial core rewrite. They can 
 
 ---
 
-## 3. Features to Be Cut
+## 4. Features to Be Cut
 
 These features and concepts from the old implementation will be explicitly removed to align with the goal of simplicity and to reduce complexity and potential sources of error.
 
-- [x] **Dialog-Driven Probing System:** Removed in favor of the DWC probing UI (`WorkplaceOriginsPanel`, `ProbingCyclesPanel`, `ProbeResultsPanel`).
+- [x] **Dialog-Driven Probing System:** Replaced by the DWC probing UI (`WorkplaceOriginsPanel`, `ProbingCyclesPanel`, `ProbeResultsPanel`), except at job start, where `G6600` lists the probe cycles in dialogs, as MillenniumOS did (#148).
 - [x] **Manual Probing (Jogging Dialogs):** Removed; operators use standard DWC jogging plus probe results / WCS push workflow.
 - [x] **Multi-Axis Probing Moves:** Removed; `G6512` is strictly single-axis per command.
 - [x] **G8000 Configuration Wizard:** Replaced by the Configuration panel in the nxt DWC plugin.
