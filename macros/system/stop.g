@@ -23,10 +23,13 @@ if { !var.nxtSkipPark }
 else
     echo "stop.g: skipped G27 (probe / no gcode job file)"
 
-; True job end only: clear job-scoped G68 (pause/resume keep rotation)
+; True job end only: clear job-scoped G68 and turn variable spindle speed off (#149;
+; a job stopped early, such as by a cancelled tool change, never reaches its M7001).
+; Pause/resume keep both.
 var nxtStopPaused = { state.status == "paused" || state.status == "pausing" || state.status == "resuming" }
 if { !var.nxtStopPaused }
     M98 P"nxt-job-g68-clear.g"
+    M7001
 
 ; Run plugin stop hooks, if generated.
 if { fileexists("0:/sys/nxt/plugins/nxt-plugin-hooks-stop.g") }

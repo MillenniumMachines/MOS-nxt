@@ -225,6 +225,7 @@ global nxtVSP = 0           ; Period (ms) of one speed-adjustment cycle
 global nxtVSV = 0           ; Full-swing variance (RPM)
 global nxtVSPS = 0          ; Programmed base RPM
 global nxtVSPT = 0          ; Last phase timestamp (state.upTime*1000+state.msUpTime)
+global nxtVSJob = false     ; M7000 ran in a job: the tick turns VSSC off when that job ends
 
 ; --- Canned drilling cycles (G81, G73, G83, …) ---
 ; When non-null, nxtCannedCycle is a vector:

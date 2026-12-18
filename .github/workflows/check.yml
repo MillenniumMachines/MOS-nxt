@@ -260,6 +260,15 @@ jobs:
       - name: Check M3.9 / M4.9 / M5.9 don't carry on when ArborCTL can't reach the VFD
         run: node dist/check-spindle-vfd-comms.mjs
 
+  vssc-job-end:
+    name: Variable spindle speed ends with the job
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check VSSC turns off when its job ends and never starts the spindle
+        run: node dist/check-vssc-job-end.mjs
+
   dwc-build-pin:
     name: DWC build pin alignment
     runs-on: ubuntu-latest
