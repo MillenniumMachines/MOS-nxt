@@ -165,7 +165,7 @@ nxt needs **3.7.1** ([#109](https://github.com/MillenniumMachines/MOS-nxt/issues
 - **`G30`** now stops with an error when the probe doesn't trigger, **`boards[0].maxHeaters`** is gone, **`M952 B0`** and `M308` sensor type `currentloop` are no longer supported, and **`M906`** / **`M917`** without parameters report differently. nxt doesn't use `G30`, `maxHeaters`, `M952` or `currentloop` sensors, and only sets `M906` / `M917`.
 - **Feed hold (`M25.1`)** is new. nxt doesn't use it yet.
 - **Modbus:** several `M260.1`–`M261.2` fixes (port checks, `M261.2 B0`), which matter for ArborCTL.
-- **DWC 3.7.1** refuses a plugin built for 3.7.0, so the nxt and ArborCTL ZIPs must be built against DWC 3.7.1. ArborCTL's v0.7.0-rc4 ZIP is stamped `3.7.0` and needs a new build.
+- **DWC 3.7.1** refuses a plugin built for 3.7.0, so the nxt and ArborCTL ZIPs must be built against DWC 3.7.1. ArborCTL's v0.7.0-rc4 ZIP is stamped `3.7.0`; use [v0.7.0-rc5](https://github.com/MillenniumMachines/ArborCTL/releases/tag/v0.7.0-rc5) or later.
 
 ## Object model vs nxt DWC plugin
 
