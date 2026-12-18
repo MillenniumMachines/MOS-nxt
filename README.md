@@ -47,6 +47,7 @@ The release notes list every merged pull request. These are the changes that nee
 **Before upgrading**
 
 - **Update RRF and DWC to 3.7.1.** rc9 ran on 3.7.0-beta.1; this release needs 3.7.1, and its plugin only loads in DWC 3.7.1. For the Scylla, that's TeamGloomy's [3.7.1 release](https://github.com/gloomyandy/RepRapFirmware/releases/tag/v3.7.1). See [Notes](#notes) and [RRF_3.7_MIGRATION.md](docs/RRF_3.7_MIGRATION.md) ([#127](https://github.com/MillenniumMachines/MOS-nxt/pull/127)).
+- **If you use ArborCTL, update it to [v0.7.0-rc5](https://github.com/MillenniumMachines/ArborCTL/releases/tag/v0.7.0-rc5) or later.** Earlier releases are built for DWC 3.7.0 and don't load in DWC 3.7.1.
 
 **After upgrading**
 
