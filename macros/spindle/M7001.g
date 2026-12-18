@@ -20,17 +20,12 @@ if { var.sid >= 0 && var.sid < #spindles }
             if { global.nxtVSPS > 0 }
                 set var.restore = true
 
-if { var.restore }
-    var hasTool = false
-    if { state.currentTool >= 0 }
-        if { state.currentTool < limits.tools }
-            set var.hasTool = true
-    if { var.hasTool }
-        M568 F{global.nxtVSPS}
-    elif { var.spState == "reverse" }
-        M4 S{global.nxtVSPS} P{var.sid}
-    else
-        M3 S{global.nxtVSPS} P{var.sid}
+; Only with a tool selected, as in nxt-run-vssc.g: M568 F leaves a stopped spindle off,
+; where M3 / M4 would start it again if a stop landed in between. With no tool selected
+; the tick never changed the speed, so there is nothing to restore.
+if { var.restore && state.currentTool >= 0 && state.currentTool < limits.tools }
+    M568 F{global.nxtVSPS}
 
 set global.nxtVSPT = 0
 set global.nxtVSPS = 0
+set global.nxtVSJob = false

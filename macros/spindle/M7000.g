@@ -20,4 +20,7 @@ if { mod(param.P, var.daemonMs) > 0 }
 
 set global.nxtVSP = { param.P }
 set global.nxtVSV = { param.V }
+; In a job, VSSC ends with the job: the posts send M7001 only at the end of the
+; program, so after a cancel or an abort the tick turns it off (#149).
+set global.nxtVSJob = { job.file.fileName != null }
 set global.nxtVSEnabled = true

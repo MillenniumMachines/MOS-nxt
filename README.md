@@ -76,6 +76,7 @@ The release notes list every merged pull request. These are the changes that nee
 - **Wide tools:** with `nxtToolSetterRadius` set, tools wider than the toolsetter pad are also touched around their rim, where face mills are lowest ([#85](https://github.com/MillenniumMachines/MOS-nxt/pull/85)).
 - **Spindle with ArborCTL:** `M3.9` and `M4.9` stop the job if ArborCTL can't reach the VFD or the spindle doesn't start, and `M5.9` asks you to confirm the spindle has stopped when it can't tell ([#139](https://github.com/MillenniumMachines/MOS-nxt/pull/139)).
 - **Air blast** (`M7.1`) comes back on when a paused job resumes. Before, only mist and flood did ([#154](https://github.com/MillenniumMachines/MOS-nxt/pull/154)).
+- **Variable spindle speed** (`M7000`) now ends with the job that turned it on, also when the job is cancelled or stops early. Before, it stayed on until `M7001` or a restart. It also changes the speed only while a tool is selected ([#149](https://github.com/MillenniumMachines/MOS-nxt/issues/149)).
 
 ---
 
@@ -149,7 +150,6 @@ Due to some issues with RRF as it currently stands, there are a small number of 
 These are known and tracked for a later 0.7.x release:
 
 - **Babystepping** ([#140](https://github.com/MillenniumMachines/MOS-nxt/issues/140)): while a babystep is set (`M290`, or DWC's babystep buttons), probe cycles and tool changes move Z by the babystep each time they return to a position they recorded, and a probed Z origin is off by it. With a positive babystep, their moves to the top of Z fail with "target position outside machine limits". RRF keeps a babystep until you clear it or restart the board, so clear it with `M290 R0 S0` before probing or a tool change.
-- **Variable spindle speed after a cancelled job** ([#149](https://github.com/MillenniumMachines/MOS-nxt/issues/149)): the posts turn variable spindle speed on with `M7000` and off with `M7001` at the end of the program, so it stays on when a job is cancelled or stops early. The spindle then keeps swinging around the speed you set, from the console and in a job that sends neither code, such as one from Stock Preparation. Send `M7001` after a cancelled job; a restart also turns it off.
 - **Simultaneous 4th-axis jobs** ([#110](https://github.com/MillenniumMachines/MOS-nxt/issues/110)): experimental and untested, from either post. From Fusion they may make unsafe moves, such as feeds far above the programmed feed. FreeCAD's post doesn't output inverse-time feeds (`G93`) yet, so a toolpath that turns A while cutting gets a mm/min feed on a move that's mostly rotation. Indexed (3+1) jobs aren't affected.
 - **Pendant on the PanelDue port** ([#93](https://github.com/MillenniumMachines/MOS-nxt/issues/93)): reported on a Scylla with a pendant on `P3`: DWC stops updating the machine's status and position, while commands still work. Not reproduced yet.
 - **Machine Power dialog** ([#35](https://github.com/MillenniumMachines/MOS-nxt/issues/35)): the Activate dialog only appears on the nxt page, not on the Dashboard.

@@ -10,10 +10,22 @@ if { !exists(global.nxtLoaded) || !global.nxtLoaded }
 if { !exists(global.nxtVSEnabled) || !global.nxtVSEnabled }
     M99
 
+; Turned on in a job that has ended without M7001 (cancelled, aborted, or a cancelled
+; tool change): turn it off. Paused jobs still have a file name (#149).
+if { global.nxtVSJob && job.file.fileName == null }
+    M7001
+    M99
+
 if { state.status == "pausing" || state.status == "paused" }
     M99
 
 if { state.status == "resuming" }
+    M99
+
+; Only with a tool selected: the speed is set with M568 F, which leaves a stopped spindle
+; off. M3 / M4 would start it again if a stop landed between reading the state and
+; setting the speed (#149).
+if { state.currentTool < 0 || state.currentTool >= limits.tools }
     M99
 
 var sid = 0
@@ -76,14 +88,4 @@ var adjRpm = { round(var.adj) }
 if { abs(var.adjRpm - var.curRpm) < 1 }
     M99
 
-var hasTool = false
-if { state.currentTool >= 0 }
-    if { state.currentTool < limits.tools }
-        set var.hasTool = true
-
-if { var.hasTool }
-    M568 F{var.adjRpm}
-elif { var.spState == "reverse" }
-    M4 S{var.adjRpm} P{var.sid}
-else
-    M3 S{var.adjRpm} P{var.sid}
+M568 F{var.adjRpm}

@@ -457,7 +457,9 @@ CAM-driven VSSC. The daemon slowly varies commanded spindle RPM around the progr
 - `M7000 P<period-ms> V<variance-rpm>` — enable (period must be a multiple of `nxtDaemonInterval`, default **250** ms)
 - `M7001` — disable and restore the last programmed base RPM
 
-**Runtime globals** (session only; not written to `nxt-user-vars.g`): `nxtVSEnabled`, `nxtVSP`, `nxtVSV`, `nxtVSPS`, `nxtVSPT`. The tick runs from `nxt-daemon.g` → `nxt-run-vssc.g`. ArborCTL follows `spindles[].active` on the next poll; there is no Configuration UI toggle in this pass.
+The speed is set with `M568 F`, so it changes only while a tool is selected; with no tool selected, the spindle runs at the speed you set. When a job turns it on, it ends with that job: `cancel.g` and `stop.g` send `M7001`, and if the job ends another way (an `abort` in a macro), the daemon turns it off on its next tick. Turned on from the console, it stays on until `M7001` or a restart.
+
+**Runtime globals** (session only; not written to `nxt-user-vars.g`): `nxtVSEnabled`, `nxtVSP`, `nxtVSV`, `nxtVSPS`, `nxtVSPT`, `nxtVSJob` (true when a job turned it on). The tick runs from `nxt-daemon.g` → `nxt-run-vssc.g`. ArborCTL follows `spindles[].active` on the next poll; there is no Configuration UI toggle in this pass.
 
 ---
 

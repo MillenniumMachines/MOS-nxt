@@ -110,6 +110,7 @@ export const NXT_GLOBAL_MANIFEST: NxtGlobalManifestEntry[] = [
   { key: 'nxtVSV', description: 'Runtime: VSSC full-swing variance (RPM)' },
   { key: 'nxtVSPS', description: 'Runtime: VSSC programmed base RPM' },
   { key: 'nxtVSPT', description: 'Runtime: VSSC last phase timestamp (millis)' },
+  { key: 'nxtVSJob', description: 'Runtime: VSSC was turned on in a job (off again when it ends)' },
   { key: 'nxtCannedCycle', description: 'Active canned cycle state vector' },
   { key: 'nxtCannedRetractMode', description: 'G98/G99 retract mode' },
   { key: 'nxtCannedZi', description: 'Canned cycle scratch: Z axis index' },
