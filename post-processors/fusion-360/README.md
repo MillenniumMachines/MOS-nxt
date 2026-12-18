@@ -6,7 +6,7 @@ The Fusion360 post-processor for nxt outputs a relatively basic gcode flavour th
 
 ## Installation
 
-1. Download the `nxt-<version>-f360.cps` file from the release matching your installed nxt version.
+1. Download `nxt-<version>-fusion-post.zip` from the release matching your installed nxt version, and unzip it. It has the post, `nxt-<version>-f360.cps`, and a machine file for the Milo V1.5, `milo-v1.5-std.mch`.
 2. Switch to the **"MANUFACTURE"** workbench in Fusion360.
 3. Under the **"Milling"** tab, click the **"NC Program"** icon (the one with a G at the top of a document).
 4. Click the **"Folder"** icon to the right of Post (**"Select post from the library"**).

@@ -78,6 +78,7 @@ The release notes list every merged pull request. These are the changes that nee
 - **Spindle with ArborCTL:** `M3.9` and `M4.9` stop the job if ArborCTL can't reach the VFD or the spindle doesn't start, and `M5.9` asks you to confirm the spindle has stopped when it can't tell ([#139](https://github.com/MillenniumMachines/MOS-nxt/pull/139)).
 - **Air blast** (`M7.1`) comes back on when a paused job resumes. Before, only mist and flood did ([#154](https://github.com/MillenniumMachines/MOS-nxt/pull/154)).
 - **Variable spindle speed** (`M7000`) now ends with the job that turned it on, also when the job is cancelled or stops early. Before, it stayed on until `M7001` or a restart. It also changes the speed only while a tool is selected ([#149](https://github.com/MillenniumMachines/MOS-nxt/issues/149)).
+- **Release files:** the posts and their machine files now come as one zip per CAM program, `nxt-<version>-freecad-post.zip` and `nxt-<version>-fusion-post.zip`, next to the nxt zip ([#166](https://github.com/MillenniumMachines/MOS-nxt/issues/166)).
 
 ---
 
@@ -177,6 +178,7 @@ To install the nxt plugin on your physical machine:
 5. Run `M999` to restart the board and load the new nxt globals.
 6. In **Configuration**, select your **platform** (`v1.5`, `v1.6`, `v2.0-milo`, `v2.0-miley`, or `custom`), then **Apply platform sys files** so `0:/sys/home*.g` match that platform ([homing requirements](docs/NXT_BOARD_HOMING.md)).
 7. Optional tuning: the plugin installs `0:/sys/nxt-user-overrides.g.example`; copy it to `nxt-user-overrides.g` to override globals last in `nxt.g` before `global.nxtLoaded` is set (probe repeatability, etc.).
+8. For CAM, download the zip for your CAM program from the same release: `nxt-vX.X.X-freecad-post.zip` ([FreeCAD post](post-processors/freecad/README.md)) or `nxt-vX.X.X-fusion-post.zip` ([Fusion post](post-processors/fusion-360/README.md)). Each has the post and its machine files.
 
 ## DWC Plugin Development
 

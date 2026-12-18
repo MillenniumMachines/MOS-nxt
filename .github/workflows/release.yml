@@ -80,7 +80,7 @@ jobs:
           # shellcheck source=/dev/null
           source dist/build-version.env
           set +a
-          for key in NXT_BUILD_VERSION NXT_RELEASE_ZIP NXT_PP_CPS NXT_PP_PY NXT_PP_MACHINE_PY NXT_PP_MACHINES_DIR NXT_PP_MCH; do
+          for key in NXT_BUILD_VERSION NXT_RELEASE_ZIP NXT_PP_FREECAD_ZIP NXT_PP_FUSION_ZIP; do
             if [[ -z "${!key:-}" ]]; then
               echo "::error::${key} not set in build-version.env" >&2
               exit 1
@@ -89,11 +89,8 @@ jobs:
           {
             echo "NXT_BUILD_VERSION=${NXT_BUILD_VERSION}"
             echo "NXT_RELEASE_ZIP=${NXT_RELEASE_ZIP}"
-            echo "NXT_PP_CPS=${NXT_PP_CPS}"
-            echo "NXT_PP_PY=${NXT_PP_PY}"
-            echo "NXT_PP_MACHINE_PY=${NXT_PP_MACHINE_PY}"
-            echo "NXT_PP_MACHINES_DIR=${NXT_PP_MACHINES_DIR}"
-            echo "NXT_PP_MCH=${NXT_PP_MCH}"
+            echo "NXT_PP_FREECAD_ZIP=${NXT_PP_FREECAD_ZIP}"
+            echo "NXT_PP_FUSION_ZIP=${NXT_PP_FUSION_ZIP}"
           } >> "${GITHUB_ENV}"
           echo "Build version: ${NXT_BUILD_VERSION}"
 
@@ -106,10 +103,8 @@ jobs:
           name: nxt ${{ github.ref_name }}
           draft: true
           generate_release_notes: true
+          # One zip per CAM program, not loose post and machine files (#166)
           files: |
             ${{ env.NXT_RELEASE_ZIP }}
-            ${{ env.NXT_PP_CPS }}
-            ${{ env.NXT_PP_PY }}
-            ${{ env.NXT_PP_MACHINE_PY }}
-            ${{ env.NXT_PP_MACHINES_DIR }}/*.fcm
-            ${{ env.NXT_PP_MCH }}
+            ${{ env.NXT_PP_FREECAD_ZIP }}
+            ${{ env.NXT_PP_FUSION_ZIP }}
