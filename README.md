@@ -213,6 +213,7 @@ DWC finds `src/plugins/nxt/plugin.json` and loads nxt as a built-in plugin. On f
 | **Configuration** | Feature switches, spindle, touch probe, toolsetter, platform and board pack, outputs (coolant and fans), machine power ([CONFIGURATION_UI.md](docs/CONFIGURATION_UI.md)) |
 | **Calibration** | Datum setup, backlash, steps/mm and probe deflection ([CALIBRATION.md](docs/CALIBRATION.md)) |
 | **Probing** | Work offsets, the probing cycles with their parameters, and the probe results table with push to a WCS |
+| **Stock Preparation** | Facing rectangular or round stock with the loaded tool, without CAM: pattern, stepover, depth, finishing pass and a toolpath preview, then save the program or run it. Experimental ([STOCK_PREPARATION.md](docs/STOCK_PREPARATION.md)) |
 | **Maintenance** | Axis travel and coolant run time with service reminders, idle actions |
 | **VFD** | ArborCTL's VFD settings; shown only when ArborCTL is installed |
 
