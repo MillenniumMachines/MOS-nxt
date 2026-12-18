@@ -26,7 +26,7 @@ Install nxt as described under [Installation](#installation) below.
 
 If you have not already installed a supported RRF configuration, then you should follow the instructions for the [Milo V1.5](https://millenniummachines.github.io/docs/milo_1.5/) or the [Milo V2.0](https://millenniummachines.github.io/docs/milo_2.0/) ([Installing RRF](https://millenniummachines.github.io/docs/milo_2.0/install_rrf/)).
 
-If you are not using a Millennium Machine, you will need to create a compatible configuration yourself.
+If you are not using a Millennium Machines mill, you will need to create a compatible configuration yourself.
 
 ## Liability
 
