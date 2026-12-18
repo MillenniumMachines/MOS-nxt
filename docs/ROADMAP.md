@@ -207,7 +207,7 @@ Shipped on branch `v0.6.0`; RRF/DWC **3.6.x** (`ci/dwc-build-ref` was `v3.6.2`).
 | Medium | **VSSC UI override** | CAM `M7000`/`M7001` + daemon implemented; no operator toggle in Configuration yet. |
 | Low | **Spindle/coolant control UI** | Optional panels beyond status widget. |
 | Low | **Spindle feedback** | Nice-to-have (`FEATURES.md`). |
-| Low | **Stock preparation** | Panel exists but has no route in v0.7.0; material calculator is a future enhancement. |
+| Low | **Stock prep material calculator** | Future enhancement. |
 
 ---
 
