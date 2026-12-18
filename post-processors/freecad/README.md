@@ -128,18 +128,25 @@ The `output.*` and `processing.*` settings were arrived at by diffing output aga
 
 ---
 
+## Getting the files
+
+Download `nxt-<version>-freecad-post.zip` from the [GitHub Release](https://github.com/MillenniumMachines/MOS-nxt/releases) on the same **major.minor** line as installed nxt (e.g. any 0.7.x post with 0.7 firmware; `M4005` ignores beta/rc/patch), and unzip it. It has:
+
+- `nxt_machine_post.py`: the machine post;
+- `machines/`: the machine definitions for the machine post;
+- `nxt-<version>_post.py`: the legacy post.
+
 ## Installing the legacy post
 
-1. Download `nxt-<version>_post.py` from the [GitHub Release](https://github.com/MillenniumMachines/MOS-nxt/releases) on the same **major.minor** line as installed nxt (e.g. any 0.7.x post with 0.7 firmware; `M4005` ignores beta/rc/patch).
-2. Copy it into your FreeCAD **macro directory** (the same folder used for `.FCMacro` files).
-3. Restart FreeCAD or refresh the CAM post list if needed.
-4. In the CAM workbench, select the post processor whose name matches the file prefix (e.g. `nxt-v0.7.0` for `nxt-v0.7.0_post.py`).
+1. Copy `nxt-<version>_post.py` from the zip into your FreeCAD **macro directory** (the same folder used for `.FCMacro` files).
+2. Restart FreeCAD or refresh the CAM post list if needed.
+3. In the CAM workbench, select the post processor whose name matches the file prefix (e.g. `nxt-v0.7.0` for `nxt-v0.7.0_post.py`).
 
 FreeCAD expects post processors to follow the `<prefix>_post.py` naming convention (`_post.py` must be lowercase). See the [FreeCAD CAM post customization guide](https://github.com/FreeCAD/FreeCAD-documentation/blob/main/wiki/CAM_Postprocessor_Customization.md#naming-convention).
 
 ## Installing the machine post
 
-1. **Post processor** → copy `nxt_machine_post.py` onto FreeCAD's post search path; the macro directory is the usual choice (on Linux, `~/.local/share/FreeCAD/v<version>/Macro/`). You can also find it by opening the FreeCAD Macros dialog (menu Macro → Macros); the path is shown as User Macros Location at the bottom of the dialog:
+1. **Post processor** → copy `nxt_machine_post.py` from the zip onto FreeCAD's post search path; the macro directory is the usual choice (on Linux, `~/.local/share/FreeCAD/v<version>/Macro/`). You can also find it by opening the FreeCAD Macros dialog (menu Macro → Macros); the path is shown as User Macros Location at the bottom of the dialog:
 
    ![FreeCAD Execute Macro dialog](media/image.png)
 
@@ -153,7 +160,7 @@ FreeCAD expects post processors to follow the `<prefix>_post.py` naming conventi
                    + os.path.join(p, "nxt_machine_post.py") for p in PP.searchPathsPost()))
    ```
 
-2. **Machine definitions** → copy the `.fcm` files into `<CAM asset path>/Machines/`. Check the values against your own machine first — see "Check these against your machine". The default asset path is `FreeCAD.getUserAppDataDir()/CamAssets`; check yours with `Path.Preferences.getAssetPath()`.
+2. **Machine definitions** → copy the `.fcm` files from the zip's `machines/` folder into `<CAM asset path>/Machines/`. Check the values against your own machine first — see "Check these against your machine". The default asset path is `FreeCAD.getUserAppDataDir()/CamAssets`; check yours with `Path.Preferences.getAssetPath()`.
 
    > **Note**: this path can also be configured. If you can, create a repo for your CAM assets and point FreeCAD at it — that version-controls not just the machine definitions but any FreeCAD tool bits you have set up, which is especially worth doing if you work on multiple computers.
 

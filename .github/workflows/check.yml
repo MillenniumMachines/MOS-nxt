@@ -39,6 +39,9 @@ jobs:
           chmod +x dist/verify-post-processor-naming.sh
           ./dist/verify-post-processor-naming.sh
 
+      - name: One zip per CAM program in a release (#166)
+        run: bash dist/check-cam-zips.sh
+
   circle-fit:
     name: G6500/G6501 circle fit
     runs-on: ubuntu-latest
