@@ -40,7 +40,7 @@ if { global.nxtProbeToolID != state.currentTool }
 
 ; Prompt for overtravel distance
 var nxtM291Msg7 = "Please enter <b>overtravel</b> distance in mm.<br/>This is how far we move past the expected surface to account for any innaccuracy in the dimensions."
-M291 P{var.nxtM291Msg7} R"nxt: Probe Surface" J1 T0 S6 F{global.nxtOvertravel}
+M291 P{var.nxtM291Msg7} R"nxt: Probe Surface" J2 T0 S6 F{global.nxtOvertravel}
 if { result != 0 }
     abort { "Single Surface probe aborted!" }
 
@@ -50,7 +50,7 @@ if { var.overtravel < 0 }
 
 ; Ask the operator to jog to their chosen starting position
 var nxtM291Msg8 = "Please jog the probe or tool to your chosen starting position.<br/><b>CAUTION</b>: Remember - Jogging in RRF does <b>NOT</b> watch the probe status. Be careful!"
-M291 P{var.nxtM291Msg8} R"nxt: Probe Surface" X1 Y1 Z1 T0 S3
+M291 P{var.nxtM291Msg8} R"nxt: Probe Surface" X1 Y1 Z1 T0 J2 S3
 if { result != 0 }
     abort { "Surface probe aborted!" }
 
@@ -67,7 +67,7 @@ var isZProbe = { var.probeAxis == var.zProbeI }
 ; If this is an X/Y probe, ask for depth
 if { !var.isZProbe }
     var nxtM291Msg10 = "Please enter the depth to probe at in mm, below the current location.<br/><b>Example</b>: A value of 10 will move the probe downwards 10mm before probing outwards."
-    M291 P{var.nxtM291Msg10} R"nxt: Probe Surface" J1 T0 S6 F{global.nxtOvertravel}
+    M291 P{var.nxtM291Msg10} R"nxt: Probe Surface" J2 T0 S6 F{global.nxtOvertravel}
     if { result != 0 }
         abort { "Surface probe aborted!" }
 
@@ -76,7 +76,7 @@ if { !var.isZProbe }
     if { var.probeDepth < 0 }
         abort { "Probing depth was negative!" }
 
-M291 P"Please enter the distance to probe towards the surface in mm." R"nxt: Probe Surface" J1 T0 S6 F{global.nxtClearance}
+M291 P"Please enter the distance to probe towards the surface in mm." R"nxt: Probe Surface" J2 T0 S6 F{global.nxtClearance}
 if { result != 0 }
     abort { "Surface probe aborted!" }
 

@@ -242,6 +242,15 @@ jobs:
       - name: Check a cancelled tool change ends on the right tool
         run: node dist/check-tool-change-cancel.mjs
 
+  m291-cancel:
+    name: Cancel on a message box
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check every M291 Cancel stops the routine (J2 plus a result check)
+        run: node dist/check-m291-cancel.mjs
+
   spindle-vfd-comms:
     name: Spindle macros with ArborCTL
     runs-on: ubuntu-latest

@@ -71,6 +71,9 @@ G27 Z1
 ; Set by a measured G10 L1 below; the tool library is written to SD once the change is complete
 var nxtDoToolsSync = false
 
+; Set when Cancel is pressed in G37.1 (no toolsetter): Z isn't set for this tool (#128)
+var nxtZCancelled = false
+
 ; Handle touch probe special case
 if { state.currentTool == global.nxtProbeToolID && global.nxtFeatureTouchProbe }
     ; Every T49: G6511 on saved nxtTouchProbeRefPos (not the setter pad).
@@ -215,6 +218,7 @@ else
     ; No toolsetter — re-zero Z origin in current WCS with the installed tool.
     echo "tpost.g: Toolsetter unavailable — running G37.1 to set Z origin"
     G37.1
+    set var.nxtZCancelled = { exists(global.nxtToolChangeCancelled) && global.nxtToolChangeCancelled }
 
 ; Full park: Z max, M5.9, table XY (CAM M3.9 / G0 XY assume tpost ended parked)
 G27
@@ -226,6 +230,13 @@ if { exists(global.nxtJobG68Deg) && global.nxtJobG68Deg != null }
 
 ; Clear tool change state to indicate completion
 set global.nxtToolChangeState = null
+
+; Cancel in G37.1: Z isn't set for the new tool. Parked and G68 restored above; end a
+; running job as a cancel in tfree / tpre does (nxt-tc-cancelled.g, #128).
+if { var.nxtZCancelled }
+    echo "tpost.g: Z origin not set — tool change cancelled"
+    M98 P"nxt-tc-cancelled.g"
+    M99
 
 ; Write the library only now, so a failed SD write (file open in DWC, card full) can't leave
 ; the tool change unfinished: the machine is parked and the tool change state is cleared.

@@ -28,7 +28,7 @@ G94
 
 ; --- 1. Install datum tool ---
 var msgDatum = "Install a rigid datum tool (gauge pin) in the spindle, then press OK."
-M291 P{var.msgDatum} R"nxt: Datum setup" S3
+M291 P{var.msgDatum} R"nxt: Datum setup" J2 S3
 if { result != 0 }
     abort { "M5016: Cancelled — install datum tool" }
 echo "M5016: datum tool confirmed"
@@ -46,7 +46,7 @@ var tsReady = false
 while { !var.tsReady }
     var msgTsInA = { "Press and <b>hold</b> toolsetter (probe K" ^ var.tsId ^ ")," }
     var msgTsInB = { var.msgTsInA ^ " keep holding, then OK. Cancel aborts." }
-    M291 P{var.msgTsInB} R"nxt: Toolsetter input" S3
+    M291 P{var.msgTsInB} R"nxt: Toolsetter input" J2 S3
     if { result != 0 }
         abort { "M5016: Cancelled — toolsetter input check" }
 
@@ -77,7 +77,7 @@ while { !var.tsReady }
 var msgTsA = "Jog XY over the center of the toolsetter platen."
 var msgTsB = { var.msgTsA ^ "<br/>Leave Z about <b>20 mm</b> clear above the platen, then OK." }
 var msgTsC = { var.msgTsB ^ "<br/><b>CAUTION</b>: Jogging does not watch probes." }
-M291 P{var.msgTsC} R"nxt: Datum setup" X1 Y1 Z1 J1 T0 S3
+M291 P{var.msgTsC} R"nxt: Datum setup" X1 Y1 Z1 J2 T0 S3
 if { result != 0 }
     abort { "M5016: Cancelled before toolsetter probe" }
 echo "M5016: jog position confirmed — probing toolsetter"
@@ -173,7 +173,7 @@ if { var.nxtTsV2 }
     var msgV2b = { var.msgV2a ^ "<br/>XY ≈ {" ^ var.refX ^ ", " ^ var.refY ^ "}; Z target ≈ " ^ var.refZ ^ " mm." }
     var msgV2c = { var.msgV2b ^ "<br/>Jog near the pad with clearance, then OK." }
     var msgV2d = { var.msgV2c ^ "<br/><b>CAUTION</b>: Jogging does not watch probes." }
-    M291 P{var.msgV2d} R"nxt: Datum setup" X1 Y1 Z1 J1 T0 S3
+    M291 P{var.msgV2d} R"nxt: Datum setup" X1 Y1 Z1 J2 T0 S3
     if { result != 0 }
         abort { "M5016: Cancelled — verify V2 ref pad location before continuing" }
 
@@ -184,7 +184,7 @@ else
     ; V1: jog datum onto probe reference surface
     var msgRefA = "Jog the datum tool onto the touch-probe reference surface."
     var msgRefB = { var.msgRefA ^ "<br/>Touch the surface with the datum tip, then press OK to store XYZ." }
-    M291 P{var.msgRefB} R"nxt: Datum setup" X1 Y1 Z1 J1 T0 S3
+    M291 P{var.msgRefB} R"nxt: Datum setup" X1 Y1 Z1 J2 T0 S3
     if { result != 0 }
         abort { "M5016: Cancelled before reference surface" }
 

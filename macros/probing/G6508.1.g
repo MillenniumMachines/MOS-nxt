@@ -66,7 +66,7 @@ if { var.mode == 0 }
             if { global.nxtWPDims[var.workOffset] != null && global.nxtWPDims[var.workOffset][0] != null }
                 set var.sW = { global.nxtWPDims[var.workOffset][0] }
     var nxtM291Msg7 = {"Please enter approximate <b>surface length</b> along the X axis in mm.<br/><b>NOTE</b>: Along the X axis means the surface facing towards or directly away from the operator."}
-    M291 P{var.nxtM291Msg7} R"nxt: Probe Outside Corner" J1 T0 S6 F{var.sW}
+    M291 P{var.nxtM291Msg7} R"nxt: Probe Outside Corner" J2 T0 S6 F{var.sW}
     if { result != 0 }
         abort { "Outside corner probe aborted!" }
 
@@ -81,7 +81,7 @@ if { var.mode == 0 }
             if { global.nxtWPDims[var.workOffset] != null && global.nxtWPDims[var.workOffset][1] != null }
                 set var.sL = { global.nxtWPDims[var.workOffset][1] }
     var nxtM291Msg8 = {"Please enter approximate <b>surface length</b> along the Y axis in mm.<br/><b>NOTE</b>: Along the Y axis means the surface to the left or the right of the operator."}
-    M291 P{var.nxtM291Msg8} R"nxt: Probe Outside Corner" J1 T0 S6 F{var.sL}
+    M291 P{var.nxtM291Msg8} R"nxt: Probe Outside Corner" J2 T0 S6 F{var.sL}
     if { result != 0 }
         abort { "Outside corner probe aborted!" }
 
@@ -92,7 +92,7 @@ if { var.mode == 0 }
 
 ; Prompt for clearance distance
 var nxtM291Msg9 = "Please enter <b>clearance</b> distance in mm.<br/>This is how far away from the expected surfaces and corners we probe from, to account for any innaccuracy in the start position."
-M291 P{var.nxtM291Msg9} R"nxt: Probe Outside Corner" J1 T0 S6 F{global.nxtClearance}
+M291 P{var.nxtM291Msg9} R"nxt: Probe Outside Corner" J2 T0 S6 F{global.nxtClearance}
 if { result != 0 }
     abort { "Outside corner probe aborted!" }
 
@@ -113,14 +113,16 @@ if { var.mode == 0 }
         var defCC = { max(1, var.mC-1) }
         var nxtCcMsgA = "The <b>clearance</b> distance is more than half of the length of one of the corner surfaces.<br/>"
         var nxtCcMsgB = { var.nxtCcMsgA ^ "Please enter a <b>corner clearance</b> distance less than <b>" ^ var.mC ^ "</b>." }
-        M291 P{var.nxtCcMsgB} R"nxt: Probe Outside Corner" J1 T0 S6 F{var.defCC}
+        M291 P{var.nxtCcMsgB} R"nxt: Probe Outside Corner" J2 T0 S6 F{var.defCC}
+        if { result != 0 }
+            abort { "Outside corner probe aborted!" }
         set var.cornerClearance = { input }
         if { var.cornerClearance >= var.mC }
             abort { "Corner clearance distance too high!" }
 
 ; Prompt for overtravel distance
 var nxtM291Msg11 = "Please enter <b>overtravel</b> distance in mm.<br/>This is how far we move past the expected surface to account for any innaccuracy in the dimensions."
-M291 P{var.nxtM291Msg11} R"nxt: Probe Outside Corner" J1 T0 S6 F{global.nxtOvertravel}
+M291 P{var.nxtM291Msg11} R"nxt: Probe Outside Corner" J2 T0 S6 F{global.nxtOvertravel}
 if { result != 0 }
     abort { "Outside corner probe aborted!" }
 
@@ -129,7 +131,7 @@ if { var.overtravel < 0 }
     abort { "Overtravel distance must not be negative!" }
 
 var nxtM291Msg12 = "Please jog the probe <b>OVER</b> the corner and press <b>OK</b>.<br/><b>CAUTION</b>: The chosen height of the probe is assumed to be safe for horizontal moves!"
-M291 P{var.nxtM291Msg12} R"nxt: Probe Outside Corner" X1 Y1 Z1 J1 T0 S3
+M291 P{var.nxtM291Msg12} R"nxt: Probe Outside Corner" X1 Y1 Z1 J2 T0 S3
 if { result != 0 }
     abort { "Outside corner probe aborted!" }
 
@@ -140,7 +142,7 @@ if { result != 0 }
 var cnr = { input }
 
 var nxtM291Msg14 = "Please enter the depth to probe at in mm, relative to the current location. A value of 10 will move the probe downwards 10mm before probing inwards."
-M291 P{var.nxtM291Msg14} R"nxt: Probe Outside Corner" J1 T0 S6 F{global.nxtOvertravel}
+M291 P{var.nxtM291Msg14} R"nxt: Probe Outside Corner" J2 T0 S6 F{global.nxtOvertravel}
 if { result != 0 }
     abort { "Outside corner probe aborted!" }
 
