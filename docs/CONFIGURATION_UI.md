@@ -67,7 +67,7 @@ Configure your toolsetter (for automatic tool length measurement):
 
 #### Pin polarity at boot
 
-Ticking or unticking **Invert pin** sends `M558` at once and saves `nxtTouchProbeInvert` / `nxtToolSetterInvert`. At boot, the board pack's `touchprobe.g` and `toolsetter.g` apply them, unless:
+Ticking or unticking **Invert pin** sends `M558` at once and saves `nxtTouchProbeInvert` / `nxtToolSetterInvert`. Until saved, they're off for the touch probe and on for the toolsetter, as in the RRF-Configs Scylla configs. At boot, the board pack's `touchprobe.g` and `toolsetter.g` apply them, unless:
 
 - `0:/sys/touchprobe.g` or `0:/sys/toolsetter.g` exists (a MillenniumOS migration always has `toolsetter.g`). The pack runs that file instead, so the pin is set there. Edit the pin in the file, or delete the file to use the setting.
 - The board pack isn't loaded (Pack load preference Off). The machine config sets the pins.

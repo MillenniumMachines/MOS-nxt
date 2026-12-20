@@ -12,7 +12,7 @@ G94
 G53 G0 Z{move.axes[2].max}
 
 ; Move quickly to Y axis endstop and stop there (first pass)
-G53 G1 H1 Y{ move.axes[1].max - move.axes[1].min + 5 } F{1800}
+G53 G1 H1 Y{ move.axes[1].max - move.axes[1].min + 5 } F{2500}
 
 ; Endstop should now be triggered, verify
 if { ! sensors.endstops[1].triggered }

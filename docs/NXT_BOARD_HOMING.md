@@ -44,7 +44,7 @@ A runs **before** XY so the rotary is at a known/safe position before the table 
 | **v1.6** | X | Toward **min** | `M574 X1` via `endstops.g` | `M569 P0 S1` | — |
 | **v1.6** | Y | Toward **min (Y0)** | `M574 Y1` via `endstops.g` | `M569 P1 S1` | — |
 | **v1.6** | Z | Toward **max** (top) | `M574 Z2` via `endstops.g` | `M569 P2 S1`, `M92 Z800` | `G92 Z{move.axes[2].max}` |
-| **v2.0-milo** | X | Toward **min** (moving table) | `M574 X1` via `endstops.g`, `M208 X335` | `M569 P0 S1` | — |
+| **v2.0-milo** | X | Toward **min** (moving table) | `M574 X1` via `endstops.g`, `M208 X348` | `M569 P0 S1` | — |
 | **v2.0-milo** | Y | Toward **min (Y0)** | `M574 Y1` via `endstops.g` | `M569 P1 S1` | — |
 | **v2.0-milo** | Z | Toward **max** (top) | `M574 Z2` via `endstops.g` | `M569 P2 S1`, `M92 Z800` | `G92 Z{move.axes[2].max}` |
 | **v2.0-miley** | X | Toward **max** (stationary X) | `M574 X2` via `endstops.g`, `M208 X308` | `M569 P0 S1` | — |

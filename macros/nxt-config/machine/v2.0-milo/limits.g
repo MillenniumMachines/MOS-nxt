@@ -4,4 +4,4 @@
 M208 X0 Y0 Z-120 S1
 
 ; Set axis limits - maxima
-M208 X335 Y208 Z0 S0
+M208 X348 Y210 Z0 S0

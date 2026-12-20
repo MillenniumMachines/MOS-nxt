@@ -19,19 +19,29 @@ nxt-config/
       entry.g                 Machine motion chain (no homing at boot)
       movement.g, limits.g, general.g, network-default.g, steps.g
       drives-dir.g, endstops.g   Stock Milo: M569 dirs + M574 min/max (after board)
+      motors.g                v1.5, v2.0-milo, v2.0-miley: M906 / M917 / M84 (after board)
       drives-overlay.g, endstops.g, steps.g   Custom stubs → nxt-user-custom/
       homeall.g, homex.g, …   Deploy-only → 0:/sys/
       sys-deploy-manifest.txt
 ```
 
-**Ownership:** Board packs own controller **pins**, sense resistors, `M584`/`M350`/`M906`. Stock machine packs own XYZ **driver direction** (`drives-dir.g`) and endstop **min/max** (`endstops.g`, re-issuing `M574` with board pins). Custom regenerates full overlays under `0:/sys/nxt-user-custom/`.
+**Ownership:** Board packs own controller **pins**, sense resistors, `M584`/`M350`, and default `M906`/`M917`. Stock machine packs own XYZ **driver direction** (`drives-dir.g`), endstop **min/max** (`endstops.g`, re-issuing `M574` with board pins), and, for `v1.5`, `v2.0-milo` and `v2.0-miley`, motor currents (`motors.g`). The `v1.5`, `v2.0-milo` and `v2.0-miley` packs use the values of the matching RRF-Configs Scylla config (travel, homing speeds, segmentation, motors, fan, probes); `dist/check-pack-values.mjs` checks them. Custom regenerates full overlays under `0:/sys/nxt-user-custom/`.
 Build-time manifest: `dist/generate-nxt-config-manifest.mjs` → `ui/src/generated/nxtConfigManifest.json`.
 
-## Motor idle (mill vs printer)
+## Motor current, standstill and idle
 
-Scylla [`motor-24v/drives.g`](../macros/nxt-config/board/scylla1_0_h723/motor-24v/drives.g) and [`motor-48v/drives.g`](../macros/nxt-config/board/scylla1_0_h723/motor-48v/drives.g) use **`M906 … I100`** (idle current stays at 100% of run current) and **`M917 X10 Y10 Z50`**. Do **not** use **`M84 S0`** / **`M906 T0`** — RRF 3.5.1+ rejects those as “value must be greater than zero”; they never meant “always hold”. Printer-style **`M84 S30`** plus default **`I30`** and **`M917 Z10`** drops holding torque after the idle timeout; gravity-loaded mill Z (8 mm lead, 2:1) can then settle a fraction of a millimetre. nxt idle actions only dim RGB / drop the E-bay fan (`nxtIdleAfter`); they do not jog Z. A already uses mill-sane hold in [`axis-a.g`](../macros/nxt-config/board/scylla1_0_h723/axis-a.g) (`M906 A3500 I100`, `M917 A90`).
+The Scylla [`motor-24v/drives.g`](../macros/nxt-config/board/scylla1_0_h723/motor-24v/drives.g) and [`motor-48v/drives.g`](../macros/nxt-config/board/scylla1_0_h723/motor-48v/drives.g) set **`M906 X2800 Y2800 Z2800 I100`** and **`M917 X10 Y10 Z50`**, the defaults for `v1.6` and `custom`. The `v1.5`, `v2.0-milo` and `v2.0-miley` machine packs then set their own in `motors.g`:
 
-Repo-only current/idle changes do not move live motors until the board pack reloads. Operators already on SD must **re-deploy the board pack** (or paste **`M906 X3000 Y3000 Z3000 I100`** and **`M917 X10 Y10 Z50`** into `0:/sys/` and **M999**). If Z still creeps with motors holding, it is mechanical (leadscrew/coupler), not current.
+| Machine | Run current (`M906`) | Standstill (`M917`) | After the idle timeout (`M84 S30`) |
+|---------|----------------------|---------------------|------------------------------------|
+| `v1.5` | 2800 mA | X10 Y10 Z10 | 30% of run current (`I30`, RRF's default) |
+| `v2.0-milo`, `v2.0-miley` | 2800 mA | X10 Y10 Z50 | No drop (`I100`) |
+
+The run current is the motors' rating. RRF's `M906` value is the peak current, which is what a stepper's rated current compares with. Every motor in the Milo BOMs is a 2.8 A NEMA 23: on V2.0, a 56 mm motor on X and a longer one on Y and Z; on v1.5, 56 mm motors such as the LDO-57STH56-2804AC in LDO's kit. LDO's V2 kit has 3.0 A motors (LDO-57STH81-3004AC) on Y and Z, so 2800 mA suits it too. `dist/check-pack-values.mjs` fails on any X, Y or Z current above 2800 mA in the packs. Standstill and idle are those of the RRF-Configs configs, except Z50 and `I100` on V2.0.
+
+Standstill current applies a fraction of a second after an axis stops; the idle current applies once no axis has moved for the `M84` timeout. `I100` keeps the run current: with the default 30%, a gravity-loaded mill Z (8 mm lead) can settle a fraction of a millimetre after the timeout. Do **not** use **`M84 S0`** / **`M906 T0`**: RRF 3.5.1+ rejects those as "value must be greater than zero"; they never meant "always hold". RRF has one idle setting for all axes, so the machine pack's `I` also applies to an A axis ([`axis-a.g`](../macros/nxt-config/board/scylla1_0_h723/axis-a.g) sets `M906 A3500 I100` and `M917 A90`, and runs before the machine pack). nxt idle actions only dim RGB / drop the E-bay fan (`nxtIdleAfter`); they do not jog Z.
+
+Pack changes reach the motors at the next restart after the plugin update installs them. If Z still creeps with motors holding, it is mechanical (leadscrew/coupler), not current.
 
 | Machine | Homing deploy | Boards (shared) |
 |---------|---------------|-----------------|
@@ -115,7 +125,7 @@ Machine must exist on SD: `0:/sys/nxt-config/machine/<id>/OVERVIEW.txt`.
 
 Each board ships `pinmap.json` (`assigned` + `free`) with human-readable labels from RRF pin names (e.g. Scylla `mist`, `coolant`, `aux0`–`aux2`, `probe`, `tool`; relay is **assigned gpOut P5**, not a free picker pin).
 
-**Scylla probes:** pack `entry.g` loads toolsetter K1 (`PE_7`) and touch probe K0 (`PE_15`, P5) from voltage-specific `toolsetter.g` / `touchprobe.g`, unless overridden by `0:/sys/toolsetter.g` or `0:/sys/touchprobe.g`. Their polarity follows `nxtToolSetterInvert` and `nxtTouchProbeInvert` (Configuration → Invert pin); an override file sets its own.
+**Scylla probes:** pack `entry.g` loads toolsetter K1 (`PE_7`) and touch probe K0 (`PE_15`, P5) from voltage-specific `toolsetter.g` / `touchprobe.g`, unless overridden by `0:/sys/toolsetter.g` or `0:/sys/touchprobe.g`. Their polarity follows `nxtToolSetterInvert` and `nxtTouchProbeInvert` (Configuration → Invert pin), by default `!PE_7` and `PE_15` as in RRF-Configs; an override file sets its own. Speeds are RRF-Configs' for the toolsetter (`F800:400`) and nxt's for the touch probe (`H2 … F200:50`).
 
 Configuration dropdowns list **free** named pins (Mist, Coolant, Aux, Probe, Toolsetter). Pins already assigned to another role or selected as **fans** are shown **disabled**. Clear a select to unassign. The motor/VFD relay pin is **not** in the gpOut picker — it is board-assigned gpOut P5 (see below).
 

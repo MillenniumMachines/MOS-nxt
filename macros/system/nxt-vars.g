@@ -24,10 +24,11 @@ global nxtProbeToolID = 49 ; Touch probe RRF slot (T49)
 ; Legacy SD may still `set` it — boot clears/syncs only if it already exists.
 global nxtTouchProbeID = 0             ; The ID of the touch probe sensor
 global nxtToolSetterID = 1             ; The ID of the tool setter sensor
-; Active-low invert for M558 C"…" (`!` prefix). Touch probe NC typical = true.
-; Board pack touchprobe.g / toolsetter.g read these at boot (Scylla setter PE_7 not inverted → false).
-global nxtTouchProbeInvert = true
-global nxtToolSetterInvert = false
+; Active-low invert for M558 C"…" (`!` prefix). Defaults as the RRF-Configs Scylla
+; configs: touch probe PE_15 not inverted, toolsetter !PE_7.
+; Board pack touchprobe.g / toolsetter.g read these at boot.
+global nxtTouchProbeInvert = false
+global nxtToolSetterInvert = true
 global nxtError = null               ; Stores the last error message
 global nxtLoaded = false              ; Tracks if nxt has loaded successfully
 global nxtBootOk = false              ; Boot checks passed; nxt.g sets nxtLoaded after overrides

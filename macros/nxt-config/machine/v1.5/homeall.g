@@ -16,7 +16,7 @@ if { fileexists("0:/sys/homea.g") }
     M98 P"homea.g"
 
 ; Move quickly to X and Y axis endstops and stop there (first pass)
-G53 G1 H1 X{-(move.axes[0].max - move.axes[0].min + 5) } Y{ move.axes[1].max - move.axes[1].min + 5 } F{1800}
+G53 G1 H1 X{-(move.axes[0].max - move.axes[0].min + 5) } Y{ move.axes[1].max - move.axes[1].min + 5 } F{2500}
 
 ; Endstops should now be triggered, verify
 if { ! sensors.endstops[0].triggered }
