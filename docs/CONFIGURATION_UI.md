@@ -83,7 +83,7 @@ Select the machine platform and board pack that match your hardware. Platforms a
 | **Platform** | e.g. `v1.5`, `v1.6`, `v2.0-milo`, `v2.0-miley`, or `custom` — sets `global.nxtPlatformProfile` |
 | **Board profile** | Override `global.nxtBoardShortNameOverride` or leave Auto (first board in object model) |
 | **Motor supply (Scylla)** | Required for Scylla packs: `24` or `48` V variant |
-| **Apply platform sys files** | Uploads `homeall.g`, `homex.g`, `homey.g`, `homez.g` (and `homea.g` when present) from `nxt-config/machine/<profile>/` to `0:/sys/` (deploy-only, not boot). Home all order: Z → A if present → X+Y |
+| **Apply platform sys files** | Uploads `homeall.g`, `homex.g`, `homey.g`, `homez.g` (and `homea.g` when present) from `nxt-config/machine/<profile>/` to `0:/sys/` (deploy-only, not boot), and the board pack's `board.txt`. A file there whose content changes is first copied to `0:/sys/nxt-backup/<date>_<time>/`. With Pack load preference Off, the confirm warns that the files are probably the machine's own. The result, with the backup folder, shows under the button; if a file can't be read, nothing is written. Home all order: Z → A if present → X+Y |
 | **Save Configuration** | Writes `nxt-user-vars.g` (expected pack path as a comment) and syncs bootstrap sentinels |
 
 The boot and board-file details are under **Advanced: boot and board files**, collapsed by default:

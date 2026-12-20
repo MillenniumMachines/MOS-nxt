@@ -78,6 +78,7 @@ The release notes list every merged pull request. These are the changes that nee
 - **Spindle with ArborCTL:** `M3.9` and `M4.9` stop the job if ArborCTL can't reach the VFD or the spindle doesn't start, and `M5.9` asks you to confirm the spindle has stopped when it can't tell ([#139](https://github.com/MillenniumMachines/MOS-nxt/pull/139)).
 - **Air blast** (`M7.1`) comes back on when a paused job resumes. Before, only mist and flood did ([#154](https://github.com/MillenniumMachines/MOS-nxt/pull/154)).
 - **Variable spindle speed** (`M7000`) now ends with the job that turned it on, also when the job is cancelled or stops early. Before, it stayed on until `M7001` or a restart. It also changes the speed only while a tool is selected ([#149](https://github.com/MillenniumMachines/MOS-nxt/issues/149)).
+- **Apply platform sys files** copies each `0:/sys/` file it replaces with different content to `0:/sys/nxt-backup/<date>_<time>/` first, and with Pack load preference Off it warns that the files are probably the machine's own ([#172](https://github.com/MillenniumMachines/MOS-nxt/issues/172)).
 - **Release files:** the posts and their machine files now come as one zip per CAM program, `nxt-<version>-freecad-post.zip` and `nxt-<version>-fusion-post.zip`, next to the nxt zip ([#166](https://github.com/MillenniumMachines/MOS-nxt/issues/166)).
 
 ---
