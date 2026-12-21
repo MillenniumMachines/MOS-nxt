@@ -499,6 +499,17 @@
                 {{ $t('plugins.nxt.panels.configuration.boardApplySysFiles') }}
               </v-btn>
             </div>
+            <!-- Result of Apply platform sys files, where the button is (#172) -->
+            <v-alert
+              v-if="sysDeployStatus"
+              :type="sysDeployStatus.type"
+              density="compact"
+              closable
+              class="mt-3"
+              @update:model-value="sysDeployStatus = null"
+            >
+              {{ sysDeployStatus.message }}
+            </v-alert>
             <!-- Boot and board-file details: most setups never need these -->
             <v-expansion-panels class="mt-4">
               <v-expansion-panel>
@@ -1887,10 +1898,10 @@ import {
   type EndstopPinSelectItem
 } from '../../utils/nxtBoardManifest'
 import {
-  deployBoardTxt,
   deployPlatformSysFiles,
   NXT_SYS_BOARD_TXT_DEST
 } from '../../utils/nxtBoardSysDeploy'
+import { composeSysDeployConfirm, sysBackupDir } from '../../utils/nxtSysBackup'
 import { nxtPlatformFromManifest } from '../../utils/nxtConfigManifestData'
 import {
   NXT_USER_VARS_DWC_PATH,
@@ -2039,6 +2050,7 @@ export default defineNxtComponent({
 
       pinmapSaving: false,
       sysDeploying: false,
+      sysDeployStatus: null as { message: string; type: 'success' | 'error' } | null,
       boardStateChecking: false,
       boardBootstrapWarnings: [] as string[],
       boardPackWarnings: [] as string[],
@@ -3616,11 +3628,15 @@ export default defineNxtComponent({
       if (value != null && value !== '' && value !== previous) {
         const plat = nxtPlatformFromManifest(value)
         if (plat?.hasCommonDeploy && plat.sysDeployFiles.length > 0) {
-          const msg = (this as any).$t('plugins.nxt.panels.configuration.boardDeployOnPlatformChange', {
-            platform: value,
-            files: this.sysDeployConfirmFiles(value)
-          })
-          if (typeof msg === 'string' && window.confirm(msg)) {
+          const msg = composeSysDeployConfirm(
+            String((this as any).$t('plugins.nxt.panels.configuration.boardDeployOnPlatformChange', {
+              platform: value,
+              files: this.sysDeployConfirmFiles(value)
+            })),
+            String((this as any).$t('plugins.nxt.panels.configuration.boardDeployPackLoadOff')),
+            this.configDraft.nxtBoardBootstrapMode
+          )
+          if (window.confirm(msg)) {
             await this.runDeployPlatformSysFiles(value)
           }
         }
@@ -3646,11 +3662,15 @@ export default defineNxtComponent({
       if (!plat?.hasCommonDeploy) {
         return
       }
-      const msg = (this as any).$t('plugins.nxt.panels.configuration.boardDeployConfirm', {
-        platform: id,
-        files: this.sysDeployConfirmFiles(id)
-      })
-      if (typeof msg === 'string' && !window.confirm(msg)) {
+      const msg = composeSysDeployConfirm(
+        String((this as any).$t('plugins.nxt.panels.configuration.boardDeployConfirm', {
+          platform: id,
+          files: this.sysDeployConfirmFiles(id)
+        })),
+        String((this as any).$t('plugins.nxt.panels.configuration.boardDeployPackLoadOff')),
+        this.configDraft.nxtBoardBootstrapMode
+      )
+      if (!window.confirm(msg)) {
         return
       }
       await this.runDeployPlatformSysFiles(id)
@@ -3658,12 +3678,16 @@ export default defineNxtComponent({
 
     async runDeployPlatformSysFiles(platformId: string) {
       this.sysDeploying = true
+      this.sysDeployStatus = null
       try {
+        // One folder for the copies of every 0:/sys/ file this replaces (#172).
+        const backupDir = sysBackupDir(new Date())
         let written: string[]
+        let backups: string[]
         if (platformId === 'custom') {
           const errs = validateCustomMachineDraft(this.configDraft)
           if (errs.length) {
-            this.showStatus(errs.join('; '), 'error')
+            this.showSysDeployStatus(errs.join('; '), 'error')
             return
           }
           const result = await persistNxtUserConfig(this.configDraft, {
@@ -3672,26 +3696,36 @@ export default defineNxtComponent({
             syncCustomRequested: true,
             ensureCustomGlobals: true,
             deployCustomPack: true,
+            sysBackupDir: backupDir,
+            boardShortName: this.resolvedBoardShortNameForPack,
             sendCode: (c) => this.sendCode(c),
             isConnected: this.isConnected
           })
           written = result.customDeployed
+          backups = result.customBackups
           this.configDraft.nxtBoardSysDeployPlatform = 'custom'
         } else {
-          written = await deployPlatformSysFiles(platformId)
+          const result = await deployPlatformSysFiles(platformId, {
+            backupDir,
+            boardShortName: this.resolvedBoardShortNameForPack
+          })
+          written = result.written
+          backups = result.backups
           this.configDraft.nxtBoardSysDeployPlatform = platformId
           await this.updateVariable('nxtBoardSysDeployPlatform', platformId)
-        }
-        const boardDest = await deployBoardTxt(this.resolvedBoardShortNameForPack)
-        if (boardDest) {
-          written.push(boardDest)
         }
         const msg = (this as any).$t('plugins.nxt.panels.configuration.boardDeploySuccess', {
           count: written.length
         })
         let status =
           typeof msg === 'string' ? msg : `Deployed ${written.length} file(s) to 0:/sys/`
-        if (boardDest) {
+        if (backups.length > 0) {
+          status = `${status} ${(this as any).$t('plugins.nxt.panels.configuration.boardDeployBackedUp', {
+            count: backups.length,
+            dir: backupDir
+          })}`
+        }
+        if (written.includes(NXT_SYS_BOARD_TXT_DEST)) {
           const rebootHint = (this as any)
             .$t('plugins.nxt.panels.configuration.boardTxtRebootHint')
             .toString()
@@ -3699,11 +3733,11 @@ export default defineNxtComponent({
             status = `${status} ${rebootHint}`
           }
         }
-        this.showStatus(status, 'success')
+        this.showSysDeployStatus(status, 'success')
       } catch (e: any) {
         console.error('nxt: deployPlatformSysFiles', e)
         const errMsg = e && typeof e.message === 'string' ? e.message : 'Deploy failed'
-        this.showStatus(errMsg, 'error')
+        this.showSysDeployStatus(errMsg, 'error')
       } finally {
         this.sysDeploying = false
       }
@@ -3947,10 +3981,17 @@ export default defineNxtComponent({
         if (this.isConnected) {
           await this.runBoardStateChecks()
         }
-        const extra =
+        let extra =
           result.customDeployed.length > 0
             ? ` Custom platform and homing files updated (${result.customDeployed.length}).`
             : ''
+        if (result.customBackups.length > 0) {
+          const dir = result.customBackups[0].slice(0, result.customBackups[0].lastIndexOf('/'))
+          extra = `${extra} ${(this as any).$t('plugins.nxt.panels.configuration.boardDeployBackedUp', {
+            count: result.customBackups.length,
+            dir
+          })}`
+        }
         this.showStatus(
           `Configuration saved to ${result.userVarsPath} (board pack load: ${result.bootMode}).${extra} Restart the machine to apply board changes.`,
           'success'
@@ -4406,6 +4447,11 @@ export default defineNxtComponent({
     showStatus(message: string, type: 'success' | 'error' | 'warning' | 'info') {
       this.statusMessage = message
       this.statusType = type
+    },
+
+    /** Result of Apply platform sys files, shown under its button. */
+    showSysDeployStatus(message: string, type: 'success' | 'error') {
+      this.sysDeployStatus = { message, type }
     }
   },
 

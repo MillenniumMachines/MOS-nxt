@@ -107,6 +107,15 @@ jobs:
       - name: Check the Invert pin settings at boot and in Configuration
         run: node dist/check-probe-pin-polarity.mjs
 
+  sys-deploy-backup:
+    name: Apply platform sys files backup
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check replaced 0:/sys files are backed up, and the Pack load Off warning
+        run: node dist/check-sys-deploy-backup.mjs
+
   g6512-axis-contract:
     name: G6512 single-axis call contract
     runs-on: ubuntu-latest
