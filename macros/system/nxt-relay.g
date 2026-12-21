@@ -3,7 +3,9 @@
 ; Optional manual helper: M98 P"nxt-relay.g" (not called from nxt.g boot).
 ; Boot must not block on M291 — that keeps config.g → nxt.g open and locks SD updates.
 ; Prefer Status Activate or M80.9 for normal arming.
-; Requires board pack gpio.g (M950 P5 C"PD_5") and nxtRelayID.
+; Switches the same relay as M80.9 (#170): RRF's ATX power port when one is
+; set up (RRF-Configs Safety Net), otherwise gpOut nxtRelayID if that port
+; exists (board pack gpio.g: M950 P5 C"PD_5").
 ; S4 + K (not S3): S3 Cancel aborts the calling file.
 
 ; --- Status LED strip: create and show RED (not armed) ---------------------
@@ -23,8 +25,15 @@ if { !exists(global.nxtFeatureMachinePower) || !global.nxtFeatureMachinePower }
     echo "nxt: Machine power feature is disabled — leaving relay off."
     M99
 
-if { !exists(global.nxtRelayID) || global.nxtRelayID == null }
-    echo "nxt: nxtRelayID unset — cannot arm motor/VFD relay."
+var nxtUseAtx = { state.atxPowerPort != null }
+var nxtUseGp = false
+if { !var.nxtUseAtx && exists(global.nxtRelayID) && global.nxtRelayID != null }
+    if { global.nxtRelayID >= 0 }
+        if { exists(state.gpOut[global.nxtRelayID]) }
+            set var.nxtUseGp = true
+
+if { !var.nxtUseAtx && !var.nxtUseGp }
+    echo "nxt: No relay to switch: no ATX power port, and no gpOut at nxtRelayID — cannot arm."
     M99
 
 ; --- Operator safety gate (S4 + K — Cancel must not abort the caller) ------
@@ -35,7 +44,10 @@ M291 P{var.nxtRelayPromptFull} R"Safety Check" S4 K{"Arm", "Leave off"} F0
 
 var nxtRelayChoice = input
 if { var.nxtRelayChoice == 0 }
-    M42 P{global.nxtRelayID} S1          ; gpOut ON - drives / VFD live
+    if { var.nxtUseAtx }
+        M80                              ; ATX ON - drives / VFD live
+    else
+        M42 P{global.nxtRelayID} S1      ; gpOut ON - drives / VFD live
     M150 E0 R255 U255 B255 P255 S32 F0   ; solid white - armed and ready
 else
     M150 E0 R255 U0 B0 P255 S32 F0       ; stay red

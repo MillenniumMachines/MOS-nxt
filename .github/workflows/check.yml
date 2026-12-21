@@ -272,6 +272,15 @@ jobs:
       - name: Check VSSC turns off when its job ends and never starts the spindle
         run: node dist/check-vssc-job-end.mjs
 
+  machine-power:
+    name: Machine Power switches the config's relay
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check M80.9 / M81.9 / Status use an ATX relay, and the board pack leaves it alone (#170)
+        run: node dist/check-machine-power.mjs
+
   dwc-build-pin:
     name: DWC build pin alignment
     runs-on: ubuntu-latest

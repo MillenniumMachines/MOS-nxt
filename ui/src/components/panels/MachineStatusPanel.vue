@@ -266,6 +266,13 @@
 import { defineNxtComponent } from '../base/BaseComponent.vue'
 import { readFirmwareGlobal } from '../../utils/nxtToolChangerOm'
 import {
+  machinePowerCode,
+  machinePowerOn,
+  machinePowerRoute,
+  type NxtMachinePowerRoute,
+  type NxtMachinePowerState
+} from '../../utils/nxtMachinePower'
+import {
   isRgbFeatureEnabled,
   isRgbLightHardwareConfigured,
   readOmLedsFromMachineModel
@@ -363,12 +370,22 @@ export default defineNxtComponent({
       return isRgbFeatureEnabled(store.state.machine.model.global)
     },
 
-    relayGpOutId(): number | null {
-      const id = readFirmwareGlobal(this.$store.state.machine.model.global, 'nxtRelayID')
-      if (typeof id === 'number' && Number.isFinite(id) && id >= 0) {
-        return id
+    /** The object model's power state; gpOut from state (RRF 3.7) or sensors (older). */
+    relayOmState(): NxtMachinePowerState {
+      const model = this.$store.state.machine.model
+      const state = model.state as NxtMachinePowerState | undefined
+      const fromSensors = (model.sensors as { gpOut?: NxtMachinePowerState['gpOut'] } | undefined)?.gpOut
+      return {
+        atxPowerPort: state?.atxPowerPort,
+        atxPower: state?.atxPower,
+        gpOut: Array.isArray(state?.gpOut) ? state?.gpOut : fromSensors
       }
-      return null
+    },
+
+    /** ATX power port, else gpOut nxtRelayID if it exists, as M80.9 / M81.9 (#170). */
+    relayRoute(): NxtMachinePowerRoute | null {
+      const id = readFirmwareGlobal(this.$store.state.machine.model.global, 'nxtRelayID')
+      return machinePowerRoute(this.relayOmState, id)
     },
 
     relayConfigured(): boolean {
@@ -376,29 +393,11 @@ export default defineNxtComponent({
       if (feat !== true && feat !== 1) {
         return false
       }
-      if (this.relayGpOutId != null) {
-        return true
-      }
-      const atx = this.$store.state.machine.model.state?.atxPowerPort
-      return atx !== null && atx !== undefined
+      return this.relayRoute != null
     },
 
     relayArmed(): boolean {
-      const id = this.relayGpOutId
-      if (id != null) {
-        const model = this.$store.state.machine.model
-        const fromState = (model.state as { gpOut?: Array<{ pwm?: number } | null> } | undefined)?.gpOut
-        const fromSensors = (model.sensors as { gpOut?: Array<{ pwm?: number } | null> } | undefined)
-          ?.gpOut
-        const gpOut = Array.isArray(fromState) ? fromState : fromSensors
-        if (Array.isArray(gpOut) && id < gpOut.length && gpOut[id] != null) {
-          const pwm = gpOut[id]?.pwm
-          if (typeof pwm === 'number' && pwm > 0) {
-            return true
-          }
-        }
-      }
-      return this.$store.state.machine.model.state?.atxPower === true
+      return machinePowerOn(this.relayOmState, this.relayRoute)
     },
 
     estopPressed(): boolean {
@@ -484,20 +483,14 @@ export default defineNxtComponent({
     },
 
     async sendArmCode(): Promise<void> {
-      const id = this.relayGpOutId
-      if (id != null) {
-        await this.sendCode(`M42 P${id} S1`)
-      } else {
-        await this.sendCode('M80')
+      if (this.relayRoute != null) {
+        await this.sendCode(machinePowerCode(this.relayRoute, true))
       }
     },
 
     async sendDisarmCode(): Promise<void> {
-      const id = this.relayGpOutId
-      if (id != null) {
-        await this.sendCode(`M42 P${id} S0`)
-      } else {
-        await this.sendCode('M81')
+      if (this.relayRoute != null) {
+        await this.sendCode(machinePowerCode(this.relayRoute, false))
       }
     },
 
