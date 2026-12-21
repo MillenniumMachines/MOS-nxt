@@ -179,6 +179,9 @@ jobs:
       - name: Check the deflection basis (M4006 warns, import clears, typed D records it)
         run: node dist/check-deflection-basis.mjs
 
+      - name: Check the MillenniumOS import works with only mos-user-vars.g on the card (#173)
+        run: node dist/check-mos-import-fresh-card.mjs
+
       - name: Check the Calibration panel session (v1 migration, round trip, macro results)
         run: node dist/check-cal-session.mjs
 
