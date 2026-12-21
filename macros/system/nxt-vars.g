@@ -202,6 +202,9 @@ global nxtDaemonEnabled = true ; Enable macros/system/daemon.g background loop
 global nxtDaemonInterval = 250 ; Minimum milliseconds between daemon iterations
 ; Packed fileexists cache: bit0=plugin-init, bit1=plugin-daemon, bit2=tools-reload
 global nxtDaemonHooks = 0
+; Runtime: daemon passes so far, counted after ArborCTL's poll (nxt-daemon.g). M3.9 /
+; M4.9 / M5.9 wait for a reading ArborCTL took after their command (#182).
+global nxtDaemonPasses = 0
 
 ; --- Spindle Control ---
 ; Idempotent: must exist before nxt-user-vars.g set (do not bare-declare after a mid-file abort).

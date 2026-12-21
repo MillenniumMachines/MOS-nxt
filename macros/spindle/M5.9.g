@@ -31,26 +31,6 @@ while { iterations < #spindles && !var.doWait }
     ; on the spindle that is actually running.
     set var.spindleID = { iterations }
 
-; Must calculate dwell time before spindle speed is changed.
-
-; Full nxtSpindleDecelSec (10 s if unset/<=0). D overrides. No RPM scaling.
-var dwellTime = 10
-if { exists(global.nxtSpindleDecelSec) }
-    if { global.nxtSpindleDecelSec != null }
-        if { global.nxtSpindleDecelSec > 0 }
-            set var.dwellTime = { global.nxtSpindleDecelSec }
-
-; D parameter always overrides the dwell time
-if { exists(param.D) }
-    set var.dwellTime = { param.D }
-
-; We run M5 unconditionally for safety purposes. If
-; the object model is not up to date for whatever
-; reason, then this protects us from not stopping
-; the spindle when the running gcode expected it to
-; be stopped.
-M5
-
 ; ArborCTL drives the spindle when it has a VFD set up for it. RRF may already
 ; show it stopped (a pause, or ArborCTL lost the VFD) while ArborCTL hasn't
 ; confirmed the VFD stopped: check nxt's spindle then too.
@@ -60,6 +40,39 @@ var arbor = false
 if { exists(global.arborVFDConfig) }
     if { var.spindleID < #global.arborVFDConfig }
         set var.arbor = { global.arborVFDConfig[var.spindleID] != null }
+
+; Must calculate dwell time before spindle speed is changed.
+
+; Wait up to the deceleration time: ArborCTL's when it drives the spindle, as ArborCTL
+; writes it to the VFD (#183), else nxtSpindleDecelSec; 10 s if unset or <= 0.
+; D overrides. No RPM scaling.
+var dwellTime = 10
+if { exists(global.nxtSpindleDecelSec) }
+    if { global.nxtSpindleDecelSec != null }
+        if { global.nxtSpindleDecelSec > 0 }
+            set var.dwellTime = { global.nxtSpindleDecelSec }
+if { var.arbor && exists(global.arborWizardRamp) }
+    if { var.spindleID < #global.arborWizardRamp }
+        if { global.arborWizardRamp[var.spindleID] != null }
+            if { global.arborWizardRamp[var.spindleID][1] > 0 }
+                set var.dwellTime = { global.arborWizardRamp[var.spindleID][1] }
+
+; D parameter always overrides the dwell time
+if { exists(param.D) }
+    set var.dwellTime = { param.D }
+
+; Daemon passes before the M5: only an ArborCTL reading from 3 passes on counts (below).
+var passes0 = -1
+if { exists(global.nxtDaemonPasses) }
+    set var.passes0 = { global.nxtDaemonPasses }
+
+; We run M5 unconditionally for safety purposes. If
+; the object model is not up to date for whatever
+; reason, then this protects us from not stopping
+; the spindle when the running gcode expected it to
+; be stopped.
+M5
+
 if { var.arbor && !var.doWait }
     if { exists(global.arborVFDCommLost) && global.arborVFDCommLost[var.spindleID] }
         set var.doWait = true
@@ -95,6 +108,10 @@ elif { !exists(global.arborVFDCommReady) || !global.arborVFDCommReady[var.spindl
 if { var.why == null }
     if { !global.nxtExpertMode }
         echo { "nxt: Waiting up to " ^ var.dwellTime ^ "s for spindle #" ^ var.spindleID ^ " stop" }
+    ; Only a reading from 3 daemon passes after the M5 counts: the pass under way at
+    ; the M5 may have read the VFD before it, and the next one may read it before
+    ; sending the stop. On a busy machine a pass took about 2 s, longer than the
+    ; decel time, so wait past the decel time for that reading, at most 20 s more (#182).
     ; Past the decel time, keep waiting while the VFD's output frequency is still
     ; falling (by more than 1 Hz within 3 s), up to 3 times the decel time. A VFD
     ; that has stopped slowing down, or a reading that no longer changes, ends
@@ -103,34 +120,46 @@ if { var.why == null }
     var nowMs = { var.startMs }
     var endMs = { var.startMs + var.dwellTime * 1000 }
     var capMs = { var.startMs + var.dwellTime * 3000 }
+    var staleMs = { var.endMs + 20000 }
     var hz = { global.arborVFDStatus[var.spindleID] != null ? global.arborVFDStatus[var.spindleID][2] : 0 }
     var lowHz = { var.hz }
     var fellMs = { var.startMs }
+    var fresh = { var.passes0 < 0 }
     var told = false
     var stopped = false
     var noReply = false
-    while { !var.stopped && !var.noReply && (var.nowMs < var.endMs || (var.nowMs < var.capMs && var.nowMs - var.fellMs < 3000)) }
+    var waiting = true
+    while { var.waiting }
+        if { !var.fresh }
+            set var.fresh = { global.nxtDaemonPasses - var.passes0 >= 3 }
         if { exists(global.arborVFDCommLost) && global.arborVFDCommLost[var.spindleID] }
             set var.noReply = true
-        elif { global.arborVFDStatus[var.spindleID] != null && !global.arborVFDStatus[var.spindleID][0] }
+            set var.waiting = false
+        elif { var.fresh && global.arborVFDStatus[var.spindleID] != null && !global.arborVFDStatus[var.spindleID][0] }
             set var.stopped = true
+            set var.waiting = false
         else
             if { global.arborVFDStatus[var.spindleID] != null }
                 set var.hz = { global.arborVFDStatus[var.spindleID][2] }
             if { var.hz < var.lowHz - 1 }
                 set var.lowHz = { var.hz }
                 set var.fellMs = { var.nowMs }
-            if { !var.told && var.nowMs >= var.endMs }
-                set var.told = true
-                echo { "nxt: Spindle #" ^ var.spindleID ^ " still slowing down after " ^ var.dwellTime ^ "s (" ^ var.hz ^ " Hz). The spindle decel time may be too short." }
-            G4 P250
-            set var.nowMs = { state.upTime * 1000 + state.msUpTime }
+            if { var.nowMs >= var.endMs && (var.fresh || var.nowMs >= var.staleMs) && (var.nowMs >= var.capMs || var.nowMs - var.fellMs >= 3000) }
+                set var.waiting = false
+            else
+                if { !var.told && var.fresh && var.nowMs >= var.endMs }
+                    set var.told = true
+                    echo { "nxt: Spindle #" ^ var.spindleID ^ " still slowing down after " ^ var.dwellTime ^ "s (" ^ var.hz ^ " Hz). The spindle decel time may be too short." }
+                G4 P250
+                set var.nowMs = { state.upTime * 1000 + state.msUpTime }
     if { var.stopped }
         if { !global.nxtExpertMode || var.told }
             echo { "nxt: Spindle #" ^ var.spindleID ^ " stopped after " ^ floor((var.nowMs - var.startMs) / 1000) ^ "s" }
         M99
     if { var.noReply }
         set var.why = "the VFD isn''t responding"
+    elif { !var.fresh }
+        set var.why = "ArborCTL hasn''t read the VFD since the M5 (nxt''s daemon is slow or stuck)"
     else
         set var.why = { "the VFD doesn''t report it stopped after " ^ floor((var.nowMs - var.startMs) / 1000) ^ "s (" ^ var.hz ^ " Hz)" }
 
