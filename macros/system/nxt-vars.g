@@ -151,7 +151,7 @@ global nxtMaintLastTime = 0                           ; last sampled uptime (s) 
 global nxtMaintPrimed = false                         ; false until the first sample is taken
 global nxtMaintTick = 0                               ; active-tick counter for periodic persist
 global nxtMaintPersistEvery = 60                      ; periodic-save backstop: this many ACTIVE ticks
-global nxtMaintWasActive = false                      ; tracks active->idle edge to save at burst end
+global nxtMaintActiveAt = -1                          ; uptime (s) of the last active tick; -1 once saved after it
 
 ; Coolant / mister runtime (maintenance reminder for reservoir refill / nozzle clean)
 global nxtCoolantRuntime = 0          ; accumulated coolant-on seconds

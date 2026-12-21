@@ -2,7 +2,8 @@
 ;
 ; nxt maintenance accumulator. Called from the daemon a few times a second.
 ; Accumulates per-axis travel distance (for grease/oil reminders) and per-tool spindle-on
-; time (tool life). Persists to SD only on ACTIVE ticks, so an idle machine never writes.
+; time (tool life). Saves to SD every nxtMaintPersistEvery active ticks and once activity has
+; ended, so an idle machine never writes.
 ;
 ; Travel sampling is daemon-rate, so it UNDERCOUNTS fast moves between ticks - good enough for a
 ; service reminder, not metrology.
@@ -16,8 +17,8 @@ if { !exists(global.nxtMaintLastPos) }
     M99
 
 ; Self-declare edge-tracking globals if a partial deploy left them missing.
-if { !exists(global.nxtMaintWasActive) }
-    global nxtMaintWasActive = false
+if { !exists(global.nxtMaintActiveAt) }
+    global nxtMaintActiveAt = -1
 if { !exists(global.nxtIdleActive) }
     global nxtIdleActive = false
 if { !exists(global.nxtIdleFanWas) }
@@ -65,19 +66,22 @@ if { var.nxtSpindleIdx >= 0 && var.nxtSpindleIdx < #spindles }
         set var.spindleOn = true
 
 ; --- Tool life: spindle-on seconds while a real (non-probe) tool is loaded ---
+; dt is in whole seconds, so a tick in the same second as the last adds nothing. It's still
+; active: counting it as the end of activity saved every few seconds (#184).
 var dt = { state.upTime - global.nxtMaintLastTime }
 set global.nxtMaintLastTime = { state.upTime }
 var ct = { state.currentTool }
 var nxtLifeOk = { var.ct >= 0 }
 if { exists(global.nxtProbeToolID) && global.nxtProbeToolID != null }
     set var.nxtLifeOk = { var.nxtLifeOk && var.ct != global.nxtProbeToolID }
-if { var.nxtLifeOk && var.spindleOn && var.dt > 0 && var.dt < 10 }
+if { var.nxtLifeOk && var.spindleOn }
     M98 P"nxt-tool-life-ensure.g"
     if { var.ct < #global.nxtToolLife }
-        if { global.nxtToolLife[var.ct] == null }
-            set global.nxtToolLife[var.ct] = 0
-        set global.nxtToolLife[var.ct] = { global.nxtToolLife[var.ct] + var.dt }
         set var.active = true
+        if { var.dt > 0 && var.dt < 10 }
+            if { global.nxtToolLife[var.ct] == null }
+                set global.nxtToolLife[var.ct] = 0
+            set global.nxtToolLife[var.ct] = { global.nxtToolLife[var.ct] + var.dt }
 
 ; --- Coolant / mister runtime: count seconds while any coolant output is firing ---
 if { exists(global.nxtFeatureCoolantControl) && global.nxtFeatureCoolantControl }
@@ -91,21 +95,24 @@ if { exists(global.nxtFeatureCoolantControl) && global.nxtFeatureCoolantControl 
     if { exists(global.nxtCoolantAirID) && global.nxtCoolantAirID != null }
         if { global.nxtCoolantAirID < #state.gpOut && state.gpOut[global.nxtCoolantAirID].pwm > 0 }
             set var.coolOn = true
-    if { var.coolOn && var.dt > 0 && var.dt < 10 }
-        set global.nxtCoolantRuntime = { global.nxtCoolantRuntime + var.dt }
+    if { var.coolOn }
         set var.active = true
+        if { var.dt > 0 && var.dt < 10 }
+            set global.nxtCoolantRuntime = { global.nxtCoolantRuntime + var.dt }
 
 ; --- Persist strategy ---
+; Save every nxtMaintPersistEvery active ticks, and once 5 s after the last active tick.
+; Waiting for 5 quiet seconds keeps a short stop between moves from saving each time (#184).
 if { var.active }
+    set global.nxtMaintActiveAt = { state.upTime }
     set global.nxtMaintTick = { global.nxtMaintTick + 1 }
     if { global.nxtMaintTick >= global.nxtMaintPersistEvery }
         set global.nxtMaintTick = 0
         M98 P"nxt/nxt-save-maintenance.g"
-elif { global.nxtMaintWasActive }
+elif { global.nxtMaintActiveAt >= 0 && state.upTime - global.nxtMaintActiveAt >= 5 }
     set global.nxtMaintTick = 0
+    set global.nxtMaintActiveAt = -1
     M98 P"nxt/nxt-save-maintenance.g"
-
-set global.nxtMaintWasActive = { var.active }
 
 ; --- Idle auto-actions: dim RGB + E-bay fan low after nxtIdleAfter of inactivity ---
 ; Fan 0 only ever goes down for idle, and waking puts back the speed it had. A config that
