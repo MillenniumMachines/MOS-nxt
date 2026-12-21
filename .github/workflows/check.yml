@@ -116,6 +116,15 @@ jobs:
       - name: Check replaced 0:/sys files are backed up, and the Pack load Off warning
         run: node dist/check-sys-deploy-backup.mjs
 
+  pack-values:
+    name: Packs match RRF-Configs
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the board and machine pack values
+        run: node dist/check-pack-values.mjs
+
   g6512-axis-contract:
     name: G6512 single-axis call contract
     runs-on: ubuntu-latest

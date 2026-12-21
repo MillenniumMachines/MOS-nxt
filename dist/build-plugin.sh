@@ -139,6 +139,8 @@ echo "Checking probe pin polarity at boot..."
 node "${ROOT}/dist/check-probe-pin-polarity.mjs" || exit 1
 echo "Checking Apply platform sys files backs up what it replaces..."
 node "${ROOT}/dist/check-sys-deploy-backup.mjs" || exit 1
+echo "Checking board and machine packs match RRF-Configs..."
+node "${ROOT}/dist/check-pack-values.mjs" || exit 1
 echo "Checking G6512 single-axis call contract..."
 node "${ROOT}/dist/check-g6512-axis-contract.mjs" || exit 1
 echo "Checking G6512 deflection math..."
