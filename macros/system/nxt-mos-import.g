@@ -38,7 +38,58 @@ if { !var.hasMosSource }
 if { fileexists("0:/sys/mos-vars.g") }
     M98 P"mos-vars.g"
 
+; mos-user-vars.g only has "set global.mos* = ..." lines: MillenniumOS declares those globals
+; in its mos-vars.g. After a fresh SD card or a MillenniumOS uninstall, mos-user-vars.g is
+; the only file left, and a set on an undeclared global aborts this file and nxt.g at every
+; boot. Declare each global any wizard version writes (0.1 to 0.5.1), with mos-vars.g's
+; default, unless mos-vars.g or a loaded MillenniumOS has declared it already.
 if { fileexists("0:/sys/mos-user-vars.g") }
+    if { !exists(global.mosFeatTouchProbe) }
+        global mosFeatTouchProbe = false
+    if { !exists(global.mosFeatToolSetter) }
+        global mosFeatToolSetter = false
+    if { !exists(global.mosFeatSpindleFeedback) }
+        global mosFeatSpindleFeedback = false
+    if { !exists(global.mosFeatCoolantControl) }
+        global mosFeatCoolantControl = false
+    if { !exists(global.mosEM) }
+        global mosEM = false
+    if { !exists(global.mosTM) }
+        global mosTM = true
+    if { !exists(global.mosSID) }
+        global mosSID = null
+    if { !exists(global.mosSAS) }
+        global mosSAS = null
+    if { !exists(global.mosSDS) }
+        global mosSDS = null
+    if { !exists(global.mosSFCID) }
+        global mosSFCID = null
+    if { !exists(global.mosSFSID) }
+        global mosSFSID = null
+    if { !exists(global.mosCAID) }
+        global mosCAID = null
+    if { !exists(global.mosCMID) }
+        global mosCMID = null
+    if { !exists(global.mosCFID) }
+        global mosCFID = null
+    if { !exists(global.mosDTR) }
+        global mosDTR = null
+    if { !exists(global.mosPMBO) }
+        global mosPMBO = null
+    if { !exists(global.mosTPID) }
+        global mosTPID = null
+    if { !exists(global.mosTPR) }
+        global mosTPR = null
+    if { !exists(global.mosTPRP) }
+        global mosTPRP = null
+    if { !exists(global.mosTPD) }
+        global mosTPD = null
+    if { !exists(global.mosTSID) }
+        global mosTSID = null
+    if { !exists(global.mosTSP) }
+        global mosTSP = null
+    if { !exists(global.mosTSR) }
+        global mosTSR = null
     M98 P"mos-user-vars.g"
 
 if { fileexists("0:/sys/mos-maintenance.g") }
@@ -83,18 +134,22 @@ if { exists(global.mosTSID) }
 if { exists(global.mosTPR) }
     set global.nxtProbeTipRadius = { global.mosTPR }
 if { exists(global.mosTPD) }
-    ; Normalize MOS mosTPD (scalar/{X}/{X,Y}) to nxt {X,Y,Z}; Z falls back to X when absent
-    if { #global.mosTPD >= 3 }
-        set global.nxtProbeDeflection = { global.mosTPD[0], global.mosTPD[1], global.mosTPD[2] }
-    elif { #global.mosTPD >= 2 }
-        set global.nxtProbeDeflection = { global.mosTPD[0], global.mosTPD[1], global.mosTPD[0] }
-    elif { #global.mosTPD >= 1 }
-        set global.nxtProbeDeflection = { global.mosTPD[0], global.mosTPD[0], global.mosTPD[0] }
-    else
+    ; Normalize MOS mosTPD to nxt {X,Y,Z}; Z falls back to X when absent. MillenniumOS writes
+    ; {X,Y}, 0.1.0-rc1 to rc3 wrote one number, and it's null when no deflection was measured.
+    ; # throws on a number or null; exists(...[0]) is false for both, so test that first.
+    if { exists(global.mosTPD[0]) }
+        if { #global.mosTPD >= 3 }
+            set global.nxtProbeDeflection = { global.mosTPD[0], global.mosTPD[1], global.mosTPD[2] }
+        elif { #global.mosTPD >= 2 }
+            set global.nxtProbeDeflection = { global.mosTPD[0], global.mosTPD[1], global.mosTPD[0] }
+        else
+            set global.nxtProbeDeflection = { global.mosTPD[0], global.mosTPD[0], global.mosTPD[0] }
+    elif { global.mosTPD != null }
         set global.nxtProbeDeflection = { global.mosTPD, global.mosTPD, global.mosTPD }
     ; Measured on another setup: the steps/mm and backlash it goes with aren't known
-    if { exists(global.nxtProbeDeflectionBasis) }
-        set global.nxtProbeDeflectionBasis = null
+    if { global.mosTPD != null }
+        if { exists(global.nxtProbeDeflectionBasis) }
+            set global.nxtProbeDeflectionBasis = null
 if { exists(global.mosTSP) }
     set global.nxtToolSetterPos = { global.mosTSP }
 if { exists(global.mosSID) }
@@ -276,17 +331,17 @@ echo >>{var.UV} {"; Board / platform (Configuration panel)"}
 if { global.nxtPlatformProfile == null }
     echo >>{var.UV} {"set global.nxtPlatformProfile = null"}
 else
-    echo >>{var.UV} {"set global.nxtPlatformProfile = "" ^ global.nxtPlatformProfile ^ """}
+    echo >>{var.UV} {"set global.nxtPlatformProfile = """ ^ global.nxtPlatformProfile ^ """"}
 if { global.nxtBoardShortNameOverride == null }
     echo >>{var.UV} {"set global.nxtBoardShortNameOverride = null"}
 else
-    echo >>{var.UV} {"set global.nxtBoardShortNameOverride = "" ^ global.nxtBoardShortNameOverride ^ """}
+    echo >>{var.UV} {"set global.nxtBoardShortNameOverride = """ ^ global.nxtBoardShortNameOverride ^ """"}
 ; nxtBoardKitKey / nxtScyllaMotorVoltage are deprecated and not declared in nxt-vars.g.
 ; Guard reads with exists(); persist KitKey only when set, as ensure-set (matches UI).
 if { exists(global.nxtBoardKitKey) && global.nxtBoardKitKey != null }
     echo >>{var.UV} {"if { !exists(global.nxtBoardKitKey) }"}
-    echo >>{var.UV} {"    global nxtBoardKitKey = "" ^ global.nxtBoardKitKey ^ """}
-    echo >>{var.UV} {"set global.nxtBoardKitKey = "" ^ global.nxtBoardKitKey ^ """}
+    echo >>{var.UV} {"    global nxtBoardKitKey = """ ^ global.nxtBoardKitKey ^ """"}
+    echo >>{var.UV} {"set global.nxtBoardKitKey = """ ^ global.nxtBoardKitKey ^ """"}
 if { global.nxtBoardMotorVoltage == null }
     if { exists(global.nxtScyllaMotorVoltage) && global.nxtScyllaMotorVoltage != null }
         echo >>{var.UV} {"set global.nxtBoardMotorVoltage = " ^ global.nxtScyllaMotorVoltage}
@@ -303,8 +358,8 @@ if { exists(global.nxtBoardPackExpectedEntry) && global.nxtBoardPackExpectedEntr
 ; Lazy key (UI declares on deploy) — omit when unset; ensure-set so next boot can't fail.
 if { exists(global.nxtBoardSysDeployPlatform) && global.nxtBoardSysDeployPlatform != null }
     echo >>{var.UV} {"if { !exists(global.nxtBoardSysDeployPlatform) }"}
-    echo >>{var.UV} {"    global nxtBoardSysDeployPlatform = "" ^ global.nxtBoardSysDeployPlatform ^ """}
-    echo >>{var.UV} {"set global.nxtBoardSysDeployPlatform = "" ^ global.nxtBoardSysDeployPlatform ^ """}
+    echo >>{var.UV} {"    global nxtBoardSysDeployPlatform = """ ^ global.nxtBoardSysDeployPlatform ^ """"}
+    echo >>{var.UV} {"set global.nxtBoardSysDeployPlatform = """ ^ global.nxtBoardSysDeployPlatform ^ """"}
 ; Custom platform keys — only when Custom is in play (OM ~8KB). Never echo set=null.
 ; Reading undeclared nxtCustom* (e.g. Scylla MOS import) → unknown variable.
 var nxtMosEchoCustom = { fileexists("0:/sys/nxt-custom.requested") }
@@ -342,17 +397,17 @@ if { var.nxtMosEchoCustom }
     if { exists(global.nxtCustomZHomeAt) && global.nxtCustomZHomeAt != null }
         echo >>{var.UV} {"set global.nxtCustomZHomeAt = " ^ global.nxtCustomZHomeAt}
     if { exists(global.nxtCustomXEndstopPin) && global.nxtCustomXEndstopPin != null }
-        echo >>{var.UV} {"set global.nxtCustomXEndstopPin = "" ^ global.nxtCustomXEndstopPin ^ """}
+        echo >>{var.UV} {"set global.nxtCustomXEndstopPin = """ ^ global.nxtCustomXEndstopPin ^ """"}
     if { exists(global.nxtCustomYEndstopPin) && global.nxtCustomYEndstopPin != null }
-        echo >>{var.UV} {"set global.nxtCustomYEndstopPin = "" ^ global.nxtCustomYEndstopPin ^ """}
+        echo >>{var.UV} {"set global.nxtCustomYEndstopPin = """ ^ global.nxtCustomYEndstopPin ^ """"}
     if { exists(global.nxtCustomZEndstopPin) && global.nxtCustomZEndstopPin != null }
-        echo >>{var.UV} {"set global.nxtCustomZEndstopPin = "" ^ global.nxtCustomZEndstopPin ^ """}
+        echo >>{var.UV} {"set global.nxtCustomZEndstopPin = """ ^ global.nxtCustomZEndstopPin ^ """"}
     if { exists(global.nxtCustomXDrives) && global.nxtCustomXDrives != null }
-        echo >>{var.UV} {"set global.nxtCustomXDrives = "" ^ global.nxtCustomXDrives ^ """}
+        echo >>{var.UV} {"set global.nxtCustomXDrives = """ ^ global.nxtCustomXDrives ^ """"}
     if { exists(global.nxtCustomYDrives) && global.nxtCustomYDrives != null }
-        echo >>{var.UV} {"set global.nxtCustomYDrives = "" ^ global.nxtCustomYDrives ^ """}
+        echo >>{var.UV} {"set global.nxtCustomYDrives = """ ^ global.nxtCustomYDrives ^ """"}
     if { exists(global.nxtCustomZDrives) && global.nxtCustomZDrives != null }
-        echo >>{var.UV} {"set global.nxtCustomZDrives = "" ^ global.nxtCustomZDrives ^ """}
+        echo >>{var.UV} {"set global.nxtCustomZDrives = """ ^ global.nxtCustomZDrives ^ """"}
     if { exists(global.nxtCustomXCurrent) && global.nxtCustomXCurrent != null }
         echo >>{var.UV} {"set global.nxtCustomXCurrent = " ^ global.nxtCustomXCurrent}
     if { exists(global.nxtCustomYCurrent) && global.nxtCustomYCurrent != null }
@@ -360,7 +415,7 @@ if { var.nxtMosEchoCustom }
     if { exists(global.nxtCustomZCurrent) && global.nxtCustomZCurrent != null }
         echo >>{var.UV} {"set global.nxtCustomZCurrent = " ^ global.nxtCustomZCurrent}
     if { exists(global.nxtCustomDriveDirs) && global.nxtCustomDriveDirs != null }
-        echo >>{var.UV} {"set global.nxtCustomDriveDirs = "" ^ global.nxtCustomDriveDirs ^ """}
+        echo >>{var.UV} {"set global.nxtCustomDriveDirs = """ ^ global.nxtCustomDriveDirs ^ """"}
     if { exists(global.nxtCustomXBacklash) && global.nxtCustomXBacklash != null }
         echo >>{var.UV} {"set global.nxtCustomXBacklash = " ^ global.nxtCustomXBacklash}
     if { exists(global.nxtCustomYBacklash) && global.nxtCustomYBacklash != null }
@@ -381,9 +436,9 @@ if { var.nxtMosEchoCustom }
         if { exists(global.nxtCustomAHomeAt) && global.nxtCustomAHomeAt != null }
             echo >>{var.UV} {"set global.nxtCustomAHomeAt = " ^ global.nxtCustomAHomeAt}
         if { exists(global.nxtCustomAEndstopPin) && global.nxtCustomAEndstopPin != null }
-            echo >>{var.UV} {"set global.nxtCustomAEndstopPin = "" ^ global.nxtCustomAEndstopPin ^ """}
+            echo >>{var.UV} {"set global.nxtCustomAEndstopPin = """ ^ global.nxtCustomAEndstopPin ^ """"}
         if { exists(global.nxtCustomADrives) && global.nxtCustomADrives != null }
-            echo >>{var.UV} {"set global.nxtCustomADrives = "" ^ global.nxtCustomADrives ^ """}
+            echo >>{var.UV} {"set global.nxtCustomADrives = """ ^ global.nxtCustomADrives ^ """"}
         if { exists(global.nxtCustomACurrent) && global.nxtCustomACurrent != null }
             echo >>{var.UV} {"set global.nxtCustomACurrent = " ^ global.nxtCustomACurrent}
         if { exists(global.nxtCustomABacklash) && global.nxtCustomABacklash != null }

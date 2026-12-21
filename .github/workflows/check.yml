@@ -107,6 +107,15 @@ jobs:
       - name: Check the Invert pin settings at boot and in Configuration
         run: node dist/check-probe-pin-polarity.mjs
 
+  sys-deploy-backup:
+    name: Apply platform sys files backup
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check replaced 0:/sys files are backed up, and the Pack load Off warning
+        run: node dist/check-sys-deploy-backup.mjs
+
   pack-values:
     name: Packs match RRF-Configs
     runs-on: ubuntu-latest
@@ -178,6 +187,9 @@ jobs:
 
       - name: Check the deflection basis (M4006 warns, import clears, typed D records it)
         run: node dist/check-deflection-basis.mjs
+
+      - name: Check the MillenniumOS import works with only mos-user-vars.g on the card (#173)
+        run: node dist/check-mos-import-fresh-card.mjs
 
       - name: Check the Calibration panel session (v1 migration, round trip, macro results)
         run: node dist/check-cal-session.mjs
@@ -271,6 +283,15 @@ jobs:
 
       - name: Check M3.9 / M4.9 / M5.9 don't carry on when ArborCTL can't reach the VFD
         run: node dist/check-spindle-vfd-comms.mjs
+
+  vfd-spindle-limits:
+    name: VFD tab spindle limits
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the VFD tab never sends a 0 Hz maximum to the VFD
+        run: node dist/check-vfd-spindle-limits.mjs
 
   vssc-job-end:
     name: Variable spindle speed ends with the job

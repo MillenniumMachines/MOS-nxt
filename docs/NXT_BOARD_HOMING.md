@@ -71,7 +71,7 @@ Legacy id `v2.0` still loads the v2.0-milo pack at boot (one-release alias).
 2. In DWC **Configuration**, select the **Platform** (`v1.5`, `v1.6`, `v2.0-milo`, `v2.0-miley`, or `custom`).
 3. Review deploy list (homing → `0:/sys/`, board/machine boot paths).
 4. Click **Apply platform sys files**.
-5. Files in `machine/<profile>/sys-deploy-manifest.txt` upload to `0:/sys/`, replacing existing `home*.g`.
+5. Files in `machine/<profile>/sys-deploy-manifest.txt` upload to `0:/sys/`, replacing existing `home*.g`. Each file it replaces with different content, `board.txt` included, is first copied to `0:/sys/nxt-backup/<date>_<time>/`; to go back, copy it from there to `0:/sys/`. Custom Save does the same for the homing files it writes.
 
 ## Tuning
 
