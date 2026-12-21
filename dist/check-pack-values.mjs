@@ -111,7 +111,9 @@ const SLOW_PASS_FEED = 180;
 const MAX_XYZ_CURRENT = 2800; // mA peak (RRF's M906): the 2.8 A NEMA 23 motors of the Milo BOMs and LDO kits
 const FAN_START = "S0.5";
 const PROBES = {
-	"toolsetter.g": "K1 P8 H8 A3 S0.01 T2500 F800:400",
+	// Toolsetter speeds stay nxt's F200:50, not RRF-Configs' F800:400, until tool
+	// measurement has been checked at those (#171).
+	"toolsetter.g": "K1 P8 H8 A3 S0.01 T2500 F200:50",
 	"touchprobe.g": "K0 P5 H2 A10 S0.01 T1200 F200:50",
 };
 const POLARITY = { nxtToolSetterInvert: true, nxtTouchProbeInvert: false };
