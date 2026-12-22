@@ -31,6 +31,11 @@ if { !exists(global.nxtPluginLoaded_arborctl) && exists(global.arborctlLdd) && g
     if { fileexists("0:/sys/plugins/arborctl/arborctl-daemon-hook.g") }
         M98 P"plugins/arborctl/arborctl-daemon-hook.g"
 
+; Count the passes, after ArborCTL's poll: M3.9 / M4.9 / M5.9 only trust a VFD reading
+; from 3 passes after their command, as the pass under way may have read it before (#182).
+if { exists(global.nxtDaemonPasses) }
+    set global.nxtDaemonPasses = { global.nxtDaemonPasses + 1 }
+
 ; Optional: reload persisted tool definitions when 0:/sys/nxt-user-tools.reload.requested exists
 if { var.nxtHookTools }
     M98 P"nxt/nxt-user-tools-reload-daemon.g"

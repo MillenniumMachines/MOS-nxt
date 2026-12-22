@@ -17,6 +17,13 @@
  *   up to 3 times the decel time, so a decel time a little short doesn't ask for OK.
  * - In every macro, an apostrophe inside a string is written '' (RRF reads 'x as a
  *   lower-case x and drops the quote, so "isn't" would print "isnt").
+ * - Only an ArborCTL reading taken after the command counts: 3 daemon passes on
+ *   (daemon.g counts them in nxtDaemonPasses). On a busy machine a pass took about 2 s,
+ *   so M3.9 stopped a spindle that was spinning up and M5.9 asked for OK while it
+ *   stopped (#182). They wait for the ramp time or that reading, whichever is later,
+ *   at most 20 s past the ramp time, and don't trust an older "at speed" or "stopped".
+ * - With ArborCTL driving the spindle, the ramp times are ArborCTL's (arborWizardRamp,
+ *   which Apply writes to the VFD), not nxt's (#183).
  *
  * The three macros run through a small evaluator against simulated ArborCTL states,
  * with a clock that G4 advances and a daemon callback that updates ArborCTL's globals.
@@ -75,6 +82,35 @@ for (const abs of walk(join(ROOT, "macros"))) {
 				failures.push(`${rel}:${n}: apostrophe before a letter in ${lit}: write '' (RRF drops a single ')`);
 			}
 		}
+	}
+}
+
+// ---------------------------------------------------------------- the daemon pass counter
+
+// Declared at boot, and counted once a pass at the top level of nxt-daemon.g, after
+// ArborCTL's poll (the plugin dispatcher and the fallback), with nothing to skip it.
+{
+	const vars = codeLines(readFileSync(join(ROOT, "macros/system/nxt-vars.g"), "utf8"));
+	if (!vars.some((l) => l.indent === 0 && l.code === "global nxtDaemonPasses = 0")) {
+		failures.push("macros/system/nxt-vars.g: must declare global nxtDaemonPasses = 0 at the top level");
+	}
+	const INC = "set global.nxtDaemonPasses = { global.nxtDaemonPasses + 1 }";
+	const incs = walk(join(ROOT, "macros")).flatMap((abs) => codeLines(readFileSync(abs, "utf8"))
+		.filter((l) => l.code === INC).map((l) => `${relative(ROOT, abs)}:${l.n}`));
+	const rel = "macros/daemon/nxt-daemon.g";
+	const lines = codeLines(readFileSync(join(ROOT, rel), "utf8"));
+	const at = lines.findIndex((l) => l.code === INC);
+	if (incs.length !== 1 || at < 0) {
+		failures.push(`${rel}: nxtDaemonPasses must be counted once, here (found: ${incs.join(", ") || "none"})`);
+	} else {
+		const guard = lines[at - 1];
+		if (lines[at].indent !== 4 || guard.indent !== 0 || guard.code !== "if { exists(global.nxtDaemonPasses) }") {
+			failures.push(`${rel}:${lines[at].n}: count passes in a top-level if { exists(global.nxtDaemonPasses) }`);
+		}
+		const lastPoll = lines.findLastIndex((l) => /arborctl-daemon-hook\.g"$|nxt-plugin-daemon-dispatch\.g"$/.test(l.code));
+		if (lastPoll < 0 || lastPoll > at) failures.push(`${rel}:${lines[at].n}: count passes after ArborCTL's poll`);
+		const skip = lines.slice(0, at).find((l) => l.indent === 0 && /^(M99|abort)\b/.test(l.code));
+		if (skip) failures.push(`${rel}:${skip.n}: ${skip.code} before the pass count would skip it`);
 	}
 }
 
@@ -140,10 +176,13 @@ function blockEnd(lines, i) {
 	return j;
 }
 
+/** Each 250 ms tick runs the daemon; a pass ends every ctx.passMs (default: each tick). */
 function advance(ctx, ms) {
 	for (let left = ms; left > 0; left -= 250) {
 		ctx.om.t += Math.min(250, left);
-		if (ctx.daemon) ctx.daemon(ctx);
+		const passEnds = (ctx.om.t - 100000) % ctx.passMs === 0;
+		if (ctx.daemon) ctx.daemon(ctx, passEnds);
+		if (passEnds && !ctx.stalled && "nxtDaemonPasses" in ctx.g) ctx.g.nxtDaemonPasses++;
 	}
 }
 
@@ -214,6 +253,7 @@ function runMacro(rel, scenario) {
 	const ctx = {
 		om: { t: 100000, chan: scenario.chan ?? "File", result: 0, spindles: [{ state: scenario.rrfState ?? "stopped", current: scenario.rrfCurrent ?? 0, active: 9000, min: 0, max: 24000, canReverse: true }] },
 		v: {}, g: structuredClone(scenario.globals), p: scenario.params ?? {}, log: [], daemon: scenario.daemon,
+		passMs: scenario.passMs ?? 250, stalled: scenario.stalled ?? false,
 	};
 	let aborted = null;
 	try { run(lines, 0, lines.length, ctx, 0); } catch (e) {
@@ -226,12 +266,14 @@ function runMacro(rel, scenario) {
 // ---------------------------------------------------------------- scenarios
 
 const base = {
-	nxtExpertMode: false, nxtSpindleID: 0, nxtSpindleAccelSec: 12, nxtSpindleDecelSec: 7, nxtDaemonEnabled: true,
+	nxtExpertMode: false, nxtSpindleID: 0, nxtSpindleAccelSec: 12, nxtSpindleDecelSec: 7, nxtDaemonEnabled: true, nxtDaemonPasses: 0,
 };
 const arbor = (over = {}) => ({
 	...base, arborctlLdd: true, arborctlDaemonEnabled: true, arborVFDConfig: [[5, 2, 1]],
 	arborVFDCommReady: [true], arborVFDCommLost: [false], arborVFDStatus: [[false, 0, 0, 0, false]], ...over,
 });
+/** ArborCTL with an nxt that doesn't count daemon passes: any reading counts, as before. */
+const uncounted = (over) => { const g = arbor(over); delete g.nxtDaemonPasses; return g; };
 /** Daemon that reports the VFD stable / stopped `ms` after the macro started. */
 const settles = (ms, status) => (ctx) => { if (ctx.om.t - 100000 >= ms) ctx.g.arborVFDStatus[0] = status; };
 /**
@@ -246,7 +288,7 @@ const slows = (fromHz, hzPerSec, holdHz = 0, also) => (ctx) => {
 	if (also) also(ctx, sec);
 };
 
-function expect(name, res, { aborts, started, prompt, echoes, maxMs, minMs }) {
+function expect(name, res, { aborts, started, prompt, echoes, quiet, maxMs, minMs }) {
 	const tag = `${name}:`;
 	if (res.error) {
 		failures.push(`${tag} the check can't run this macro: ${res.error}`);
@@ -264,6 +306,8 @@ function expect(name, res, { aborts, started, prompt, echoes, maxMs, minMs }) {
 	if (prompt && !(prompted && prompt.test(prompted))) failures.push(`${tag} expected an OK prompt (${prompt}), got ${prompted ?? res.log.join(" | ")}`);
 	if (prompt === false && prompted) failures.push(`${tag} unexpected prompt: ${prompted}`);
 	if (echoes && !res.log.some((l) => l.startsWith("echo:") && echoes.test(l))) failures.push(`${tag} expected an echo (${echoes}), got ${res.log.join(" | ")}`);
+	const noisy = quiet && res.log.find((l) => l.startsWith("echo:") && quiet.test(l));
+	if (noisy) failures.push(`${tag} unexpected ${noisy}`);
 	if (maxMs !== undefined && res.ms > maxMs) failures.push(`${tag} waited ${res.ms} ms (max ${maxMs})`);
 	if (minMs !== undefined && res.ms < minMs) failures.push(`${tag} waited only ${res.ms} ms (min ${minMs})`);
 }
@@ -280,6 +324,35 @@ for (const [rel, word] of [["macros/spindle/M3.9.g", "M3"], ["macros/spindle/M4.
 	go("VFD stops answering while starting", { globals: arbor(), daemon: (ctx) => { if (ctx.om.t - 100000 >= 1000) ctx.g.arborVFDCommLost[0] = true; } }, { aborts: /isn't responding/, maxMs: 1500 });
 	go("VFD never runs", { globals: arbor() }, { aborts: /doesn't report it running/ });
 	go("running, not at speed", { globals: arbor(), daemon: settles(500, [true, 1, 120, 7200, false]) }, { aborts: false, echoes: /not at speed/ });
+
+	// #182: ArborCTL reads the VFD once per 2 s pass. The pass after the command sends
+	// it, the next one reads the VFD running, the one after reads it at speed.
+	const slow = (statuses) => (ctx, passEnds) => {
+		if (!passEnds) return;
+		const pass = (ctx.om.t - 100000) / 2000;
+		if (statuses[pass]) ctx.g.arborVFDStatus[0] = statuses[pass];
+	};
+	const ramp25 = arbor({ nxtSpindleAccelSec: 2.5, nxtSpindleDecelSec: 2.5 });
+	go("busy daemon, reaches speed after the ramp time", { globals: ramp25, passMs: 2000, daemon: slow({ 2: [true, 1, 100, 6000, false], 3: [true, 1, 150, 9000, true] }) },
+		{ aborts: false, started: true, minMs: 6000, maxMs: 6250 });
+	go("busy daemon, running but not at speed", { globals: ramp25, passMs: 2000, daemon: slow({ 2: [true, 1, 100, 6000, false] }) },
+		{ aborts: false, started: true, echoes: /not at speed after 6s/, minMs: 6000, maxMs: 6250 });
+	go("busy daemon, VFD never runs", { globals: ramp25, passMs: 2000, daemon: slow({}) },
+		{ aborts: /not started after 6s: the VFD doesn't report it running/, minMs: 6000, maxMs: 6250 });
+	go("VFD never runs, 2.5 s ramp", { globals: ramp25 }, { aborts: /not started after 2\.5s:/, minMs: 2500, maxMs: 2500 });
+	go("at speed before a speed change", { globals: arbor({ arborVFDStatus: [[true, 1, 150, 9000, true]] }), daemon: settles(250, [true, 1, 120, 7200, false]) },
+		{ aborts: false, echoes: /not at speed/, minMs: 750 });
+	go("daemon stopped counting", { globals: ramp25, stalled: true, daemon: settles(0, [true, 1, 150, 9000, true]) },
+		{ aborts: /hasn't read the VFD/, minMs: 22500, maxMs: 22750 });
+	go("nxt doesn't count passes", { globals: uncounted({ arborVFDStatus: [[true, 1, 150, 9000, true]] }) }, { aborts: false, started: true, maxMs: 0 });
+
+	// #183: ArborCTL's ramp, not nxt's.
+	const ramp4 = arbor({ arborWizardRamp: [[4, 3]] });
+	go("ArborCTL's ramp time", { globals: ramp4 }, { aborts: /doesn't report it running/, echoes: /Waiting up to 4s/, minMs: 4000, maxMs: 4250 });
+	go("slowing down: ArborCTL's decel time", { globals: arbor({ arborWizardRamp: [[4, 3]], arborVFDStatus: [[true, 1, 400, 24000, true]] }), rrfState: "forward", rrfCurrent: 24000, daemon: settles(250, [true, 1, 300, 18000, false]) },
+		{ aborts: false, echoes: /Waiting up to 3s/, minMs: 3000, maxMs: 3250 });
+	go("D overrides ArborCTL's ramp", { globals: ramp4, params: { S: 9000, D: 1 } }, { aborts: /doesn't report it running/, minMs: 1000, maxMs: 1250 });
+	go("ArborCTL's ramp, spindle not ArborCTL's", { globals: { ...base, arborWizardRamp: [[4, 3]], arborVFDConfig: [null] } }, { aborts: false, started: true, minMs: 12000, maxMs: 12000 });
 }
 
 {
@@ -303,6 +376,27 @@ for (const [rel, word] of [["macros/spindle/M3.9.g", "M3"], ["macros/spindle/M4.
 	go("RRF stopped, ArborCTL never connected", { globals: arbor({ arborVFDCommReady: [false], arborVFDStatus: [[true, 0, 0, 0, false]] }) }, { prompt: false, maxMs: 0 });
 	go("idle", { globals: arbor() }, { prompt: false, maxMs: 0 });
 	go("from the daemon", { ...running, chan: "Daemon", globals: arbor({ arborVFDCommLost: [true] }) }, { prompt: false, echoes: /can't confirm/ });
+
+	// #182: a 2 s daemon pass. The pass after M5 sends the stop and still reads 400 Hz,
+	// the next reads 150 Hz, the one after reads it stopped.
+	const slow = (statuses) => (ctx, passEnds) => {
+		if (!passEnds) return;
+		const pass = (ctx.om.t - 100000) / 2000;
+		if (statuses[pass]) ctx.g.arborVFDStatus[0] = statuses[pass];
+	};
+	const at400 = { rrfState: "forward", rrfCurrent: 24000, globals: arbor({ nxtSpindleDecelSec: 2.5, arborVFDStatus: [[true, 1, 400, 24000, true]] }) };
+	go("busy daemon, stops after the decel time", { ...at400, passMs: 2000, daemon: slow({ 2: [true, 1, 150, 9000, false], 3: [false, 0, 0, 0, false] }) },
+		{ prompt: false, quiet: /still slowing/, minMs: 6000, maxMs: 6250 });
+	go("busy daemon, never stops", { ...at400, passMs: 2000, daemon: slow({}) },
+		{ prompt: /doesn't report it stopped after 6s \(400 Hz\)/, quiet: /still slowing/, minMs: 6000, maxMs: 6250 });
+	go("stopped reading from before the M5", { ...running, globals: arbor() }, { prompt: false, minMs: 750, maxMs: 750 });
+	go("daemon stopped counting", { ...at400, stalled: true, daemon: settles(0, [false, 0, 0, 0, false]) },
+		{ prompt: /hasn't read the VFD/, minMs: 22500, maxMs: 22750 });
+	go("nxt doesn't count passes", { ...running, globals: uncounted() }, { prompt: false, maxMs: 0 });
+
+	// #183: ArborCTL's decel time, not nxt's.
+	go("ArborCTL's decel time", { ...running, globals: arbor({ arborWizardRamp: [[4, 3]], arborVFDStatus: [[true, 1, 150, 9000, true]] }) },
+		{ prompt: /after 3s \(150 Hz\)/, minMs: 3000, maxMs: 3250 });
 }
 
 if (failures.length) {

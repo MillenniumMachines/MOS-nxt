@@ -41,26 +41,6 @@ if { exists(param.D) && param.D < 0 }
 ; Wait for all movement to stop before continuing.
 M400
 
-; Full nxtSpindleAccelSec (10 s if unset/<=0). D overrides. Decel uses nxtSpindleDecelSec.
-; No RPM scaling — timeout matches VFD J/K ramp seconds from Apply.
-var dwellTime = 10
-if { exists(global.nxtSpindleAccelSec) }
-    if { global.nxtSpindleAccelSec != null }
-        if { global.nxtSpindleAccelSec > 0 }
-            set var.dwellTime = { global.nxtSpindleAccelSec }
-
-; D parameter always overrides the dwell time
-if { exists(param.D) }
-    set var.dwellTime = { param.D }
-elif { exists(param.S) }
-    ; Slowing down: use full deceleration seconds as the wait ceiling
-    if { spindles[var.spindleID].current > param.S }
-        set var.dwellTime = 10
-        if { exists(global.nxtSpindleDecelSec) }
-            if { global.nxtSpindleDecelSec != null }
-                if { global.nxtSpindleDecelSec > 0 }
-                    set var.dwellTime = { global.nxtSpindleDecelSec }
-
 ; ArborCTL drives this spindle when it has a VFD set up for it. Then only ArborCTL's
 ; daemon talks to the VFD: a second caller can lose the VFD's reply and leave
 ; ArborCTL unable to control it. nxt waits for the daemon's status instead.
@@ -68,6 +48,35 @@ var arbor = false
 if { exists(global.arborVFDConfig) }
     if { var.spindleID < #global.arborVFDConfig }
         set var.arbor = { global.arborVFDConfig[var.spindleID] != null }
+
+; Wait up to the ramp time: ArborCTL's when it drives the spindle, as ArborCTL writes
+; it to the VFD (#183), else nxtSpindleAccelSec / nxtSpindleDecelSec; 10 s if unset
+; or <= 0. D overrides. No RPM scaling: the VFD's ramp time is for its full speed.
+var accelSec = 10
+var decelSec = 10
+if { exists(global.nxtSpindleAccelSec) }
+    if { global.nxtSpindleAccelSec != null }
+        if { global.nxtSpindleAccelSec > 0 }
+            set var.accelSec = { global.nxtSpindleAccelSec }
+if { exists(global.nxtSpindleDecelSec) }
+    if { global.nxtSpindleDecelSec != null }
+        if { global.nxtSpindleDecelSec > 0 }
+            set var.decelSec = { global.nxtSpindleDecelSec }
+if { var.arbor && exists(global.arborWizardRamp) }
+    if { var.spindleID < #global.arborWizardRamp }
+        if { global.arborWizardRamp[var.spindleID] != null }
+            if { global.arborWizardRamp[var.spindleID][0] > 0 }
+                set var.accelSec = { global.arborWizardRamp[var.spindleID][0] }
+            if { global.arborWizardRamp[var.spindleID][1] > 0 }
+                set var.decelSec = { global.arborWizardRamp[var.spindleID][1] }
+
+var dwellTime = { var.accelSec }
+if { exists(param.D) }
+    set var.dwellTime = { param.D }
+elif { exists(param.S) }
+    ; Slowing down: wait up to the deceleration time
+    if { spindles[var.spindleID].current > param.S }
+        set var.dwellTime = { var.decelSec }
 
 ; Don't start a spindle ArborCTL can't control: the job would cut with it stopped,
 ; or ArborCTL couldn't stop it. M5 too, in case it's already running.
@@ -88,6 +97,11 @@ if { var.arborWhy != null }
     abort { "nxt: Spindle #" ^ var.spindleID ^ " not started: " ^ var.arborWhy ^ ". If it''s turning, stop it at the VFD." }
 
 ; All safety checks have now been passed, so we can start the spindle using M3 here.
+
+; Daemon passes before the M3: only an ArborCTL reading from 3 passes on counts (below).
+var passes0 = -1
+if { exists(global.nxtDaemonPasses) }
+    set var.passes0 = { global.nxtDaemonPasses }
 
 ; Account for all permutations of M3 command
 if { exists(param.S) }
@@ -114,32 +128,57 @@ if { !var.arbor }
     G4 S{var.dwellTime}
     M99
 
-; Wait for ArborCTL's daemon to report the spindle at speed ([4] stable).
-var endMs = { state.upTime * 1000 + state.msUpTime + (var.dwellTime * 1000) }
+; Wait for ArborCTL's daemon to report the spindle at speed ([4] stable). Only a
+; reading from 3 daemon passes after the M3 counts: the pass under way at the M3 may
+; have read the VFD before it, and the next one may read it before sending the M3.
+; On a busy machine a pass took about 2 s, longer than the ramp time, so wait past
+; the ramp time for that reading, at most 20 s more (#182).
+var startMs = { state.upTime * 1000 + state.msUpTime }
+var nowMs = { var.startMs }
+var endMs = { var.startMs + var.dwellTime * 1000 }
+var staleMs = { var.endMs + 20000 }
+var fresh = { var.passes0 < 0 }
 var gotReady = false
 var noReply = false
-while { !var.gotReady && !var.noReply && var.endMs > state.upTime * 1000 + state.msUpTime }
+var waiting = true
+while { var.waiting }
+    if { !var.fresh }
+        set var.fresh = { global.nxtDaemonPasses - var.passes0 >= 3 }
     if { exists(global.arborVFDCommLost) && global.arborVFDCommLost[var.spindleID] }
         set var.noReply = true
-    elif { global.arborVFDStatus[var.spindleID] != null && global.arborVFDStatus[var.spindleID][4] }
+        set var.waiting = false
+    elif { var.fresh && global.arborVFDStatus[var.spindleID] != null && global.arborVFDStatus[var.spindleID][4] }
         set var.gotReady = true
+        set var.waiting = false
+    elif { var.nowMs >= var.endMs && (var.fresh || var.nowMs >= var.staleMs) }
+        set var.waiting = false
     else
         G4 P250
+        set var.nowMs = { state.upTime * 1000 + state.msUpTime }
 
 if { var.gotReady }
     if { !global.nxtExpertMode }
         echo { "nxt: Spindle #" ^ var.spindleID ^ " stable" }
     M99
 
+; The ramp time, or how long it waited if it waited longer for ArborCTL.
+var waited = { var.dwellTime }
+if { var.nowMs - var.endMs >= 500 }
+    set var.waited = { floor((var.nowMs - var.startMs) / 1000) }
+
 ; Running but not yet at speed: carry on, as before.
 var vfdRun = false
-if { !var.noReply && global.arborVFDStatus[var.spindleID] != null }
+if { var.fresh && !var.noReply && global.arborVFDStatus[var.spindleID] != null }
     set var.vfdRun = { global.arborVFDStatus[var.spindleID][0] }
 if { var.vfdRun }
-    echo { "nxt: Spindle #" ^ var.spindleID ^ " not at speed after " ^ var.dwellTime ^ "s — continuing" }
+    echo { "nxt: Spindle #" ^ var.spindleID ^ " not at speed after " ^ var.waited ^ "s — continuing" }
     M99
 
 ; Not confirmed running: stop the job rather than cut with the spindle stopped.
 M5
-var why = { var.noReply ? "the VFD isn''t responding" : "the VFD doesn''t report it running" }
-abort { "nxt: Spindle #" ^ var.spindleID ^ " not started after " ^ var.dwellTime ^ "s: " ^ var.why ^ ". If it''s turning, stop it at the VFD." }
+var why = "the VFD doesn''t report it running"
+if { var.noReply }
+    set var.why = "the VFD isn''t responding"
+elif { !var.fresh }
+    set var.why = "ArborCTL hasn''t read the VFD since the M3 (nxt''s daemon is slow or stuck)"
+abort { "nxt: Spindle #" ^ var.spindleID ^ " not started after " ^ var.waited ^ "s: " ^ var.why ^ ". If it''s turning, stop it at the VFD." }
