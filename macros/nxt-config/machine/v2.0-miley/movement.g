@@ -4,6 +4,7 @@
 ; pauses and position reporting.
 
 ; K0 = Cartesian movement mode
-; S5 = 5 segments per second, or 200ms per segment
-; T0.5 = 0.5mm minimum segment length
-M669 K0 S5 T0.5
+; S10 = 10 segments per second, or 100ms per segment
+; T1 = 1mm minimum segment length
+; (As the RRF-Configs Scylla configs.)
+M669 K0 S10 T1

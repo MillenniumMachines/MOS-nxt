@@ -20,7 +20,7 @@ if { state.currentTool != -1 }
     G10 L1 P{state.currentTool} Z0
 
 ; Move toward Z endstop at high speed (inverted drive vs v1.5)
-G53 G1 H1 Z{move.axes[2].max - move.axes[2].min + 5} F{1800}
+G53 G1 H1 Z{move.axes[2].max - move.axes[2].min + 5} F{1000}
 
 ; Endstop should now be triggered, verify
 if { ! sensors.endstops[2].triggered }

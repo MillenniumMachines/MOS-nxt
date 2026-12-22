@@ -202,8 +202,10 @@
       "boardPlatformTree": "Platform bundle on SD (nxt-config/)",
       "boardHomingDocHint": "Homing axis requirements per platform: docs/NXT_BOARD_HOMING.md",
       "boardApplySysFiles": "Apply platform sys files",
-      "boardDeployConfirm": "Overwrite these files on the SD card for platform {platform}: {files}? Pin changes in board.txt need a restart.",
-      "boardDeployOnPlatformChange": "Apply homing/sys files for platform {platform} now? Will overwrite: {files}",
+      "boardDeployConfirm": "Overwrite these files on the SD card for platform {platform}: {files}? Files that change are copied to 0:/sys/nxt-backup/ first. Pin changes in board.txt need a restart.",
+      "boardDeployOnPlatformChange": "Apply homing/sys files for platform {platform} now? Will overwrite: {files}. Files that change are copied to 0:/sys/nxt-backup/ first.",
+      "boardDeployPackLoadOff": "Pack loading is Off, so your config.g sets up the board, and these files are probably your machine's own. Replace them only if you want the platform's files instead.",
+      "boardDeployBackedUp": "Copied the {count} file(s) it replaced to {dir}.",
       "boardDeploySuccess": "Deployed {count} file(s) to 0:/sys/",
       "boardTxtRebootHint": "Restart the machine after changing pins in 0:/sys/board.txt (serial port / RS485)."
     },

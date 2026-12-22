@@ -491,12 +491,12 @@ export function emptyConfigDraft(): NxtUserConfigDraft {
     nxtSpindleDecelSec: null,
     nxtSpindleType: null,
     nxtTouchProbeID: null,
-    nxtTouchProbeInvert: true,
+    nxtTouchProbeInvert: false,
     nxtProbeTipRadius: null,
     nxtProbeDeflection: null,
     nxtProbeDeflectionBasis: null,
     nxtToolSetterID: null,
-    nxtToolSetterInvert: false,
+    nxtToolSetterInvert: true,
     nxtToolSetterPos: null,
     nxtToolSetterV2: false,
     nxtToolSetterRefDir: 0,
@@ -636,14 +636,14 @@ export function snapshotConfigFromOm(globalVal: unknown): NxtUserConfigDraft {
   draft.nxtTouchProbeID = readConfigNumber(readFirmwareGlobal(globalVal, 'nxtTouchProbeID'))
   {
     const inv = readFirmwareGlobal(globalVal, 'nxtTouchProbeInvert')
-    draft.nxtTouchProbeInvert = inv === undefined ? true : readConfigBool(inv)
+    draft.nxtTouchProbeInvert = inv === undefined ? false : readConfigBool(inv)
   }
   draft.nxtProbeTipRadius = readConfigNumber(readFirmwareGlobal(globalVal, 'nxtProbeTipRadius'))
   draft.nxtProbeDeflection = readConfigDeflectionXY(readFirmwareGlobal(globalVal, 'nxtProbeDeflection'))
   draft.nxtToolSetterID = readConfigNumber(readFirmwareGlobal(globalVal, 'nxtToolSetterID'))
   {
     const inv = readFirmwareGlobal(globalVal, 'nxtToolSetterInvert')
-    draft.nxtToolSetterInvert = inv === undefined ? false : readConfigBool(inv)
+    draft.nxtToolSetterInvert = inv === undefined ? true : readConfigBool(inv)
   }
   draft.nxtToolSetterPos = readConfigVector(readFirmwareGlobal(globalVal, 'nxtToolSetterPos'))
   draft.nxtToolSetterV2 = readConfigBool(readFirmwareGlobal(globalVal, 'nxtToolSetterV2'))

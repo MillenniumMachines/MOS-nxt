@@ -32,7 +32,7 @@ Configure your CNC spindle parameters:
 **Usage Notes:**
 - Spindle ID should match your RRF configuration
 - **VFD run inputs** shows only for a spindle with a direction / reverse pin, and not when ArborCTL is live (it runs the VFD over RS-485, so the run inputs aren't used). It can only be changed while the spindle is stopped. It applies at once and is kept as `nxtSpindleType` when you **Save**; `nxt.g` re-applies it after the board pack (`nxt-spindle-type-apply.g`), for machines with or without pack loading. Choose **Forward + Reverse** for a VFD wired with separate FOR and REV run inputs: with Enable + Direction, `M4` turns both inputs on and the VFD shows REV but doesn't run, with no error (#29).
-- Acceleration/deceleration times are the full wait ceiling for M3.9/M4.9/M5.9 (and the VFD ramp when Apply pushes `J`/`K`). Boot default is **10 s**. With ArborCTL, those macros return as soon as the VFD reports ready/stopped, and `M5.9` keeps waiting past the deceleration time while the VFD is still slowing down (up to 3 times; it says so, and the time should then be raised). If it doesn't, `M3.9`/`M4.9` stop the job and `M5.9` asks you to confirm the spindle has stopped (see GCODE.md). When ArborCTL firmware is live, Configuration disables hold-to-measure and shows the VFD ramp; **VFD Apply** persists `nxtSpindleAccelSec` / `nxtSpindleDecelSec`.
+- Acceleration/deceleration times are the full wait ceiling for M3.9/M4.9/M5.9 (and the VFD ramp when Apply pushes `J`/`K`). Boot default is **10 s**. With ArborCTL, those macros use ArborCTL's ramp times, return as soon as the VFD reports ready/stopped (a reading from 3 daemon passes after the command), and `M5.9` keeps waiting past the deceleration time while the VFD is still slowing down (up to 3 times; it says so, and the time should then be raised). If it doesn't, `M3.9`/`M4.9` stop the job and `M5.9` asks you to confirm the spindle has stopped (see GCODE.md). When ArborCTL firmware is live, Configuration disables hold-to-measure and shows the VFD ramp; **VFD Apply** persists `nxtSpindleAccelSec` / `nxtSpindleDecelSec`.
 - With ArborCTL + RS485 VFD: keep `arborctlDaemonEnabled` **true** (it is paused only during plugin ZIP updates). Prefer **`M3.9` / `M4.9` / `M5.9`** over plain `M3`/`M5` so nxt waits on `arborVFDStatus` and stops the job if ArborCTL can't reach the VFD. Plain `M3` only updates RRF spindle OM; the daemon must be running for the drive to spin. Huanyang: after Apply, confirm keypad **`PD001=2`** and **`PD002=2`**, then power-cycle the VFD.
 
 ### 3. Touch Probe Configuration
@@ -67,7 +67,7 @@ Configure your toolsetter (for automatic tool length measurement):
 
 #### Pin polarity at boot
 
-Ticking or unticking **Invert pin** sends `M558` at once and saves `nxtTouchProbeInvert` / `nxtToolSetterInvert`. At boot, the board pack's `touchprobe.g` and `toolsetter.g` apply them, unless:
+Ticking or unticking **Invert pin** sends `M558` at once and saves `nxtTouchProbeInvert` / `nxtToolSetterInvert`. Until saved, they're off for the touch probe and on for the toolsetter, as in the RRF-Configs Scylla configs. At boot, the board pack's `touchprobe.g` and `toolsetter.g` apply them, unless:
 
 - `0:/sys/touchprobe.g` or `0:/sys/toolsetter.g` exists (a MillenniumOS migration always has `toolsetter.g`). The pack runs that file instead, so the pin is set there. Edit the pin in the file, or delete the file to use the setting.
 - The board pack isn't loaded (Pack load preference Off). The machine config sets the pins.
@@ -83,7 +83,7 @@ Select the machine platform and board pack that match your hardware. Platforms a
 | **Platform** | e.g. `v1.5`, `v1.6`, `v2.0-milo`, `v2.0-miley`, or `custom` — sets `global.nxtPlatformProfile` |
 | **Board profile** | Override `global.nxtBoardShortNameOverride` or leave Auto (first board in object model) |
 | **Motor supply (Scylla)** | Required for Scylla packs: `24` or `48` V variant |
-| **Apply platform sys files** | Uploads `homeall.g`, `homex.g`, `homey.g`, `homez.g` (and `homea.g` when present) from `nxt-config/machine/<profile>/` to `0:/sys/` (deploy-only, not boot). Home all order: Z → A if present → X+Y |
+| **Apply platform sys files** | Uploads `homeall.g`, `homex.g`, `homey.g`, `homez.g` (and `homea.g` when present) from `nxt-config/machine/<profile>/` to `0:/sys/` (deploy-only, not boot), and the board pack's `board.txt`. A file there whose content changes is first copied to `0:/sys/nxt-backup/<date>_<time>/`. With Pack load preference Off, the confirm warns that the files are probably the machine's own. The result, with the backup folder, shows under the button; if a file can't be read, nothing is written. Home all order: Z → A if present → X+Y |
 | **Save Configuration** | Writes `nxt-user-vars.g` (expected pack path as a comment) and syncs bootstrap sentinels |
 
 The boot and board-file details are under **Advanced: boot and board files**, collapsed by default:

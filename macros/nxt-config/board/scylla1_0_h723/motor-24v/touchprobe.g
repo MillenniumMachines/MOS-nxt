@@ -1,8 +1,9 @@
 ; touchprobe.g — Scylla touch probe K0 on PE_15 (pinmap E.15).
 ; P5 = filtered digital (debounce). Override with 0:/sys/touchprobe.g.
-; Polarity follows global.nxtTouchProbeInvert (default true → active-low !).
+; Polarity follows global.nxtTouchProbeInvert (default false → active-high,
+; as the RRF-Configs Scylla configs).
 
-var nxtTpInv = true
+var nxtTpInv = false
 if { exists(global.nxtTouchProbeInvert) }
     set var.nxtTpInv = { global.nxtTouchProbeInvert }
 

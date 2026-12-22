@@ -16,7 +16,9 @@ M584 A3 R1
 ; Microstepping (no interpolation) — match XYZ board pack
 M350 A32 I0
 
-; Current / standstill — spit-roast Nema23 @ 48 V defaults (tune as needed)
+; Current / standstill — spit-roast Nema23 @ 48 V defaults (tune as needed).
+; 3500 mA (peak) is 88% of the 4.0 A rating of the Spit Roast beta's motor
+; (StepperOnline 23HS32-4004S, 2.4 Nm), as the Millennium-Rotary plugin config.
 M906 A3500 I100
 M917 A90
 

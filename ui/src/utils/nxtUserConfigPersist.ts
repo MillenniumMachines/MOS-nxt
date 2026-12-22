@@ -15,6 +15,7 @@ import {
 } from './nxtUserVarsPersistence'
 import { buildCustomPackFiles, customAAxisPartiallyConfigured } from './nxtCustomPackGenerate'
 import { deployPlatformSysFiles } from './nxtBoardSysDeploy'
+import { sysBackupDir } from './nxtSysBackup'
 import { syncBoardBootstrapSentinels } from './nxtBoardBootstrapSync'
 import {
   NXT_CUSTOM_A_REQUESTED_PATH,
@@ -139,6 +140,10 @@ export type PersistNxtUserConfigOpts = {
   ensureCustomGlobals?: boolean
   /** Deploy Custom pack homes + overlays (default true when custom). */
   deployCustomPack?: boolean
+  /** Folder for copies of the 0:/sys/ files the Custom deploy replaces (default: a new sysBackupDir). */
+  sysBackupDir?: string
+  /** Also write this board pack's board.txt in the Custom deploy's pass (Apply). */
+  boardShortName?: string | null
   /** Set nxtBoardSysDeployPlatform after custom deploy (default true). */
   setBoardSysDeployPlatform?: boolean
   /** Live OM updates — required for ensureCustomGlobals / setBoardSysDeployPlatform. */
@@ -151,6 +156,8 @@ export type PersistNxtUserConfigResult = {
   userVarsPath: string
   bootMode: 'auto' | 'off'
   customDeployed: string[]
+  /** Copies of the 0:/sys/ files the Custom deploy replaced (content changed) */
+  customBackups: string[]
 }
 
 function isCustomDraft(draft: NxtUserConfigDraft): boolean {
@@ -253,13 +260,18 @@ export async function persistNxtUserConfig(
   }
 
   let customDeployed: string[] = []
+  let customBackups: string[] = []
   if (deployCustom) {
     const packFiles = buildCustomPackFiles(draft)
     const { generatedHomes, overlays } = splitCustomPackFiles(packFiles)
-    customDeployed = await deployPlatformSysFiles('custom', {
+    const deployed = await deployPlatformSysFiles('custom', {
+      backupDir: opts.sysBackupDir ?? sysBackupDir(new Date()),
+      boardShortName: opts.boardShortName,
       generatedContents: generatedHomes,
       packOverlayContents: overlays
     })
+    customDeployed = deployed.written
+    customBackups = deployed.backups
     if (setDeployPlat && opts.sendCode && connected) {
       draft.nxtBoardSysDeployPlatform = 'custom'
       await ensureSetFirmwareGlobal('nxtBoardSysDeployPlatform', '"custom"', opts.sendCode)
@@ -269,6 +281,7 @@ export async function persistNxtUserConfig(
   return {
     userVarsPath: NXT_USER_VARS_DWC_PATH,
     bootMode,
-    customDeployed
+    customDeployed,
+    customBackups
   }
 }

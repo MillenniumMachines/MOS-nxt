@@ -178,6 +178,10 @@
         </v-chip>
       </div>
 
+      <v-alert v-if="limitsProblem" type="warning" density="compact" variant="outlined" class="mb-2">
+        {{ limitsProblem }}
+      </v-alert>
+
       <div class="d-flex flex-wrap align-center">
         <v-btn
           color="primary"
@@ -228,7 +232,13 @@ import {
   buildArborCtlConfigCode,
   buildArborCtlUserVarsFile,
   clampArborUartChannel,
-  isArborUartChannel
+  hzLimitsProblem,
+  isArborUartChannel,
+  spindleHzLimits,
+  spindleRpmRange,
+  usesHzLimits,
+  type ArborCtlHzLimits,
+  type SpindleRpmRange
 } from '../../utils/arborctlApply'
 import { persistNxtUserConfig } from '../../utils/nxtUserConfigPersist'
 import { snapshotConfigFromOm } from '../../utils/nxtUserVarsPersistence'
@@ -244,6 +254,8 @@ export default defineNxtComponent({
       applying: false,
       applyError: '' as string,
       applyOk: false,
+      /** Spindle RPM ranges read by refreshSpindleRanges (null: use DWC's copy). */
+      spindleRanges: null as Array<SpindleRpmRange | null> | null,
       form: {
         channel: 2,
         baud: 9600,
@@ -310,26 +322,27 @@ export default defineNxtComponent({
       return items
     },
 
-    hzLimits(): { t: number; e: number } {
-      const model = this.$store.state.machine.model as {
-        spindles?: Array<{ min?: number; max?: number } | null>
+    /** The selected spindle's RPM range, null until it is known (#174). */
+    spindleRange(): SpindleRpmRange | null {
+      const sid = this.form.spindleId
+      if (this.spindleRanges != null) {
+        return this.spindleRanges[sid] ?? null
       }
-      const s = model?.spindles?.[this.form.spindleId]
-      const poles = Number(this.form.motorPoles) || 4
-      const mf = Number(this.form.motorF) || 400
-      if (!s) {
-        return { t: 0, e: mf }
-      }
-      const minRpm = s.min != null ? Number(s.min) : 0
-      const maxRpm = s.max != null ? Number(s.max) : 0
-      const t = Math.min(mf, Math.ceil((minRpm / 120) * poles))
-      const e = Math.min(mf, Math.ceil((maxRpm / 120) * poles))
-      return { t, e }
+      const model = this.$store.state.machine.model as { spindles?: Array<unknown> }
+      return spindleRpmRange(model?.spindles?.[sid])
+    },
+
+    hzLimits(): ArborCtlHzLimits | null {
+      return spindleHzLimits(this.spindleRange, Number(this.form.motorPoles), Number(this.form.motorF))
+    },
+
+    /** Why Apply is off because of the spindle's limits, or null. */
+    limitsProblem(): string | null {
+      return usesHzLimits(this.form.typeIndex) ? hzLimitsProblem(this.hzLimits) : null
     },
 
     canApply(): boolean {
       if (this.spindleSelectItems.length === 0) return false
-      const hz = this.hzLimits
       return (
         this.form.address >= 1 &&
         this.form.address <= 247 &&
@@ -341,9 +354,7 @@ export default defineNxtComponent({
         this.form.motorR > 0 &&
         this.form.accelSec > 0 &&
         this.form.decelSec > 0 &&
-        Number.isFinite(hz.t) &&
-        Number.isFinite(hz.e) &&
-        hz.e >= hz.t &&
+        this.limitsProblem == null &&
         isArborUartChannel(this.form.channel)
       )
     },
@@ -396,9 +407,37 @@ export default defineNxtComponent({
 
   mounted() {
     this.loadFromMachine()
+    void this.refreshSpindleRanges()
   },
 
   methods: {
+    /**
+     * Read the spindles' RPM ranges. RRF reports spindles[].min / max only to verbose
+     * object model queries, and DWC asks for those at connect and while its Object
+     * Model page is open, so its copy can miss them or be out of date (#174). On a
+     * standalone board, read just the spindles key with the verbose flag. With an SBC,
+     * DSF's model has every field, so DWC's copy is right.
+     */
+    async refreshSpindleRanges(): Promise<void> {
+      const model = this.$store.state.machine.model as { sbc?: unknown }
+      if (model?.sbc != null) {
+        this.spindleRanges = null
+        return
+      }
+      try {
+        const reply = await this.$store.dispatch('machine/request', {
+          method: 'GET',
+          path: 'rr_model',
+          params: { key: 'spindles', flags: 'd99v' }
+        })
+        const list = (reply as { result?: unknown } | null)?.result
+        this.spindleRanges = Array.isArray(list) ? list.map((s) => spindleRpmRange(s)) : null
+      } catch (e) {
+        console.warn('[nxt VFD] could not read the spindle RPM ranges', e)
+        this.spindleRanges = null
+      }
+    },
+
     loadFromMachine(): void {
       const g = this.$store.state.machine.model.global
       const cfg = readFirmwareGlobal(g, 'arborVFDConfig')
@@ -450,9 +489,15 @@ export default defineNxtComponent({
       this.applyOk = false
       this.applying = true
       try {
+        // Limits as the machine has them now, so a 0 Hz maximum never reaches the VFD.
+        await this.refreshSpindleRanges()
+        if (this.limitsProblem) {
+          throw new Error(this.limitsProblem)
+        }
         const typeName = arborTypeName(this.form.typeIndex)
         const internal = arborInternalName(this.form.typeIndex)
-        const hz = this.hzLimits
+        // Only the TH servo gets here without limits, and its driver doesn't use them.
+        const hz = this.hzLimits ?? { t: 0, e: 0 }
         const content = buildArborCtlUserVarsFile(this.form, hz, typeName)
         await uploadDwcFile(ARBORCTL_USER_VARS_PATH, content)
         await this.sendCode(`M98 P"${ARBORCTL_USER_VARS_PATH}"`)

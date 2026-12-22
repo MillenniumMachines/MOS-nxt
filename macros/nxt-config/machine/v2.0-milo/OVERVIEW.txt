@@ -3,7 +3,7 @@ V2.0 Milo machine pack (nxt)
 Homing requirements: docs/NXT_BOARD_HOMING.md (v2.0-milo — moving-table X
 toward min, Y toward Y0, Z reversed, Z800).
 
-Milo v2.0 uses a moving-table X axis (endstop at min, X max 335). Miley is
+Milo v2.0 uses a moving-table X axis (endstop at min, X max 348, Y max 210). Miley is
 a separate pack (v2.0-miley): stationary X, endstop at max, X max 308.
 Edit under nxt-config/machine/v2.0-milo/ without disturbing v1.5, v1.6, or
 v2.0-miley users. Legacy profile id v2.0 aliases to this pack at boot.
