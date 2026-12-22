@@ -17,6 +17,16 @@
  *   - the board pack creates gpOut 5 and defaults nxtRelayID to 5 only when there's no
  *     ATX power port (estop.g runs before gpio.g);
  *   - nxt ships its E-stop examples under names that don't replace the RRF-Configs files.
+ *
+ * The E-stop input is a setting (#180): gpIn nxtEstopInput reads nxtEstopPressed while the
+ * E-stop is pressed (defaults gpIn 0 and 1, nxt's example; an estop.g with M950 J1, as in RRF-Configs,
+ * uses gpIn 1), -1 for none. M80.9, nxt-relay.g and the Status panel refuse to arm while it reads
+ * pressed, and say so when the input isn't set up. Checks that:
+ *   - M80.9 and nxt-relay.g follow the setting, the "reads 0 when pressed" polarity, -1, an
+ *     input that isn't set up (arm, with a warning) and an nxt-vars.g without the settings;
+ *   - nothing in macros/ or ui/src reads gpIn 0 for the E-stop itself (the examples aside), and
+ *     the Status panel uses estopState (nxtMachinePower.ts);
+ *   - nxt-vars.g declares both settings, Configuration edits them and Save writes them.
  */
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { spawnSync } from "node:child_process";
@@ -165,11 +175,12 @@ function macro(rel, w) {
  * A machine. relay: "atx" (RRF-Configs Safety Net on relayctr, no gpOut 5), "pack"
  * (board pack gpOut 5) or "none" (no ATX, no gpOut 5).
  */
-function machine({ relay, on = false, relayId = 5, feature = true, estop = 0, input = 0 }) {
+function machine({ relay, on = false, relayId = 5, feature = true, estop = 0, input = 0, gpIn, estopCfg = { input: 0, pressed: 1 } }) {
 	const gpOut = [null, { pwm: 0 }, null, null, { pwm: 0 }];
 	if (relay === "pack") gpOut[5] = { pwm: on ? 1 : 0 };
 	const g = { nxtFeatureMachinePower: feature };
 	if (relayId !== "undeclared") g.nxtRelayID = relayId;
+	if (estopCfg !== "undeclared") Object.assign(g, { nxtEstopInput: estopCfg.input, nxtEstopPressed: estopCfg.pressed });
 	return {
 		om: {
 			state: {
@@ -177,8 +188,9 @@ function machine({ relay, on = false, relayId = 5, feature = true, estop = 0, in
 				atxPower: relay === "atx" ? on : null,
 				gpOut,
 			},
-			// gpIn 0 is nxt-estop.g.example's input; the RRF-Configs estop.g uses gpIn 1.
-			sensors: { gpIn: relay === "atx" ? [null, { value: 1 }] : [{ value: estop }] },
+			// gpIn 0 (J0) is the default E-stop input, as nxt-estop.g.example. Cases for an
+			// estop.g with M950 J1 pass gpIn.
+			sensors: { gpIn: gpIn ?? [{ value: estop }] },
 		},
 		g,
 		input,
@@ -203,6 +215,15 @@ for (const rel of ARM) {
 		[rel, "gpOut 5 there, nxtRelayID not declared", { relay: "pack", relayId: "undeclared" }, { prompts: 0, on: false }],
 		[rel, "Machine Power off in Configuration", { relay: "atx", feature: false }, { prompts: 0, on: false }],
 		[rel, "board pack, E-stop pressed", { relay: "pack", estop: 1 }, { prompts: 0, on: false }],
+		// #180: the E-stop input and what it reads while pressed are settings.
+		[rel, "ATX, E-stop input gpIn 1, pressed", { relay: "atx", gpIn: [null, { value: 1 }], estopCfg: { input: 1, pressed: 1 } }, { prompts: 0, on: false }],
+		[rel, "ATX, E-stop input gpIn 1, released", { relay: "atx", gpIn: [null, { value: 0 }], estopCfg: { input: 1, pressed: 1 } }, { prompts: 1, on: true, sends: "M80" }],
+		[rel, "E-stop reads 0 when pressed, pressed", { relay: "pack", gpIn: [{ value: 0 }], estopCfg: { input: 0, pressed: 0 } }, { prompts: 0, on: false }],
+		[rel, "E-stop reads 0 when pressed, released", { relay: "pack", gpIn: [{ value: 1 }], estopCfg: { input: 0, pressed: 0 } }, { prompts: 1, on: true, sends: "M42 P{global.nxtRelayID} S1" }],
+		[rel, "no E-stop input (-1), gpIn 0 reads 1", { relay: "pack", gpIn: [{ value: 1 }], estopCfg: { input: -1, pressed: 1 } }, { prompts: 1, on: true, sends: "M42 P{global.nxtRelayID} S1" }],
+		[rel, "E-stop input gpIn 1 not set up", { relay: "pack", gpIn: [{ value: 1 }], estopCfg: { input: 1, pressed: 1 } }, { prompts: 1, on: true, sends: "M42 P{global.nxtRelayID} S1", warns: true }],
+		[rel, "ATX, default E-stop input gpIn 0 not set up (estop.g with M950 J1)", { relay: "atx", gpIn: [null, { value: 0 }] }, { prompts: 1, on: true, sends: "M80", warns: true }],
+		[rel, "nxt-vars.g without the E-stop settings, gpIn 0 pressed", { relay: "pack", estop: 1, estopCfg: "undeclared" }, { prompts: 0, on: false }],
 	);
 }
 cases.push(
@@ -225,6 +246,9 @@ for (const [rel, name, setup, want] of cases) {
 		if (w.prompts !== want.prompts) failures.push(`${tag}: ${w.prompts} prompt(s), should be ${want.prompts}`);
 		if (powerOn(w) !== want.on) failures.push(`${tag}: power ${powerOn(w) ? "on" : "off"} after, should be ${want.on ? "on" : "off"}`);
 		if (want.sends && !w.sent.includes(want.sends)) failures.push(`${tag}: didn't send ${want.sends} (sent: ${w.sent.join(" | ")})`);
+		const warned = w.sent.some((c) => /^echo\b/.test(c) && /E-stop input/.test(c));
+		if (want.warns && !warned) failures.push(`${tag}: should say the E-stop input isn't set up (sent: ${w.sent.join(" | ")})`);
+		if (!want.warns && warned) failures.push(`${tag}: says the E-stop input isn't set up, but it is (or there's none)`);
 		const relayCodes = w.sent.filter((c) => /^(M80|M81|M42)\b/.test(c));
 		if (relayCodes.length > (want.sends ? 1 : 0)) failures.push(`${tag}: switched more than once: ${relayCodes.join(" | ")}`);
 	} catch (e) {
@@ -285,6 +309,32 @@ for (const p of walk(join(ROOT, "macros"))) {
 }
 for (const rel of ["macros/system/nxt-estop.g.example", "macros/system/nxt-trigger2.g.example"]) {
 	if (!existsSync(join(ROOT, rel))) failures.push(`${rel}: missing`);
+}
+
+// --- E-stop input setting (#180) ------------------------------------------------------------------
+
+/** Files under dir whose path matches re. */
+const filesUnder = (dir, re) => walk(join(ROOT, dir)).filter((p) => re.test(p));
+for (const p of [...filesUnder("macros", /\.g$/), ...filesUnder("ui/src", /\.(ts|vue)$/)]) {
+	const comment = p.endsWith(".g") ? /;.*$/ : /\/\/.*$/;
+	readFileSync(p, "utf8").split("\n").forEach((line, i) => {
+		if (/gpIn\s*(\?\.)?\s*\[\s*0\s*\]/.test(line.replace(comment, ""))) {
+			failures.push(`${relative(ROOT, p)}:${i + 1}: reads gpIn 0 for the E-stop; use nxtEstopInput / nxtEstopPressed (estopState in the UI)`);
+		}
+	});
+}
+const want = (rel, re, why) => {
+	if (!re.test(readFileSync(join(ROOT, rel), "utf8"))) failures.push(`${rel}: ${why}`);
+};
+want("ui/src/components/panels/MachineStatusPanel.vue", /estopState\(/, "the E-stop indicator must use estopState (nxtMachinePower.ts) with nxtEstopInput / nxtEstopPressed");
+want("macros/system/nxt-vars.g", /^global nxtEstopInput = 0\b/m, "must declare nxtEstopInput = 0 (nxt's example input)");
+want("macros/system/nxt-vars.g", /^global nxtEstopPressed = 1\b/m, "must declare nxtEstopPressed = 1");
+const PERSIST = "ui/src/utils/nxtUserVarsPersistence.ts";
+for (const key of ["nxtEstopInput", "nxtEstopPressed"]) {
+	want(PERSIST, new RegExp(`^  '${key}',$`, "m"), `${key} must be in the persisted keys`);
+	want(PERSIST, new RegExp(`draft\\.${key} = .*readFirmwareGlobal\\(globalVal, '${key}'\\)`), `snapshotConfigFromOm must read ${key}`);
+	want(PERSIST, new RegExp(`set global\\.${key} = \\$\\{`), `buildNxtUserVarsGcode must write ${key}`);
+	want("ui/src/components/panels/ConfigurationPanel.vue", new RegExp(`:model-value="configDraft\\.${key}"`), `Configuration must have a field for ${key}`);
 }
 
 if (failures.length) {

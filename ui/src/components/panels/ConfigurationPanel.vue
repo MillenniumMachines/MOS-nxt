@@ -1544,6 +1544,40 @@
                 />
               </v-col>
             </v-row>
+            <!-- E-stop input: Activate and M80.9 refuse while it reads pressed (#180) -->
+            <v-row>
+              <v-col cols="12" md="4">
+                <v-select
+                  :model-value="configDraft.nxtEstopInput"
+                  :items="estopInputItems"
+                  item-title="name"
+                  item-value="id"
+                  :label="$t('plugins.nxt.panels.configuration.estopInput')"
+                  :disabled="uiFrozen"
+                  @update:model-value="onConfigDraftSelect('nxtEstopInput', $event ?? 0)"
+                  :hint="estopInputHint"
+                  persistent-hint
+                />
+              </v-col>
+              <v-col cols="12" md="4">
+                <v-select
+                  :model-value="configDraft.nxtEstopPressed"
+                  :items="estopPressedItems"
+                  item-title="name"
+                  item-value="id"
+                  :label="$t('plugins.nxt.panels.configuration.estopPressed')"
+                  :disabled="uiFrozen || configDraft.nxtEstopInput < 0"
+                  @update:model-value="onConfigDraftSelect('nxtEstopPressed', $event ?? 1)"
+                  :hint="$t('plugins.nxt.panels.configuration.estopPressedHint')"
+                  persistent-hint
+                />
+              </v-col>
+            </v-row>
+            <v-alert v-if="estopDraftState === 'missing'" type="warning" density="compact" variant="outlined" class="mt-4">
+              <div class="text-caption">
+                {{ $t('plugins.nxt.panels.configuration.estopInputMissing', { id: configDraft.nxtEstopInput }) }}
+              </div>
+            </v-alert>
           </v-expansion-panel-text>
         </v-expansion-panel>
 
@@ -1897,7 +1931,7 @@ import {
   type NxtCustomEndstopRoleKey,
   type EndstopPinSelectItem
 } from '../../utils/nxtBoardManifest'
-import { machinePowerCode, machinePowerRoute, type NxtMachinePowerState } from '../../utils/nxtMachinePower'
+import { estopState, machinePowerCode, machinePowerRoute, type NxtEstopState, type NxtMachinePowerState } from '../../utils/nxtMachinePower'
 import {
   deployPlatformSysFiles,
   NXT_SYS_BOARD_TXT_DEST
@@ -2537,6 +2571,45 @@ export default defineNxtComponent({
       }
       const id = this.configDraft.nxtRelayID
       return typeof id === 'number' && id >= 0
+    },
+
+    /** The object model's gpIn inputs (E-stop input picker, #180). */
+    gpInOm(): Array<{ value?: unknown } | null> {
+      const gpIn = this.$store.state.machine.model.sensors?.gpIn
+      return Array.isArray(gpIn) ? (gpIn as Array<{ value?: unknown } | null>) : []
+    },
+
+    /** None, every gpIn the config sets up with its reading now, and the saved one if it isn't set up. */
+    estopInputItems(): Array<{ id: number; name: string }> {
+      const t = (k: string, p?: Record<string, unknown>) => String(this.$t(`plugins.nxt.panels.configuration.${k}`, p ?? {}))
+      const items = [{ id: -1, name: t('estopInputNone') }]
+      this.gpInOm.forEach((pin: { value?: unknown } | null, id: number) => {
+        if (pin != null) {
+          items.push({ id, name: t('estopInputItem', { id, value: String(pin.value ?? '?') }) })
+        }
+      })
+      const cur = this.configDraft.nxtEstopInput
+      if (cur >= 0 && !items.some((it) => it.id === cur)) {
+        items.push({ id: cur, name: t('estopInputItemMissing', { id: cur }) })
+      }
+      return items
+    },
+
+    estopPressedItems(): Array<{ id: 0 | 1; name: string }> {
+      return [
+        { id: 1, name: String(this.$t('plugins.nxt.panels.configuration.estopPressedOne')) },
+        { id: 0, name: String(this.$t('plugins.nxt.panels.configuration.estopPressedZero')) }
+      ]
+    },
+
+    estopDraftState(): NxtEstopState {
+      return estopState(this.gpInOm, this.configDraft.nxtEstopInput, this.configDraft.nxtEstopPressed)
+    },
+
+    /** What the chosen E-stop input says now, then where to find it. */
+    estopInputHint(): string {
+      const now = String(this.$t(`plugins.nxt.panels.configuration.estopNow_${this.estopDraftState}`))
+      return `${now} ${String(this.$t('plugins.nxt.panels.configuration.estopInputHint'))}`
     },
 
     machinePowerRequirementsMessage(): string {

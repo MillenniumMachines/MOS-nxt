@@ -13,8 +13,22 @@ M950 E0 C"PD_6" T1 U32                  ; RGB NeoPixel, 32 LEDs, on PD_6
 M150 E0 R255 U0 B0 P255 S32 F0          ; solid red
 
 ; --- Refuse to arm if the E-stop is currently pressed ----------------------
-; estop.g (loaded in board pack) defines the E-stop input as gpIn 0.
-if { exists(sensors.gpIn[0]) && sensors.gpIn[0].value == 1 }
+; The E-stop input is a setting (#180): gpIn nxtEstopInput reads nxtEstopPressed while the
+; E-stop is pressed, -1 for none. Defaults gpIn 0 and 1, as nxt-estop.g.example; an
+; estop.g with M950 J1, as in RRF-Configs, uses gpIn 1.
+var nxtEstopIn = 0
+if { exists(global.nxtEstopInput) && global.nxtEstopInput != null }
+    set var.nxtEstopIn = { global.nxtEstopInput }
+var nxtEstopOn = 1
+if { exists(global.nxtEstopPressed) && global.nxtEstopPressed != null }
+    set var.nxtEstopOn = { global.nxtEstopPressed }
+var nxtEstopDown = false
+if { var.nxtEstopIn >= 0 }
+    if { !exists(sensors.gpIn[var.nxtEstopIn]) }
+        echo { "nxt: E-stop input gpIn " ^ var.nxtEstopIn ^ " isn''t set up, so nxt can''t see the E-stop. Set it in Configuration (Machine Power)." }
+    else
+        set var.nxtEstopDown = { sensors.gpIn[var.nxtEstopIn].value == var.nxtEstopOn }
+if { var.nxtEstopDown }
     M150 E0 R255 U0 B0 P255 S32 F0       ; stay red
     var nxtEstopMsg = {"<b>E-STOP IS PRESSED</b><br/>Release the emergency stop, then reboot (M999) to arm the drives and VFD."}
     M291 P{var.nxtEstopMsg} R"Safety Check" S2 T0

@@ -152,6 +152,8 @@ Configure GPIO outputs from **named board pins** (Mist, Coolant, Aux, …). On S
 
 Operator-confirmed control of the motor / VFD contactor. On Scylla the contactor is on the relay output, so there is no pin to pick: when `estop.g` sets up the relay as RRF's ATX power, as the RRF-Configs Safety Net does, nxt switches it with `M80` / `M81`; otherwise it's **gpOut P5 on PD_5**, created by the board pack (`M42`). On other boards, choose the **Relay** pin here, or set up ATX power in your config. Enable **Machine Power** (`nxtFeatureMachinePower`), then arm and disarm the contactor from Status or with `M80.9` / `M81.9` ([#170](https://github.com/MillenniumMachines/MOS-nxt/issues/170)). Don't put coolant, fan or Aux roles on the relay pin.
 
+**E-stop input** is the gpIn your `estop.g` sets up for the E-stop (`M950 J…`), and **Reads when pressed** is what it reads while the E-stop is pressed: 1 with `M581 … S1`, 0 with `S0`. The list shows each gpIn with its reading now, so press the E-stop to see which one changes. Status and `M80.9` won't arm while it reads pressed. The default is gpIn 0 reading 1, as `nxt-estop.g.example`; RRF-Configs `estop.g` files that use `M950 J1` need gpIn 1. **None** turns the check off. When the input isn't set up, Configuration and Status say so ([#180](https://github.com/MillenniumMachines/MOS-nxt/issues/180)).
+
 ## Configuration Actions
 
 ### Save Configuration

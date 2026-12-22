@@ -165,6 +165,10 @@ global nxtIdleSince = 0               ; runtime: uptime(s) activity was last see
 
 ; Motor / VFD contactor relay gpOut (Scylla P5 / PD_5; gpio-role-defaults fills 5)
 global nxtRelayID = null
+; E-stop input for M80.9 / Status (#180): gpIn nxtEstopInput reads nxtEstopPressed while
+; pressed; -1 = none. gpIn 0 as nxt-estop.g.example; an estop.g with M950 J1 uses gpIn 1.
+global nxtEstopInput = 0
+global nxtEstopPressed = 1
 
 ; Aux gpOut roles (Configuration UI). Scylla labels: Aux0→nxtAux1ID, Aux1→nxtAux2ID, Aux2→nxtAux3ID
 global nxtAux1ID = null

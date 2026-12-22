@@ -113,6 +113,15 @@
                 {{ $t('plugins.nxt.panels.status.relayEstopPressed') }}
               </v-alert>
               <v-alert
+                v-else-if="estop === 'missing'"
+                type="warning"
+                density="compact"
+                variant="tonal"
+                class="mb-3"
+              >
+                {{ $t('plugins.nxt.panels.status.relayEstopMissing', { id: estopInputId }) }}
+              </v-alert>
+              <v-alert
                 v-else-if="!relayArmed"
                 type="info"
                 density="compact"
@@ -266,9 +275,12 @@
 import { defineNxtComponent } from '../base/BaseComponent.vue'
 import { readFirmwareGlobal } from '../../utils/nxtToolChangerOm'
 import {
+  estopState,
   machinePowerCode,
   machinePowerOn,
   machinePowerRoute,
+  normalizeEstopInput,
+  type NxtEstopState,
   type NxtMachinePowerRoute,
   type NxtMachinePowerState
 } from '../../utils/nxtMachinePower'
@@ -400,14 +412,23 @@ export default defineNxtComponent({
       return machinePowerOn(this.relayOmState, this.relayRoute)
     },
 
+    /** The E-stop input from Configuration, read as M80.9 reads it (#180). */
+    estop(): NxtEstopState {
+      const g = this.$store.state.machine.model.global
+      return estopState(
+        this.$store.state.machine.model.sensors?.gpIn as Array<{ value?: unknown } | null> | undefined,
+        readFirmwareGlobal(g, 'nxtEstopInput'),
+        readFirmwareGlobal(g, 'nxtEstopPressed')
+      )
+    },
+
     estopPressed(): boolean {
-      const gpIn = this.$store.state.machine.model.sensors?.gpIn as
-        | Array<{ value?: number } | null>
-        | undefined
-      if (!Array.isArray(gpIn) || gpIn.length === 0) {
-        return false
-      }
-      return gpIn[0]?.value === 1
+      return this.estop === 'pressed'
+    },
+
+    /** gpIn of the E-stop input, for the "isn't set up" warning. */
+    estopInputId(): number {
+      return normalizeEstopInput(readFirmwareGlobal(this.$store.state.machine.model.global, 'nxtEstopInput'))
     }
   },
 
