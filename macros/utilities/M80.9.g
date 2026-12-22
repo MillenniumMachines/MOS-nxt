@@ -26,7 +26,22 @@ if { !var.nxtUseAtx && !var.nxtUseGp }
     echo "nxt: No relay to switch: no ATX power port, and no gpOut at nxtRelayID — cannot arm."
     M99
 
-if { exists(sensors.gpIn[0]) && sensors.gpIn[0].value == 1 }
+; The E-stop input is a setting (#180): gpIn nxtEstopInput reads nxtEstopPressed while the
+; E-stop is pressed, -1 for none. Defaults gpIn 0 and 1, as nxt-estop.g.example; an
+; estop.g with M950 J1, as in RRF-Configs, uses gpIn 1.
+var nxtEstopIn = 0
+if { exists(global.nxtEstopInput) && global.nxtEstopInput != null }
+    set var.nxtEstopIn = { global.nxtEstopInput }
+var nxtEstopOn = 1
+if { exists(global.nxtEstopPressed) && global.nxtEstopPressed != null }
+    set var.nxtEstopOn = { global.nxtEstopPressed }
+var nxtEstopDown = false
+if { var.nxtEstopIn >= 0 }
+    if { !exists(sensors.gpIn[var.nxtEstopIn]) }
+        echo { "nxt: E-stop input gpIn " ^ var.nxtEstopIn ^ " isn''t set up, so nxt can''t see the E-stop. Set it in Configuration (Machine Power)." }
+    else
+        set var.nxtEstopDown = { sensors.gpIn[var.nxtEstopIn].value == var.nxtEstopOn }
+if { var.nxtEstopDown }
     echo "nxt: Cannot arm — E-stop is pressed."
     M99
 

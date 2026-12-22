@@ -68,6 +68,39 @@ export function machinePowerCode(route: NxtMachinePowerRoute, on: boolean): stri
   return `M42 P${route.id} S${on ? 1 : 0}`
 }
 
+/**
+ * The E-stop, read as M80.9 and nxt-relay.g read it (#180): gpIn `input` reads `pressedValue`
+ * while the E-stop is pressed. nxt-estop.g.example uses gpIn 0; an estop.g with M950 J1, as
+ * in RRF-Configs, uses gpIn 1. 'missing' when that input isn't set up; 'none' for input -1.
+ */
+export type NxtEstopState = 'pressed' | 'released' | 'missing' | 'none'
+
+/** nxtEstopInput as the macros take it: an integer, else gpIn 0. Below 0 means none. */
+export function normalizeEstopInput(v: unknown): number {
+  return typeof v === 'number' && Number.isInteger(v) ? v : 0
+}
+
+/** nxtEstopPressed as the UI keeps it: 0 or 1, else 1. */
+export function normalizeEstopPressed(v: unknown): 0 | 1 {
+  return v === 0 ? 0 : 1
+}
+
+export function estopState(
+  gpIn: ReadonlyArray<{ value?: unknown } | null | undefined> | null | undefined,
+  input: unknown,
+  pressedValue: unknown
+): NxtEstopState {
+  const id = normalizeEstopInput(input)
+  if (id < 0) {
+    return 'none'
+  }
+  const pin = Array.isArray(gpIn) ? gpIn[id] : undefined
+  if (pin == null) {
+    return 'missing'
+  }
+  return pin.value === normalizeEstopPressed(pressedValue) ? 'pressed' : 'released'
+}
+
 /** Self-test, run by dist/check-machine-power.mjs. Throws on the first failure. */
 export function runNxtMachinePowerSelfTest(): void {
   const want = (got: unknown, exp: unknown, why: string) => {
@@ -120,4 +153,21 @@ export function runNxtMachinePowerSelfTest(): void {
   want(machinePowerRoute({ ...packOff, atxPowerPort: '' }, null), null, 'empty ATX port name → none')
   want(machinePowerRoute(undefined, 5), null, 'no object model yet → none')
   want(machinePowerOn(atxOn, null), false, 'no relay is never on')
+
+  // E-stop input (#180).
+  const j1 = [null, { value: 1 }]
+  want(estopState([{ value: 1 }], 0, 1), 'pressed', 'gpIn 0 reads 1, pressed reads 1')
+  want(estopState([{ value: 0 }], 0, 1), 'released', 'gpIn 0 reads 0, pressed reads 1')
+  want(estopState(j1, 1, 1), 'pressed', 'M950 J1 config, gpIn 1 pressed')
+  want(estopState(j1, 0, 1), 'missing', 'gpIn 0 not set up (M950 J1 config)')
+  want(estopState([{ value: 0 }], 0, 0), 'pressed', 'reads 0 when pressed: 0 → pressed')
+  want(estopState([{ value: 1 }], 0, 0), 'released', 'reads 0 when pressed: 1 → released')
+  want(estopState([{ value: 1 }], -1, 1), 'none', 'input -1 → none')
+  want(estopState([{ value: 1 }], null, 1), 'pressed', 'input null → gpIn 0')
+  want(estopState([{ value: 1 }], undefined, undefined), 'pressed', 'settings not there yet → gpIn 0, reads 1')
+  want(estopState([{ value: 1 }], 0, 2), 'pressed', 'pressed value not 0 or 1 → 1')
+  want(estopState(undefined, 0, 1), 'missing', 'no gpIn in the object model → missing')
+  want(estopState([{ value: 1 }], 5, 1), 'missing', 'gpIn past the end → missing')
+  want(normalizeEstopInput(1.5), 0, 'input not an integer → 0')
+  want(normalizeEstopPressed('0'), 1, 'pressed value "0" (a string) → 1')
 }

@@ -486,7 +486,7 @@ The speed is set with `M568 F`, so it changes only while a tool is selected; wit
 Safe, operator-confirmed motor/VFD contactor control. **Requires** `global.nxtFeatureMachinePower` (Configuration → Machine Power). The relay is RRF's ATX power port when the config sets one up, as the RRF-Configs Safety Net `estop.g` does (`M81 C"relayctr"`): arm/disarm is `M80` / `M81`, OM `state.atxPower`. Otherwise it's gpOut `nxtRelayID`, as the board pack creates on a Scylla (**P5** on **PD_5**, [`gpio.g`](macros/nxt-config/board/scylla1_0_h723/gpio.g)), if that port exists: `M42 P{id} S1` / `S0`, OM `state.gpOut[].pwm` ([#170](https://github.com/MillenniumMachines/MOS-nxt/issues/170)). `M80.9` is a no-op when the feature is off; `M81.9` still drops power.
 
 **Usage:**
-- `M80.9` - Power on (with confirmation). Refuses if UEB E-stop gpIn 0 (the input in `nxt-estop.g.example`) is pressed.
+- `M80.9` - Power on (with confirmation). Refuses while the E-stop is pressed: gpIn `nxtEstopInput` reads `nxtEstopPressed` (Configuration → Machine Power; default gpIn 0 reading 1, as `nxt-estop.g.example`; -1 for none). Warns and still arms when that gpIn isn't set up ([#180](https://github.com/MillenniumMachines/MOS-nxt/issues/180)).
 - `M81.9` - Power off (with confirmation)
 
 ---
