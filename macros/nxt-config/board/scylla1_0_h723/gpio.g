@@ -122,4 +122,8 @@ else
     M950 P4 C"mist"
 
 ; Motor / VFD relay — PD_5 (aliases relay, relayctr). Not a fan.
-M950 P5 C"PD_5"
+; Not when estop.g (run before this file) has set the relay up as RRF's ATX
+; power port, as the RRF-Configs Safety Net does (M81 C"relayctr"): the pin is
+; taken then, and M80.9 / M81.9 switch it with M80 / M81 (#170).
+if { state.atxPowerPort == null }
+    M950 P5 C"PD_5"

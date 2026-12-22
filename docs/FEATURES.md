@@ -70,7 +70,7 @@ These features form the core of the new nxt system and must be implemented for t
 - [x] **Coolant pulse:** Optional per-type pulsing for mist (`M7`) and flood (`M8`); defaults 5 s ON / 25 s OFF; configured in DWC Configuration.
 - [x] **Enclosure fans (experimental):** Extraction fan and optional intake fan on gpOut outputs, on with mist or flood, power 0–100 %, optional spin-up before the coolant and run-on after `M9` (default 30 s); configured in DWC Configuration. Not yet tested with a real filter enclosure.
 - [x] **Parking (`G27`):** A critical macro for moving the machine to a safe, known position.
-- [x] **Safety Net (machine power):** Configuration flag `nxtFeatureMachinePower`, then `M80.9`/`M81.9` (or Status Activate/Deactivate) for operator-confirmed motor/VFD contactor control (Scylla gpOut P5 / `M42`; ATX `M80`/`M81` on other boards).
+- [x] **Safety Net (machine power):** Configuration flag `nxtFeatureMachinePower`, then `M80.9`/`M81.9` (or Status Activate/Deactivate) for operator-confirmed motor/VFD contactor control (ATX `M80`/`M81` when the config sets up an ATX power port, as the RRF-Configs Safety Net does; otherwise gpOut `nxtRelayID` / `M42`, P5 on a Scylla with the board pack).
 
 ---
 

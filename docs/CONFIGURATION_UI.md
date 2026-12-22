@@ -150,7 +150,7 @@ Configure GPIO outputs from **named board pins** (Mist, Coolant, Aux, …). On S
 
 ### 7. Machine Power
 
-Operator-confirmed control of the motor / VFD contactor. On Scylla the relay is **gpOut P5 on PD_5**, created by the board pack, so there is no pin to pick. On other boards, choose the **Relay** pin here. Enable **Machine Power** (`nxtFeatureMachinePower`), then arm and disarm the contactor from Status or with `M80.9` / `M81.9` (`M42`). Don't put coolant, fan or Aux roles on the relay pin.
+Operator-confirmed control of the motor / VFD contactor. On Scylla the contactor is on the relay output, so there is no pin to pick: when `estop.g` sets up the relay as RRF's ATX power, as the RRF-Configs Safety Net does, nxt switches it with `M80` / `M81`; otherwise it's **gpOut P5 on PD_5**, created by the board pack (`M42`). On other boards, choose the **Relay** pin here, or set up ATX power in your config. Enable **Machine Power** (`nxtFeatureMachinePower`), then arm and disarm the contactor from Status or with `M80.9` / `M81.9` ([#170](https://github.com/MillenniumMachines/MOS-nxt/issues/170)). Don't put coolant, fan or Aux roles on the relay pin.
 
 ## Configuration Actions
 

@@ -330,8 +330,8 @@ else
 if { global.nxtLoaded }
     if { fileexists("0:/sys/estop.g") }
         if { !fileexists("0:/sys/trigger2.g") }
-            echo "nxt: estop.g present but trigger2.g missing — copy trigger2.g.example to 0:/sys/"
+            echo "nxt: estop.g present but trigger2.g missing — copy the trigger2.g example that goes with your estop.g to 0:/sys/trigger2.g"
         elif { exists(global.nxtFeatureMachinePower) && global.nxtFeatureMachinePower }
             echo "nxt: UEB estop ready — arm motor/VFD with Status Activate or M80.9"
-    elif { fileexists("0:/sys/estop.g.example") }
-        echo "nxt: UEB estop not enabled — copy estop.g.example and trigger2.g.example to 0:/sys/"
+    elif { fileexists("0:/sys/estop.g.example") || fileexists("0:/sys/nxt-estop.g.example") }
+        echo "nxt: UEB estop not enabled — copy estop.g.example and trigger2.g.example (RRF-Configs) or nxt-estop.g.example and nxt-trigger2.g.example (board pack) to estop.g and trigger2.g"

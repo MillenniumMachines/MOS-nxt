@@ -1897,6 +1897,7 @@ import {
   type NxtCustomEndstopRoleKey,
   type EndstopPinSelectItem
 } from '../../utils/nxtBoardManifest'
+import { machinePowerCode, machinePowerRoute, type NxtMachinePowerState } from '../../utils/nxtMachinePower'
 import {
   deployPlatformSysFiles,
   NXT_SYS_BOARD_TXT_DEST
@@ -2528,6 +2529,10 @@ export default defineNxtComponent({
 
     machinePowerRequirementsMet(): boolean {
       if (this.boardHasAtxMotorRelay) {
+        return true
+      }
+      // An ATX power port from the config (estop.g's M81 C"…"), switched with M80 / M81 (#170).
+      if (machinePowerRoute(this.$store.state.machine.model.state as NxtMachinePowerState, null) != null) {
         return true
       }
       const id = this.configDraft.nxtRelayID
@@ -3564,8 +3569,20 @@ export default defineNxtComponent({
       this.configDraft.nxtBoardPackExpectedEntry = nxtBoardPackRelPath(plat, sn, volt)
       if (boardHasAtxMotorRelay(sn)) {
         const relayIdx = boardMotorRelayGpOutIndex(sn)
-        if (this.configDraft.nxtRelayID == null && relayIdx != null) {
-          this.configDraft.nxtRelayID = relayIdx
+        const omState = this.$store.state.machine.model.state as NxtMachinePowerState | undefined
+        const atx = omState?.atxPowerPort != null && omState.atxPowerPort !== ''
+        if (!atx) {
+          if (this.configDraft.nxtRelayID == null && relayIdx != null) {
+            this.configDraft.nxtRelayID = relayIdx
+          }
+        } else if (
+          relayIdx != null &&
+          this.configDraft.nxtRelayID === relayIdx &&
+          omState?.gpOut?.[relayIdx] == null
+        ) {
+          // estop.g set the relay up as RRF's ATX power port (RRF-Configs Safety Net), so
+          // there's no gpOut on it: drop the default Save used to fill in (#170).
+          this.configDraft.nxtRelayID = null
         }
         const fans = this.configDraft.nxtBoardFanPins
         if (fans != null && fans.some((p: string) => String(p).toLowerCase() === 'relay')) {
@@ -3885,17 +3902,12 @@ export default defineNxtComponent({
     async dropMachinePowerSilent(): Promise<void> {
       const draftId = this.configDraft.nxtRelayID
       const omId = readFirmwareGlobal(this.$store.state.machine.model.global, 'nxtRelayID')
-      const id =
-        typeof draftId === 'number' && draftId >= 0
-          ? draftId
-          : typeof omId === 'number' && omId >= 0
-            ? omId
-            : null
+      const id = typeof draftId === 'number' && draftId >= 0 ? draftId : omId
+      // ATX power port, else gpOut nxtRelayID if it exists, as M81.9 (#170).
+      const route = machinePowerRoute(this.$store.state.machine.model.state as NxtMachinePowerState, id)
       try {
-        if (id != null) {
-          await this.sendCode(`M42 P${id} S0`)
-        } else {
-          await this.sendCode('M81')
+        if (route != null) {
+          await this.sendCode(machinePowerCode(route, false))
         }
       } catch (e: unknown) {
         console.error('nxt: drop machine power failed', e)

@@ -1,5 +1,7 @@
-; Example: UEB emergency-stop reaction (copy to 0:/sys/trigger2.g).
-; Fired by M581 in estop.g when the E-stop is pressed.
+; Example: UEB emergency-stop reaction (copy to 0:/sys/trigger2.g), paired
+; with nxt-estop.g.example. Fired by M581 in estop.g when the E-stop is pressed.
+; For a relay set up as RRF's ATX power port (RRF-Configs Safety Net), use that
+; config's trigger2.g.example instead: M42 P5 doesn't switch it.
 ;
 ; Order matters: drop relay FIRST so that releasing the E-stop cannot
 ; re-energise the drives without a fresh safety check, set the light red

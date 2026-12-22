@@ -93,7 +93,7 @@
       "extractRunOnSec": "Run-on after coolant off (seconds)",
       "extractRunOnSecHint": "Clears the enclosure. Default 30",
       "coolantRelayReserved": "The relay output switches the motor / VFD contactor (see Machine Power), so it can't be used for coolant or fans.",
-      "atxMotorRelayInfo": "On this board the motor / VFD contactor is wired to the relay output (P5), so there is no pin to pick. Turn the feature on with the switch above, then switch the power from the Status tab, or with M80.9 / M81.9 in the console.",
+      "atxMotorRelayInfo": "On this board the motor / VFD contactor is wired to the relay output, so there is no pin to pick. If your estop.g sets the relay up as ATX power (M81), as the RRF-Configs Safety Net does, nxt switches it with M80 / M81. Otherwise it's output P5 from the board pack. Turn the feature on with the switch above, then switch the power from the Status tab, or with M80.9 / M81.9 in the console.",
       "machinePowerSection": "Machine Power",
       "featureMachinePower": "Enable Machine Power Feature",
       "featureMachinePowerHint": "When enabled, Status can arm and disarm the motor/VFD contactor. Save Configuration to persist.",

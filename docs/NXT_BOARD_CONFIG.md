@@ -149,30 +149,36 @@ After create, [`gpio-role-defaults.g`](../macros/nxt-config/board/scylla1_0_h723
 Every Scylla motor pack creates the relay in [`gpio.g`](../macros/nxt-config/board/scylla1_0_h723/gpio.g):
 
 ```gcode
-M950 P5 C"PD_5"
+if { state.atxPowerPort == null }
+    M950 P5 C"PD_5"
 ```
 
-That is the onboard coil (`PD_5`, aliases `relay` / `relayctr`). It stays OFF until Status Activate (UI confirm → `M42 P5 S1`) or console [`M80.9`](../macros/utilities/M80.9.g). Do **not** also `M81 C"relay"` — RRF cannot share the pin with ATX.
+That is the onboard coil (`PD_5`, aliases `relay` / `relayctr`). It stays OFF until Status Activate (UI confirm → `M42 P5 S1`) or console [`M80.9`](../macros/utilities/M80.9.g).
+
+The pack runs `estop.g` before `gpio.g`. When `estop.g` has set up the relay as RRF's ATX power port, as the RRF-Configs Safety Net does (`M81 C"relayctr"`), RRF can't share the pin: `gpio.g` skips P5, `gpio-role-defaults.g` leaves `nxtRelayID` alone, and nxt switches the relay with `M80` / `M81` ([#170](https://github.com/MillenniumMachines/MOS-nxt/issues/170)).
 
 ### UEB contact relay (optional)
 
-For machines with a **Universal Electronics Box** contact relay on the Scylla **relay** pin, nxt ships a three-file safety stack on top of board gpOut P5. UEB is an enclosure name; pin role is always Scylla P5 / PD_5.
+For machines with a **Universal Electronics Box** contact relay on the Scylla **relay** pin. UEB is an enclosure name; the pin is always Scylla PD_5. There are two E-stop setups:
+
+- **RRF-Configs Safety Net:** the `estop.g.example` and `trigger2.g.example` that come with an RRF-Configs config set up the relay as ATX power (`M81 C"relayctr"`), and `trigger2.g` runs `M81 M112`. Use them with that config, with or without the board pack.
+- **Board pack relay (gpOut P5):** nxt ships the three files below. Its examples are named `nxt-*` so they don't replace the RRF-Configs files when the plugin is installed.
 
 | Shipped template | Deploy to SD | Role |
 |------------------|--------------|------|
-| [`estop.g.example`](../macros/system/estop.g.example) | `0:/sys/estop.g` | E-stop contact 2 on `^PC6` → gpIn 0; `M581` fires trigger 2 |
-| [`trigger2.g.example`](../macros/system/trigger2.g.example) | `0:/sys/trigger2.g` | `M42 P5 S0`, red LED, `M112` |
+| [`nxt-estop.g.example`](../macros/system/nxt-estop.g.example) | `0:/sys/estop.g` | E-stop contact 2 on `^PC6` → gpIn 0; `M581` fires trigger 2 |
+| [`nxt-trigger2.g.example`](../macros/system/nxt-trigger2.g.example) | `0:/sys/trigger2.g` | `M42 P5 S0`, red LED, `M112` |
 | [`nxt-relay.g`](../macros/system/nxt-relay.g) | *(plugin sys — no copy)* | Optional manual `M98`; **not** run from boot |
 
-**Deploy:** copy both `.example` files to `0:/sys/`, verify `echo {sensors.gpIn[0].value}` (released = 0, pressed = 1), test E-stop **before** first motion. If you already copied `trigger2.g`, **replace it** — a leftover `M81` will not drop the coil. Reboot loads `estop.g` in the board pack (before gpio), then gpio P5. Boot echoes a UEB hint when Machine Power is on; it does **not** open a Safety Check dialog.
+**Deploy:** copy `nxt-estop.g.example` to `0:/sys/estop.g` and `nxt-trigger2.g.example` to `0:/sys/trigger2.g`, verify `echo {sensors.gpIn[0].value}` (released = 0, pressed = 1), test E-stop **before** first motion. If your `trigger2.g` came from RRF-Configs, **replace it** too — its `M81` doesn't switch gpOut P5. Reboot loads `estop.g` in the board pack (before gpio), then gpio P5. Boot echoes a UEB hint when Machine Power is on; it does **not** open a Safety Check dialog.
 
 **Do not block boot with M291 under `nxt.g`:** a blocking dialog keeps `config.g` → `nxt.g` open on the SD so DSF cannot overwrite `nxt.g` (same class of issue as an open forever-loop `daemon.g`). Arm only after boot returns.
 
-**Runtime:** Enable **Machine Power** in Configuration (`nxtFeatureMachinePower`). After boot returns, the Status tab opens a **Vue** confirm once when the contactor is off; **Activate** sends `M42 P{nxtRelayID} S1` (or `M80` on ATX boards) — not `M80.9`, so M291/M292 races cannot block arming and `nxt.g` stays free to update. Status **Deactivate** uses the same pattern with `M42 … S0` / `M81`. Console / CAM can still use [`M80.9`](../macros/utilities/M80.9.g) / [`M81.9`](../macros/utilities/M81.9.g).
+**Runtime:** Enable **Machine Power** in Configuration (`nxtFeatureMachinePower`). After boot returns, the Status tab opens a **Vue** confirm once when the contactor is off; **Activate** sends `M80` when there's an ATX power port, otherwise `M42 P{nxtRelayID} S1` when that gpOut exists — not `M80.9`, so M291/M292 races cannot block arming and `nxt.g` stays free to update. Status **Deactivate** uses the same pattern with `M81` / `M42 … S0`. Console / CAM can still use [`M80.9`](../macros/utilities/M80.9.g) / [`M81.9`](../macros/utilities/M81.9.g).
 
-`M80.9` refuses if the feature is off or gpIn 0 is pressed. DWC’s built-in ATX panel does **not** appear (no `state.atxPowerPort`).
+`M80.9` refuses if the feature is off or gpIn 0 is pressed. gpIn 0 is the input in `nxt-estop.g.example`; the RRF-Configs `estop.g` uses gpIn 1, which `M80.9` doesn't check. With the board pack relay, DWC’s built-in ATX panel does **not** appear (no `state.atxPowerPort`).
 
-Configuration reserves coolant/aux when `nxtRelayID` is set. Save may persist `nxtRelayID=5`; gpio-role-defaults fills 5 when still null.
+Configuration reserves coolant/aux when `nxtRelayID` is set or there's an ATX power port. Without an ATX power port, Save fills in `nxtRelayID=5` on a Scylla and gpio-role-defaults fills 5 when still null. With one, Save clears a 5 it filled in before.
 
 **Fans:** `global.nxtBoardFanPins` lists aliases created as `M950 F` instead of `M950 P`. Default when null: always **`aux1`** (PA_5, any motor voltage — matches the UEB wiring guide; change to `aux0` in Configuration if your fan is on PA_4). Persist as a CSV string (`"aux0"` / `"mist,aux1"`); explicit none is `""`. Legacy single-pin vectors still work at boot. Hold-to-test uses `M106` for fan-mode pins and `M42` for gpOut roles — **not** the motor relay.
 
