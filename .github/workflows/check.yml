@@ -329,6 +329,15 @@ jobs:
       - name: Check the switches don't wait for what Calibration measures (#190)
         run: node dist/check-probe-first-setup.mjs
 
+  file-list-pages:
+    name: DWC can list the System folder
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check folder lists are asked for in small pages (#189)
+        run: node dist/check-file-list-pages.mjs
+
   dwc-build-pin:
     name: DWC build pin alignment
     runs-on: ubuntu-latest

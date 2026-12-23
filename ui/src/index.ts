@@ -23,6 +23,7 @@
 import { registerRoute, registerPluginMessages, registerLayout } from '@/plugins'
 import { registerPluginCache, registerPluginData, PluginDataType } from './compat/dwcStore'
 import { defaultNxtCalSessionPluginData } from './utils/nxtCalSession'
+import { installNxtFileListPatch } from './utils/nxtPatchFileList'
 import { installNxtM292NoWaitPatch } from './utils/nxtPatchM292NoWait'
 import i18n from '@/i18n'
 
@@ -50,6 +51,9 @@ function registerNxtSideEffects(): void {
     // Before routes/UI: stock MessageBoxDialog awaits M292; standalone PollConnector
     // never gets matching replies — force noWait (DWC 3.6 workaround, not in 3.7).
     installNxtM292NoWaitPatch()
+
+    // RRF refuses some full-size folder lists, 0:/sys among them: ask for small pages (#189).
+    installNxtFileListPatch()
 
     registerPluginMessages('nxt', { en })
 
