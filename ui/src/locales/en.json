@@ -103,6 +103,7 @@
       "featureOn": "On",
       "featureOff": "Off",
       "featureNeedsSetup": "Needs setup",
+      "featureNotMeasured": "On, not measured yet",
       "outputsSection": "Output pin roles",
       "outputRelay": "Relay (motor / VFD)",
       "outputRelayHint": "The pin that switches the motor / VFD contactor",
@@ -326,7 +327,7 @@
       },
       "step0": {
         "title": "0. Setup",
-        "nothing": "The touch probe and toolsetter are off, so there's nothing to set up here. Steps 2 to 4 need the touch probe."
+        "nothing": "The touch probe and toolsetter are off, so there's nothing to set up here. If you have them, turn them on in Configuration first. Steps 2 to 4 need the touch probe."
       },
       "backlash": {
         "title": "1. Backlash (indicator, optional)",

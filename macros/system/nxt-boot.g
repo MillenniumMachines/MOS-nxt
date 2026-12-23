@@ -42,9 +42,9 @@ if { exists(global.nxtReservedFrom) }
 
 if { global.nxtFeatureTouchProbe && (!exists(global.nxtDeltaMachine) || global.nxtDeltaMachine == null) }
     set global.nxtConfigPending = true
-    set global.nxtError = "Touch probe enabled but nxtDeltaMachine is not set — calibrate static datum in Configuration"
+    set global.nxtError = "The touch probe is on, but its datum is not set. Run datum setup in Calibration, step 0."
     set global.nxtBootOk = true
-    echo "nxt: configuration incomplete (touch probe datum missing) — use DWC Configuration panel"
+    echo "nxt: configuration incomplete (touch probe datum missing) — use Calibration, step 0"
     M99
 
 ; --- All checks passed ---

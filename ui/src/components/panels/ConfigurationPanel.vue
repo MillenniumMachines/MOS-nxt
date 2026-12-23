@@ -785,7 +785,7 @@
               <v-icon class="mr-2">mdi-target</v-icon>
               <strong>Touch Probe Configuration</strong>
               <v-spacer />
-              <v-chip v-bind="featureChip(configDraft.nxtFeatureTouchProbe, touchProbeRequirementsMet)" size="small" variant="tonal" class="mr-3" />
+              <v-chip v-bind="featureChip(configDraft.nxtFeatureTouchProbe, touchProbeRequirementsMet, touchProbeMeasured)" size="small" variant="tonal" class="mr-3" />
             </div>
           </v-expansion-panel-title>
           <v-expansion-panel-text>
@@ -802,8 +802,8 @@
                   class="mt-0"
                 >
                   <template v-slot:prepend>
-                    <v-icon :color="touchProbeRequirementsMet ? 'success' : 'warning'">
-                      {{ touchProbeRequirementsMet ? 'mdi-check-circle' : 'mdi-alert-circle' }}
+                    <v-icon :color="touchProbeRequirementsMet && touchProbeMeasured ? 'success' : 'warning'">
+                      {{ touchProbeRequirementsMet && touchProbeMeasured ? 'mdi-check-circle' : 'mdi-alert-circle' }}
                     </v-icon>
                   </template>
                 </v-switch>
@@ -958,7 +958,7 @@
               <v-icon class="mr-2">mdi-wrench</v-icon>
               <strong>Toolsetter Configuration</strong>
               <v-spacer />
-              <v-chip v-bind="featureChip(configDraft.nxtFeatureToolSetter, toolSetterRequirementsMet)" size="small" variant="tonal" class="mr-3" />
+              <v-chip v-bind="featureChip(configDraft.nxtFeatureToolSetter, toolSetterRequirementsMet, toolSetterMeasured)" size="small" variant="tonal" class="mr-3" />
             </div>
           </v-expansion-panel-title>
           <v-expansion-panel-text>
@@ -975,8 +975,8 @@
                   class="mt-0"
                 >
                   <template v-slot:prepend>
-                    <v-icon :color="toolSetterRequirementsMet ? 'success' : 'warning'">
-                      {{ toolSetterRequirementsMet ? 'mdi-check-circle' : 'mdi-alert-circle' }}
+                    <v-icon :color="toolSetterRequirementsMet && toolSetterMeasured ? 'success' : 'warning'">
+                      {{ toolSetterRequirementsMet && toolSetterMeasured ? 'mdi-check-circle' : 'mdi-alert-circle' }}
                     </v-icon>
                   </template>
                 </v-switch>
@@ -1932,6 +1932,7 @@ import {
   type EndstopPinSelectItem
 } from '../../utils/nxtBoardManifest'
 import { estopState, machinePowerCode, machinePowerRoute, type NxtEstopState, type NxtMachinePowerState } from '../../utils/nxtMachinePower'
+import { probeDeflectionIsSet, toolSetterSetup, touchProbeSetup } from '../../utils/nxtProbeFeatureSetup'
 import {
   deployPlatformSysFiles,
   NXT_SYS_BOARD_TXT_DEST
@@ -1966,7 +1967,6 @@ import {
   carryCalibrationFromOm,
   readConfigNumber,
   formatPersistedStringVector,
-  isFactoryZeroDeflection,
   type NxtUserConfigDraft
 } from '../../utils/nxtUserVarsPersistence'
 import {
@@ -2273,16 +2273,13 @@ export default defineNxtComponent({
       return this.configDraft.nxtSpindleDecelSec
     },
 
-    /**
-     * Check if touch probe requirements are met
-     */
+    /** What the switch needs. The deflection isn't part of it: Calibration measures it with the probe on (#190). */
     touchProbeRequirementsMet(): boolean {
-      const d = this.configDraft
-      return (
-        d.nxtTouchProbeID !== null &&
-        d.nxtProbeTipRadius !== null && d.nxtProbeTipRadius !== 0 &&
-        this.probeDeflectionConfigured
-      )
+      return touchProbeSetup(this.configDraft).canTurnOn
+    },
+
+    touchProbeMeasured(): boolean {
+      return touchProbeSetup(this.configDraft).measured
     },
 
     tipRadiusLooksLikeDiameter(): boolean {
@@ -2304,17 +2301,7 @@ export default defineNxtComponent({
     },
 
     probeDeflectionConfigured(): boolean {
-      const d = this.configDraft.nxtProbeDeflection
-      if (
-        d == null ||
-        d.length < 3 ||
-        !Number.isFinite(d[0]) ||
-        !Number.isFinite(d[1]) ||
-        !Number.isFinite(d[2])
-      ) {
-        return false
-      }
-      return !isFactoryZeroDeflection(d)
+      return probeDeflectionIsSet(this.configDraft.nxtProbeDeflection)
     },
 
     probeDeflectionX(): number | null {
@@ -2336,14 +2323,7 @@ export default defineNxtComponent({
      * Get touch probe requirements message
      */
     touchProbeRequirementsMessage(): string {
-      if (this.touchProbeRequirementsMet) {
-        return 'Setup complete'
-      }
-      const missing = []
-      if (this.configDraft.nxtTouchProbeID === null) missing.push('probe sensor')
-      if (this.configDraft.nxtProbeTipRadius === null || this.configDraft.nxtProbeTipRadius === 0) missing.push('tip radius')
-      if (!this.probeDeflectionConfigured) missing.push('deflection X and Y')
-      return `Needs: ${missing.join(', ')}`
+      return touchProbeSetup(this.configDraft).hint
     },
     /** Live OM probe row for the selected touch-probe sensor index. */
     selectedTouchProbeOm() {
@@ -2490,33 +2470,20 @@ export default defineNxtComponent({
       return `Probe ${id}: reading ${probeReadingText(probe)}, threshold ${probe.threshold ?? '—'}`
     },
 
-    /**
-     * Check if tool setter requirements are met
-     */
+    /** What the switch needs. The position isn't part of it: M5016 measures it with the toolsetter on (#190). */
     toolSetterRequirementsMet(): boolean {
-      const pos = this.configDraft.nxtToolSetterPos
-      return (
-        this.configDraft.nxtToolSetterID !== null &&
-        pos !== null &&
-        Array.isArray(pos) &&
-        pos.length === 3
-      )
+      return toolSetterSetup(this.configDraft).canTurnOn
+    },
+
+    toolSetterMeasured(): boolean {
+      return toolSetterSetup(this.configDraft).measured
     },
 
     /**
      * Get tool setter requirements message
      */
     toolSetterRequirementsMessage(): string {
-      if (this.toolSetterRequirementsMet) {
-        return 'Setup complete'
-      }
-      const missing = []
-      if (this.configDraft.nxtToolSetterID === null) missing.push('toolsetter sensor')
-      const pos = this.configDraft.nxtToolSetterPos
-      if (!pos || !Array.isArray(pos) || pos.length !== 3) {
-        missing.push('position')
-      }
-      return `Needs: ${missing.join(', ')}`
+      return toolSetterSetup(this.configDraft).hint
     },
 
     /**
@@ -3018,10 +2985,13 @@ export default defineNxtComponent({
      * Header chip for a feature section: On, Off, or Needs setup while its sensor or output
      * isn't set (also when it is switched on but the setup was since cleared).
      */
-    featureChip(on: boolean, ready: boolean): { text: string; color: string | undefined } {
+    featureChip(on: boolean, ready: boolean, measured = true): { text: string; color: string | undefined } {
       const t = (key: string) => String(this.$t(`plugins.nxt.panels.configuration.${key}`))
       if (!ready) {
         return { text: t('featureNeedsSetup'), color: 'warning' }
+      }
+      if (on && !measured) {
+        return { text: t('featureNotMeasured'), color: 'warning' }
       }
       return on ? { text: t('featureOn'), color: 'success' } : { text: t('featureOff'), color: undefined }
     },
@@ -4029,16 +3999,6 @@ export default defineNxtComponent({
         if (!this.rgbHardwareConfigured) {
           this.configDraft.nxtFeatureRgbLight = false
         }
-        if (
-          this.configDraft.nxtFeatureTouchProbe &&
-          !this.probeDeflectionConfigured
-        ) {
-          this.showStatus(
-            'Touch probe on. Measure the probe deflection before you save: in Calibration, the 1-2-3 block in position 1.',
-            'error'
-          )
-          return
-        }
         if (this.isCustomPlatform) {
           const errs = validateCustomMachineDraft(this.configDraft)
           if (errs.length) {
@@ -4077,8 +4037,13 @@ export default defineNxtComponent({
             dir
           })}`
         }
+        // Saving is fine before the deflection is measured: M4006 stops jobs until it is (#190).
+        const next =
+          this.configDraft.nxtFeatureTouchProbe && !this.probeDeflectionConfigured
+            ? " Next, measure the probe deflection in Calibration: jobs don't start until it's measured."
+            : ''
         this.showStatus(
-          `Configuration saved to ${result.userVarsPath} (board pack load: ${result.bootMode}).${extra} Restart the machine to apply board changes.`,
+          `Configuration saved to ${result.userVarsPath} (board pack load: ${result.bootMode}).${extra} Restart the machine to apply board changes.${next}`,
           'success'
         )
       } catch (error: any) {

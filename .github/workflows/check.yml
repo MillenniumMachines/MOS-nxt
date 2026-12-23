@@ -320,6 +320,15 @@ jobs:
       - name: Check M80.9 / M81.9 / Status use an ATX relay, and the board pack leaves it alone (#170)
         run: node dist/check-machine-power.mjs
 
+  probe-first-setup:
+    name: Touch probe and toolsetter setup on a new install
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the switches don't wait for what Calibration measures (#190)
+        run: node dist/check-probe-first-setup.mjs
+
   dwc-build-pin:
     name: DWC build pin alignment
     runs-on: ubuntu-latest
