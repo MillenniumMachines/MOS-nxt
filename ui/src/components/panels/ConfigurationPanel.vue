@@ -3929,8 +3929,13 @@ export default defineNxtComponent({
           this.sendCode(c)
         )
         ;(this.configDraft as Record<string, unknown>)[key] = value
-        if (key === 'nxtFeatureMachinePower' && !value) {
-          await this.dropMachinePowerSilent()
+        if (key === 'nxtFeatureMachinePower') {
+          if (value) {
+            // Its power state can say on while the relay is off: start from off, as after a restart (#188).
+            await this.sendCode('M98 P"nxt-power-boot.g"')
+          } else {
+            await this.dropMachinePowerSilent()
+          }
         }
         this.showStatus(
           `${featureName(key)} turned ${value ? 'on' : 'off'}. Save Configuration to keep it.`,

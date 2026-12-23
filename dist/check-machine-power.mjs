@@ -27,6 +27,14 @@
  *   - nothing in macros/ or ui/src reads gpIn 0 for the E-stop itself (the examples aside), and
  *     the Status panel uses estopState (nxtMachinePower.ts);
  *   - nxt-vars.g declares both settings, Configuration edits them and Save writes them.
+ *
+ * Power starts off (#188): on TeamGloomy builds RRF's ATX state starts as on whatever the relay
+ * does, so M80.9 said "already on" after a start. Checks that:
+ *   - nxt-power-boot.g sets it to off with Machine Power on, on STM32 boards only, and never
+ *     turns power on;
+ *   - after it, M80.9 asks and turns the power on;
+ *   - nxt.g runs it once, on its first run after a start, after user-vars; Configuration runs it
+ *     when Machine Power is turned on.
  */
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { spawnSync } from "node:child_process";
@@ -121,7 +129,7 @@ function evaluate(expr, w, v) {
 		const x = f();
 		return x !== undefined && x !== null;
 	};
-	return Function("state", "sensors", "g", "v", "w", "ex", `return (${js});`)(w.om.state, w.om.sensors, g, v, w, ex);
+	return Function("state", "sensors", "boards", "g", "v", "w", "ex", `return (${js});`)(w.om.state, w.om.sensors, w.om.boards, g, v, w, ex);
 }
 
 function command(code, w, v) {
@@ -175,7 +183,7 @@ function macro(rel, w) {
  * A machine. relay: "atx" (RRF-Configs Safety Net on relayctr, no gpOut 5), "pack"
  * (board pack gpOut 5) or "none" (no ATX, no gpOut 5).
  */
-function machine({ relay, on = false, relayId = 5, feature = true, estop = 0, input = 0, gpIn, estopCfg = { input: 0, pressed: 1 } }) {
+function machine({ firmware = "RepRapFirmware for STM32H7 based Boards", relay, on = false, relayId = 5, feature = true, estop = 0, input = 0, gpIn, estopCfg = { input: 0, pressed: 1 } }) {
 	const gpOut = [null, { pwm: 0 }, null, null, { pwm: 0 }];
 	if (relay === "pack") gpOut[5] = { pwm: on ? 1 : 0 };
 	const g = { nxtFeatureMachinePower: feature };
@@ -191,6 +199,7 @@ function machine({ relay, on = false, relayId = 5, feature = true, estop = 0, in
 			// gpIn 0 (J0) is the default E-stop input, as nxt-estop.g.example. Cases for an
 			// estop.g with M950 J1 pass gpIn.
 			sensors: { gpIn: gpIn ?? [{ value: estop }] },
+			boards: [{ firmwareName: firmware }],
 		},
 		g,
 		input,
@@ -239,6 +248,17 @@ cases.push(
 	[DISARM, "ATX on, Machine Power off in Configuration", { relay: "atx", on: true, feature: false }, { prompts: 1, on: false, sends: "M81" }],
 );
 
+const BOOT = "macros/system/nxt-power-boot.g";
+cases.push(
+	[BOOT, "ATX state on after a start", { relay: "atx", on: true }, { prompts: 0, on: false, sends: "M81" }],
+	[BOOT, "STM32F4 board", { relay: "atx", on: true, firmware: "RepRapFirmware for STM32F4 based Boards" }, { prompts: 0, on: false, sends: "M81" }],
+	[BOOT, "ATX state already off (estop.g with a plain M81)", { relay: "atx" }, { prompts: 0, on: false }],
+	[BOOT, "Machine Power off in Configuration", { relay: "atx", on: true, feature: false }, { prompts: 0, on: true }],
+	[BOOT, "Duet board: the state is the pin's", { relay: "atx", on: true, firmware: "RepRapFirmware for Duet 3 MB6HC" }, { prompts: 0, on: true }],
+	[BOOT, "board pack relay", { relay: "pack", on: true }, { prompts: 0, on: true }],
+	[BOOT, "no relay", { relay: "none" }, { prompts: 0, on: false }],
+);
+
 for (const [rel, name, setup, want] of cases) {
 	const tag = `${rel.split("/").pop()}: ${name}`;
 	try {
@@ -254,6 +274,26 @@ for (const [rel, name, setup, want] of cases) {
 	} catch (e) {
 		failures.push(`${tag}: ${e.message}`);
 	}
+}
+
+// --- Power starts off (#188) ---------------------------------------------------------------------
+
+{
+	// A start with an older estop.g: the state says on. M80.9 has to ask, and turn it on.
+	const w = macro(BOOT, machine({ relay: "atx", on: true }));
+	macro("macros/utilities/M80.9.g", w);
+	if (w.prompts !== 1 || !powerOn(w)) failures.push(`after a start, M80.9 should ask and turn the power on (${w.prompts} prompt(s), power ${powerOn(w) ? "on" : "off"})`);
+
+	const src = readFileSync(join(ROOT, "macros/system/nxt.g"), "utf8");
+	const call = src.indexOf('M98 P"nxt-power-boot.g"');
+	if (call < 0) failures.push("nxt.g: doesn't run nxt-power-boot.g");
+	else {
+		if (!/if \{ var\.nxtFirstRun \}\n    M98 P"nxt-power-boot\.g"/.test(src)) failures.push("nxt.g: must run nxt-power-boot.g only on its first run after a start");
+		if (src.indexOf("var nxtFirstRun = { !exists(global.nxtVarsLoaded) }") > src.indexOf("global nxtVarsLoaded=true")) failures.push("nxt.g: nxtFirstRun must be set before nxtVarsLoaded");
+		if (call < src.lastIndexOf('M98 P"nxt-user-vars.g"')) failures.push("nxt.g: nxt-power-boot.g must run after nxt-user-vars.g, which has the Machine Power setting");
+	}
+	const conf = readFileSync(join(ROOT, "ui/src/components/panels/ConfigurationPanel.vue"), "utf8");
+	if (!conf.includes(`'M98 P"nxt-power-boot.g"'`)) failures.push("ConfigurationPanel.vue: must run nxt-power-boot.g when Machine Power is turned on");
 }
 
 // --- Board pack: leave an ATX relay alone ------------------------------------------------------
