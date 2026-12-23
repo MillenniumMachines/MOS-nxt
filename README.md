@@ -89,7 +89,7 @@ The release notes list every merged pull request. These are the changes that nee
 
 ## Information for Advanced users and Developers
 
-The information contained here is for advanced users who want to understand further how nxt works, and what it is capable of. There is no nxt user manual on the Millennium Machines docs site yet; until there is, this README and the [docs](docs/) folder are the reference.
+The information contained here is for advanced users who want to understand further how nxt works, and what it is capable of. Installing nxt and setting it up for the first time are covered on the [docs site](https://millenniummachines.github.io/docs/nxt/). For everything else, this README and the [docs](docs/) folder are the reference.
 
 ### Notes
 
@@ -178,7 +178,7 @@ nxt needs RepRapFirmware and Duet Web Control 3.7.1 (see [Notes](#notes)). There
 
 ### From an RRF-Configs zip
 
-For the Milo V1.5 LDO kit and the Milo and Miley V2.0 on an LDO Scylla. The [RRF-Configs](https://github.com/MillenniumMachines/RRF-Configs/releases) zip for your machine has RRF 3.7.1, DWC 3.7.1, nxt and a complete machine config: you extract it to an SD card and boot. Follow [Installing nxt](https://millenniummachines.github.io/docs/nxt/install/) on the docs site.
+For the Milo V1.5 LDO kit and the Milo and Miley V2.0, all on a BTT Scylla V1.0. The [RRF-Configs](https://github.com/MillenniumMachines/RRF-Configs/releases) zip for your machine has RRF 3.7.1, DWC 3.7.1, nxt and a complete machine config: you extract it to an SD card and boot. Follow [Installing nxt](https://millenniummachines.github.io/docs/nxt/install/) on the docs site. The zips have nxt from [v23.12.26-prerelease](https://github.com/MillenniumMachines/RRF-Configs/releases/tag/v23.12.26-prerelease) on; older releases, including the one marked Latest for now, have MillenniumOS.
 
 The zip's config sets up the board and the machine, so in nxt's Configuration leave **Pack load preference** Off, and don't use **Apply platform sys files**. When you set the platform, nxt asks whether to apply that platform's homing and sys files: choose Cancel.
 
@@ -195,15 +195,25 @@ For other machines, or a config you look after yourself. Before you start, the m
 1. **Download** the `nxt-vX.X.X.zip` package.
 2. In Duet Web Control, navigate to **Settings → Plugins**.
 3. Click **Install Plugin** and upload the ZIP. Start the plugin once installed. When you install over an earlier nxt version, DWC may show `Error: Failed to delete 0:/sys/daemon.install`. You can ignore it: the install still completes ([#103](https://github.com/MillenniumMachines/MOS-nxt/issues/103)).
-4. Open `0:/sys/config.g` in the System Directory and add `M98 P"nxt.g"` at the end. If it runs `mos.g`, remove that line (see [Upgrading from MillenniumOS](#upgrading-from-millenniumos)).
+4. Open `0:/sys/config.g` (in DWC: **Files → Explorer**, the `sys` folder) and add `M98 P"nxt.g"` at the end. If it runs `mos.g`, remove that line (see [Upgrading from MillenniumOS](#upgrading-from-millenniumos)).
 5. Run `M999` to restart the board and load nxt.
-6. In **Configuration**, set up the machine (platform, touch probe, toolsetter, spindle, outputs) and **Save**. Leave **Pack load preference** Off. When you change the platform, nxt asks whether to apply that platform's homing and sys files: choose Cancel, as they would replace your own `home*.g` and `board.txt`.
+6. In **Configuration**, set up the machine (platform, touch probe, toolsetter, spindle, outputs) and **Save**. Leave **Pack load preference** Off. When you change the platform, nxt asks whether to apply that platform's homing and sys files: choose Cancel, as they would replace your own `home*.g` and `board.txt`. For the RGB light, your config has to set up the LED strip first (`M950 E0`), for example `M950 E0 C"PD_6"` for a strip on the Scylla's RGB header.
 7. Optional tuning: the plugin installs `0:/sys/nxt-user-overrides.g.example`; copy it to `nxt-user-overrides.g` to override globals last in `nxt.g` before `global.nxtLoaded` is set (probe repeatability, etc.).
 8. For CAM, download the zip for your CAM program from the same release: `nxt-vX.X.X-freecad-post.zip` ([FreeCAD post](post-processors/freecad/README.md)) or `nxt-vX.X.X-fusion-post.zip` ([Fusion post](post-processors/fusion-360/README.md)). Each has the post and its machine files.
 
 #### Letting nxt set up the board and machine (packs)
 
-nxt also has board and machine packs for the Milo and Miley on a Scylla. At every boot they set up the pins, drivers, motor currents, fans, outputs, probes, travel and endstops, in place of those parts of `config.g`: an option for a machine whose config is old or hand-edited. Starting from the steps above, keep only the network setup in `config.g` before `M98 P"nxt.g"`. Then in Configuration set the **Platform** and **Motor supply**, set **Pack load preference** to Auto, **Save**, use **Apply platform sys files** (it copies the platform's `home*.g` and the board's `board.txt` to `0:/sys/`), and restart. See [NXT_BOARD_CONFIG.md](docs/NXT_BOARD_CONFIG.md) and [NXT_BOARD_HOMING.md](docs/NXT_BOARD_HOMING.md).
+nxt also has board and machine packs for the Milo and Miley on a Scylla. At every boot they set up the pins, drivers, motor currents, fans, outputs, probes, travel and endstops, in place of those parts of `config.g`: an option for a machine whose config is old or hand-edited.
+
+Back up `0:/sys` and follow the steps above. Then do these without restarting in between:
+
+1. Put your network setup in `0:/sys/network.g`. The packs load that file, and without it they put the board on its own WiFi network.
+2. In Configuration, set the **Platform** and **Motor supply**, set **Pack load preference** to Auto, and **Save**.
+3. Use **Apply platform sys files**. It copies the platform's `home*.g` and the board's `board.txt` to `0:/sys/`. If your Scylla has TeamGloomy's ESP32 WiFi/Ethernet adapter, change `wifi.moduleType` in that `board.txt` to `esp32eth`.
+4. Take everything except `M98 P"nxt.g"` out of `config.g`. The packs also load your `estop.g`, `toolsetter.g`, `touchprobe.g` and `user-config.g`, if you have them.
+5. Restart, and check the endstops, homing directions and travel again before you use the machine.
+
+See [NXT_BOARD_CONFIG.md](docs/NXT_BOARD_CONFIG.md) and [NXT_BOARD_HOMING.md](docs/NXT_BOARD_HOMING.md).
 
 ## DWC Plugin Development
 
