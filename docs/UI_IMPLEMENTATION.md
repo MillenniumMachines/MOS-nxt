@@ -81,6 +81,8 @@ RRF does not yet return matching per-request G-code replies ([RRF #925](https://
 
 Duet fixed this on **DWC 3.6 only** (`M292` with `noWait: true`) and did not port it to 3.7+. nxt restores that workaround at plugin load via [`ui/src/utils/nxtPatchM292NoWait.ts`](../ui/src/utils/nxtPatchM292NoWait.ts) (wraps Pinia `machineStore.sendCode` so every `M292` is fire-and-forget). Kits do not need a custom DWC `www` build or an SBC for multi-prompt macros (M5016, tool-change S4, etc.).
 
+nxt also has DWC list folders in pages of 40 files on a standalone board ([`ui/src/utils/nxtPatchFileList.ts`](../ui/src/utils/nxtPatchFileList.ts)). Without a limit, RRF 3.7.1 fills all its output buffers and answers 503 when a page ends on a file with a short name, so `0:/sys` often didn't open in **Files → Explorer** ([#189](https://github.com/MillenniumMachines/MOS-nxt/issues/189)).
+
 Full code map (3.6 commit `d02661dd` vs 3.7 gap, PollConnector hang path, upstream one-liner): [DWC_M292_NOWAIT.md](DWC_M292_NOWAIT.md).
 ## Configuration UI Details
 

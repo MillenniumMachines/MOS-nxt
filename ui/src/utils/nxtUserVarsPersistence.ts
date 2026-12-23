@@ -5,6 +5,7 @@ import { normalizeSpindleType } from './nxtSpindleType'
 import { NXT_PROBE_TOOL_ID } from './nxtProbeToolId'
 import { migrateLegacyBoardKitKey, migratePlatformProfileId, nxtBoardPackRelPath } from './nxtBoardManifest'
 import { readFirmwareGlobal } from './nxtToolChangerOm'
+import { normalizeEstopInput, normalizeEstopPressed } from './nxtMachinePower'
 import {
   formatCalAxisVector,
   formatCalNumberVector,
@@ -63,6 +64,10 @@ export type NxtUserConfigDraft = {
   nxtCoolantPulseOnSec: number
   nxtCoolantPulseOffSec: number
   nxtRelayID: number | null
+  /** E-stop input for Machine Power (#180): gpIn index, -1 for none. */
+  nxtEstopInput: number
+  /** What that gpIn reads while the E-stop is pressed. */
+  nxtEstopPressed: 0 | 1
   nxtAux1ID: number | null
   nxtAux2ID: number | null
   nxtAux3ID: number | null
@@ -172,6 +177,8 @@ export const NXT_USER_VARS_PERSISTED_KEYS = [
   'nxtCoolantPulseOnSec',
   'nxtCoolantPulseOffSec',
   'nxtRelayID',
+  'nxtEstopInput',
+  'nxtEstopPressed',
   'nxtAux1ID',
   'nxtAux2ID',
   'nxtAux3ID',
@@ -491,12 +498,12 @@ export function emptyConfigDraft(): NxtUserConfigDraft {
     nxtSpindleDecelSec: null,
     nxtSpindleType: null,
     nxtTouchProbeID: null,
-    nxtTouchProbeInvert: true,
+    nxtTouchProbeInvert: false,
     nxtProbeTipRadius: null,
     nxtProbeDeflection: null,
     nxtProbeDeflectionBasis: null,
     nxtToolSetterID: null,
-    nxtToolSetterInvert: false,
+    nxtToolSetterInvert: true,
     nxtToolSetterPos: null,
     nxtToolSetterV2: false,
     nxtToolSetterRefDir: 0,
@@ -509,6 +516,8 @@ export function emptyConfigDraft(): NxtUserConfigDraft {
     nxtCoolantPulseOnSec: 5,
     nxtCoolantPulseOffSec: 25,
     nxtRelayID: null,
+    nxtEstopInput: 0,
+    nxtEstopPressed: 1,
     nxtAux1ID: null,
     nxtAux2ID: null,
     nxtAux3ID: null,
@@ -636,14 +645,14 @@ export function snapshotConfigFromOm(globalVal: unknown): NxtUserConfigDraft {
   draft.nxtTouchProbeID = readConfigNumber(readFirmwareGlobal(globalVal, 'nxtTouchProbeID'))
   {
     const inv = readFirmwareGlobal(globalVal, 'nxtTouchProbeInvert')
-    draft.nxtTouchProbeInvert = inv === undefined ? true : readConfigBool(inv)
+    draft.nxtTouchProbeInvert = inv === undefined ? false : readConfigBool(inv)
   }
   draft.nxtProbeTipRadius = readConfigNumber(readFirmwareGlobal(globalVal, 'nxtProbeTipRadius'))
   draft.nxtProbeDeflection = readConfigDeflectionXY(readFirmwareGlobal(globalVal, 'nxtProbeDeflection'))
   draft.nxtToolSetterID = readConfigNumber(readFirmwareGlobal(globalVal, 'nxtToolSetterID'))
   {
     const inv = readFirmwareGlobal(globalVal, 'nxtToolSetterInvert')
-    draft.nxtToolSetterInvert = inv === undefined ? false : readConfigBool(inv)
+    draft.nxtToolSetterInvert = inv === undefined ? true : readConfigBool(inv)
   }
   draft.nxtToolSetterPos = readConfigVector(readFirmwareGlobal(globalVal, 'nxtToolSetterPos'))
   draft.nxtToolSetterV2 = readConfigBool(readFirmwareGlobal(globalVal, 'nxtToolSetterV2'))
@@ -665,6 +674,8 @@ export function snapshotConfigFromOm(globalVal: unknown): NxtUserConfigDraft {
   const pulseOff = readConfigNumber(readFirmwareGlobal(globalVal, 'nxtCoolantPulseOffSec'))
   draft.nxtCoolantPulseOffSec = pulseOff !== null && pulseOff >= 1 ? pulseOff : 25
   draft.nxtRelayID = readConfigNumber(readFirmwareGlobal(globalVal, 'nxtRelayID'))
+  draft.nxtEstopInput = normalizeEstopInput(readFirmwareGlobal(globalVal, 'nxtEstopInput'))
+  draft.nxtEstopPressed = normalizeEstopPressed(readFirmwareGlobal(globalVal, 'nxtEstopPressed'))
   draft.nxtAux1ID = readConfigNumber(readFirmwareGlobal(globalVal, 'nxtAux1ID'))
   draft.nxtAux2ID = readConfigNumber(readFirmwareGlobal(globalVal, 'nxtAux2ID'))
   draft.nxtAux3ID = readConfigNumber(readFirmwareGlobal(globalVal, 'nxtAux3ID'))
@@ -1079,6 +1090,8 @@ export function buildNxtUserVarsGcode(config: NxtUserConfigDraft): string {
     `set global.nxtCoolantPulseOnSec = ${Math.max(1, config.nxtCoolantPulseOnSec ?? 5)}`,
     `set global.nxtCoolantPulseOffSec = ${Math.max(1, config.nxtCoolantPulseOffSec ?? 25)}`,
     ...(relayIdLine != null ? [relayIdLine] : []),
+    `set global.nxtEstopInput = ${normalizeEstopInput(config.nxtEstopInput)}`,
+    `set global.nxtEstopPressed = ${normalizeEstopPressed(config.nxtEstopPressed)}`,
     `set global.nxtAux1ID = ${formatPersistedNumber(config.nxtAux1ID)}`,
     ...(config.nxtAux2ID != null
       ? [`set global.nxtAux2ID = ${formatPersistedNumber(config.nxtAux2ID)}`]

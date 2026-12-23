@@ -3,7 +3,8 @@
 ; Preferred: aux0=0 aux1=1 aux2=2 coolant=3 mist=4 relay=5
 ; UI maps: Aux0→nxtAux1ID, Aux1→nxtAux2ID, Aux2→nxtAux3ID
 ; Aux0–2 are 24V rails; default tool fan is aux1 (any motor voltage).
-; Motor/VFD relay is gpOut P5 (PD_5) — nxtRelayID when still null.
+; Motor/VFD relay is gpOut P5 (PD_5) — nxtRelayID when still null, unless the
+; relay is RRF's ATX power port (estop.g).
 ;
 ; Fan membership must match gpio.g (CSV / scalar / legacy single-pin vectors; no []).
 ; Local vars mist/coolant/aux* mean "created as M950 F" for that alias.
@@ -113,7 +114,9 @@ if { !var.mist }
     elif { global.nxtCoolantMistID == null }
         set global.nxtCoolantMistID = 4
 
-if { !exists(global.nxtRelayID) }
-    global nxtRelayID = 5
-elif { global.nxtRelayID == null }
-    set global.nxtRelayID = 5
+; Not with an ATX relay (estop.g, RRF-Configs Safety Net): gpio.g made no P5 then.
+if { state.atxPowerPort == null }
+    if { !exists(global.nxtRelayID) }
+        global nxtRelayID = 5
+    elif { global.nxtRelayID == null }
+        set global.nxtRelayID = 5

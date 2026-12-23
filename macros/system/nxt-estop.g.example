@@ -1,6 +1,13 @@
-; Example: UEB emergency-stop input (Universal Electronics Box / Scylla).
-; Copy to 0:/sys/estop.g and pair with trigger2.g (from trigger2.g.example).
-; Board pack loads estop.g before gpio.g; nxt.g runs nxt-relay.g when both exist.
+; Example: UEB emergency-stop input (Universal Electronics Box / Scylla), for
+; nxt's board pack, which sets up the relay as gpOut P5.
+; Copy to 0:/sys/estop.g and pair with trigger2.g (from nxt-trigger2.g.example).
+; Board pack loads estop.g before gpio.g.
+;
+; A config from RRF-Configs has its own estop.g.example and trigger2.g.example
+; (Safety Net), which set up the relay as RRF's ATX power port instead (M81).
+; Use those with that config, with or without the board pack: nxt switches
+; either relay (M80.9 / M81.9). nxt ships its examples as nxt-*.example so
+; they don't replace them (#170).
 ;
 ; SAFETY-CRITICAL. The E-stop has two NC contacts:
 ;   - Contact 1 is in series with the 24V to the contactor (with the relay,

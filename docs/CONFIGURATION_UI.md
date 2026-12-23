@@ -16,6 +16,8 @@ The nxt Configuration UI is a comprehensive web-based interface that replaces th
 
 Each feature section (Touch Probe, Toolsetter, Outputs: Coolant and Fans, Machine Power, Fourth Axis, Tool Changer, RGB / Work Light) starts with its **Enable** switch. The section header shows whether the feature is **On**, **Off** or **Needs setup**. Needs setup means a required sensor or output isn't set yet: the switch is greyed out and the hint under it says what's missing.
 
+The touch probe's deflection and the toolsetter's position are measured in Calibration with the switches on, so the switches don't wait for them. Until they're measured, the header shows **On, not measured yet**. You can save in between: jobs don't start until the deflection is measured (`M4006`), and a tool change without a toolsetter position has you set Z by hand (`G37.1`).
+
 **Changes are applied immediately** to the object model when toggled. **Save Configuration** keeps them after a restart.
 
 ### 2. Spindle Configuration
@@ -32,7 +34,7 @@ Configure your CNC spindle parameters:
 **Usage Notes:**
 - Spindle ID should match your RRF configuration
 - **VFD run inputs** shows only for a spindle with a direction / reverse pin, and not when ArborCTL is live (it runs the VFD over RS-485, so the run inputs aren't used). It can only be changed while the spindle is stopped. It applies at once and is kept as `nxtSpindleType` when you **Save**; `nxt.g` re-applies it after the board pack (`nxt-spindle-type-apply.g`), for machines with or without pack loading. Choose **Forward + Reverse** for a VFD wired with separate FOR and REV run inputs: with Enable + Direction, `M4` turns both inputs on and the VFD shows REV but doesn't run, with no error (#29).
-- Acceleration/deceleration times are the full wait ceiling for M3.9/M4.9/M5.9 (and the VFD ramp when Apply pushes `J`/`K`). Boot default is **10 s**. With ArborCTL, those macros return as soon as the VFD reports ready/stopped, and `M5.9` keeps waiting past the deceleration time while the VFD is still slowing down (up to 3 times; it says so, and the time should then be raised). If it doesn't, `M3.9`/`M4.9` stop the job and `M5.9` asks you to confirm the spindle has stopped (see GCODE.md). When ArborCTL firmware is live, Configuration disables hold-to-measure and shows the VFD ramp; **VFD Apply** persists `nxtSpindleAccelSec` / `nxtSpindleDecelSec`.
+- Acceleration/deceleration times are the full wait ceiling for M3.9/M4.9/M5.9 (and the VFD ramp when Apply pushes `J`/`K`). Boot default is **10 s**. With ArborCTL, those macros use ArborCTL's ramp times, return as soon as the VFD reports ready/stopped (a reading from 3 daemon passes after the command), and `M5.9` keeps waiting past the deceleration time while the VFD is still slowing down (up to 3 times; it says so, and the time should then be raised). If it doesn't, `M3.9`/`M4.9` stop the job and `M5.9` asks you to confirm the spindle has stopped (see GCODE.md). When ArborCTL firmware is live, Configuration disables hold-to-measure and shows the VFD ramp; **VFD Apply** persists `nxtSpindleAccelSec` / `nxtSpindleDecelSec`.
 - With ArborCTL + RS485 VFD: keep `arborctlDaemonEnabled` **true** (it is paused only during plugin ZIP updates). Prefer **`M3.9` / `M4.9` / `M5.9`** over plain `M3`/`M5` so nxt waits on `arborVFDStatus` and stops the job if ArborCTL can't reach the VFD. Plain `M3` only updates RRF spindle OM; the daemon must be running for the drive to spin. Huanyang: after Apply, confirm keypad **`PD001=2`** and **`PD002=2`**, then power-cycle the VFD.
 
 ### 3. Touch Probe Configuration
@@ -67,7 +69,7 @@ Configure your toolsetter (for automatic tool length measurement):
 
 #### Pin polarity at boot
 
-Ticking or unticking **Invert pin** sends `M558` at once and saves `nxtTouchProbeInvert` / `nxtToolSetterInvert`. At boot, the board pack's `touchprobe.g` and `toolsetter.g` apply them, unless:
+Ticking or unticking **Invert pin** sends `M558` at once and saves `nxtTouchProbeInvert` / `nxtToolSetterInvert`. Until saved, they're off for the touch probe and on for the toolsetter, as in the RRF-Configs Scylla configs. At boot, the board pack's `touchprobe.g` and `toolsetter.g` apply them, unless:
 
 - `0:/sys/touchprobe.g` or `0:/sys/toolsetter.g` exists (a MillenniumOS migration always has `toolsetter.g`). The pack runs that file instead, so the pin is set there. Edit the pin in the file, or delete the file to use the setting.
 - The board pack isn't loaded (Pack load preference Off). The machine config sets the pins.
@@ -83,7 +85,7 @@ Select the machine platform and board pack that match your hardware. Platforms a
 | **Platform** | e.g. `v1.5`, `v1.6`, `v2.0-milo`, `v2.0-miley`, or `custom` — sets `global.nxtPlatformProfile` |
 | **Board profile** | Override `global.nxtBoardShortNameOverride` or leave Auto (first board in object model) |
 | **Motor supply (Scylla)** | Required for Scylla packs: `24` or `48` V variant |
-| **Apply platform sys files** | Uploads `homeall.g`, `homex.g`, `homey.g`, `homez.g` (and `homea.g` when present) from `nxt-config/machine/<profile>/` to `0:/sys/` (deploy-only, not boot). Home all order: Z → A if present → X+Y |
+| **Apply platform sys files** | Uploads `homeall.g`, `homex.g`, `homey.g`, `homez.g` (and `homea.g` when present) from `nxt-config/machine/<profile>/` to `0:/sys/` (deploy-only, not boot), and the board pack's `board.txt`. A file there whose content changes is first copied to `0:/sys/nxt-backup/<date>_<time>/`. With Pack load preference Off, the confirm warns that the files are probably the machine's own. The result, with the backup folder, shows under the button; if a file can't be read, nothing is written. Home all order: Z → A if present → X+Y |
 | **Save Configuration** | Writes `nxt-user-vars.g` (expected pack path as a comment) and syncs bootstrap sentinels |
 
 The boot and board-file details are under **Advanced: boot and board files**, collapsed by default:
@@ -150,7 +152,9 @@ Configure GPIO outputs from **named board pins** (Mist, Coolant, Aux, …). On S
 
 ### 7. Machine Power
 
-Operator-confirmed control of the motor / VFD contactor. On Scylla the relay is **gpOut P5 on PD_5**, created by the board pack, so there is no pin to pick. On other boards, choose the **Relay** pin here. Enable **Machine Power** (`nxtFeatureMachinePower`), then arm and disarm the contactor from Status or with `M80.9` / `M81.9` (`M42`). Don't put coolant, fan or Aux roles on the relay pin.
+Operator-confirmed control of the motor / VFD contactor. On Scylla the contactor is on the relay output, so there is no pin to pick: when `estop.g` sets up the relay as RRF's ATX power, as the RRF-Configs Safety Net does, nxt switches it with `M80` / `M81`; otherwise it's **gpOut P5 on PD_5**, created by the board pack (`M42`). On other boards, choose the **Relay** pin here, or set up ATX power in your config. Enable **Machine Power** (`nxtFeatureMachinePower`), then arm and disarm the contactor from Status or with `M80.9` / `M81.9` ([#170](https://github.com/MillenniumMachines/MOS-nxt/issues/170)). Don't put coolant, fan or Aux roles on the relay pin.
+
+**E-stop input** is the gpIn your `estop.g` sets up for the E-stop (`M950 J…`), and **Reads when pressed** is what it reads while the E-stop is pressed: 1 with `M581 … S1`, 0 with `S0`. The list shows each gpIn with its reading now, so press the E-stop to see which one changes. Status and `M80.9` won't arm while it reads pressed. The default is gpIn 0 reading 1, as `nxt-estop.g.example`; RRF-Configs `estop.g` files that use `M950 J1` need gpIn 1. **None** turns the check off. When the input isn't set up, Configuration and Status say so ([#180](https://github.com/MillenniumMachines/MOS-nxt/issues/180)).
 
 ## Configuration Actions
 

@@ -125,6 +125,8 @@ echo "Checking M98 must not invoke numbered M####/G#### macros..."
 node "${ROOT}/dist/check-m98-numbered-meta.mjs" || exit 1
 echo "Checking ArborCTL runs without its dispatcher hooks..."
 node "${ROOT}/dist/check-arborctl-fallback.mjs" || exit 1
+echo "Checking the VFD tab never sends a 0 Hz maximum to the VFD..."
+node "${ROOT}/dist/check-vfd-spindle-limits.mjs" || exit 1
 echo "Checking M6520 axis flags must be X1/Y1/Z1/A1 (not bare X)..."
 node "${ROOT}/dist/check-m6520-axis-flags.mjs" || exit 1
 echo "Checking no dynamic G{/M{ command numbers (T{ only)..."
@@ -135,6 +137,10 @@ echo "Checking RRF caret-as-power misuse..."
 node "${ROOT}/dist/check-rrf-caret-power.mjs" || exit 1
 echo "Checking probe pin polarity at boot..."
 node "${ROOT}/dist/check-probe-pin-polarity.mjs" || exit 1
+echo "Checking Apply platform sys files backs up what it replaces..."
+node "${ROOT}/dist/check-sys-deploy-backup.mjs" || exit 1
+echo "Checking board and machine packs match RRF-Configs..."
+node "${ROOT}/dist/check-pack-values.mjs" || exit 1
 echo "Checking G6512 single-axis call contract..."
 node "${ROOT}/dist/check-g6512-axis-contract.mjs" || exit 1
 echo "Checking G6512 deflection math..."

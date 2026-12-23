@@ -55,11 +55,13 @@ Select any value in the table to type one you measured another way, for example 
 
 ## Step 0: Setup
 
+Turn on the touch probe and the toolsetter in Configuration first: datum setup needs both on. They don't need a deflection or a position yet, that's what Calibration measures.
+
 With the touch probe or the toolsetter on, a checklist shows what's ready. Red items stop datum setup or Enable Probe until they're fixed; amber items are warnings.
 
 1. **Run datum setup (`M5016`)** if the datum isn't set. The toolsetter and the reference surface are measured; see [TOOLSETTING.md](TOOLSETTING.md).
 2. **Enable Probe**: the machine raises Z to its maximum and loads the probe tool. After loading, the probe is measured on the reference surface (`G6511`).
-3. **Save datum** keeps the datum. (It's saved with the calibration too.)
+3. **Save datum** keeps the datum. (It's saved with the calibration too.) You can do this before the deflection is measured.
 
 Steps 2 to 4 need the probe loaded and the datum set; their buttons stay disabled until then.
 
@@ -177,7 +179,7 @@ The card shows the old and new Z steps/mm. The same 0.02% "no change needed" rul
 3. **Check the probe's repeatability** (`M6523 B0 C10`): 10 touches on the reference surface; the range should be 0.01 mm or less, the rating of common probes. From the console, `M6523 B1 C10` does the same on the toolsetter. See [GCODE.md](../GCODE.md#m6523-probe-cycle-output-calibration-repeatability).
 4. **Save.** Saved values are applied at every start, over the values in `config.g` (see [Saving](#saving)).
 
-Save waits while the touch probe is on and the deflection is unset or out of date.
+Save calibration waits while the touch probe is on and the deflection is unset or out of date. Step 0's Save datum only waits for one that's out of date.
 
 The panel keeps its measurements while you switch tabs. A Save clears them.
 

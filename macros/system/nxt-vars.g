@@ -24,10 +24,11 @@ global nxtProbeToolID = 49 ; Touch probe RRF slot (T49)
 ; Legacy SD may still `set` it — boot clears/syncs only if it already exists.
 global nxtTouchProbeID = 0             ; The ID of the touch probe sensor
 global nxtToolSetterID = 1             ; The ID of the tool setter sensor
-; Active-low invert for M558 C"…" (`!` prefix). Touch probe NC typical = true.
-; Board pack touchprobe.g / toolsetter.g read these at boot (Scylla setter PE_7 not inverted → false).
-global nxtTouchProbeInvert = true
-global nxtToolSetterInvert = false
+; Active-low invert for M558 C"…" (`!` prefix). Defaults as the RRF-Configs Scylla
+; configs: touch probe PE_15 not inverted, toolsetter !PE_7.
+; Board pack touchprobe.g / toolsetter.g read these at boot.
+global nxtTouchProbeInvert = false
+global nxtToolSetterInvert = true
 global nxtError = null               ; Stores the last error message
 global nxtLoaded = false              ; Tracks if nxt has loaded successfully
 global nxtBootOk = false              ; Boot checks passed; nxt.g sets nxtLoaded after overrides
@@ -150,7 +151,7 @@ global nxtMaintLastTime = 0                           ; last sampled uptime (s) 
 global nxtMaintPrimed = false                         ; false until the first sample is taken
 global nxtMaintTick = 0                               ; active-tick counter for periodic persist
 global nxtMaintPersistEvery = 60                      ; periodic-save backstop: this many ACTIVE ticks
-global nxtMaintWasActive = false                      ; tracks active->idle edge to save at burst end
+global nxtMaintActiveAt = -1                          ; uptime (s) of the last active tick; -1 once saved after it
 
 ; Coolant / mister runtime (maintenance reminder for reservoir refill / nozzle clean)
 global nxtCoolantRuntime = 0          ; accumulated coolant-on seconds
@@ -164,6 +165,10 @@ global nxtIdleSince = 0               ; runtime: uptime(s) activity was last see
 
 ; Motor / VFD contactor relay gpOut (Scylla P5 / PD_5; gpio-role-defaults fills 5)
 global nxtRelayID = null
+; E-stop input for M80.9 / Status (#180): gpIn nxtEstopInput reads nxtEstopPressed while
+; pressed; -1 = none. gpIn 0 as nxt-estop.g.example; an estop.g with M950 J1 uses gpIn 1.
+global nxtEstopInput = 0
+global nxtEstopPressed = 1
 
 ; Aux gpOut roles (Configuration UI). Scylla labels: Aux0→nxtAux1ID, Aux1→nxtAux2ID, Aux2→nxtAux3ID
 global nxtAux1ID = null
@@ -202,6 +207,9 @@ global nxtDaemonEnabled = true ; Enable macros/system/daemon.g background loop
 global nxtDaemonInterval = 250 ; Minimum milliseconds between daemon iterations
 ; Packed fileexists cache: bit0=plugin-init, bit1=plugin-daemon, bit2=tools-reload
 global nxtDaemonHooks = 0
+; Runtime: daemon passes so far, counted after ArborCTL's poll (nxt-daemon.g). M3.9 /
+; M4.9 / M5.9 wait for a reading ArborCTL took after their command (#182).
+global nxtDaemonPasses = 0
 
 ; --- Spindle Control ---
 ; Idempotent: must exist before nxt-user-vars.g set (do not bare-declare after a mid-file abort).

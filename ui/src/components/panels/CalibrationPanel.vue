@@ -187,7 +187,7 @@
                     variant="tonal"
                     :disabled="uiFrozen || !isConnected || !deltaMachineSet || busy != null"
                     :loading="saving"
-                    @click="saveCalibration"
+                    @click="saveDatum"
                   >
                     {{ t('saveDatum') }}
                   </v-btn>
@@ -2008,6 +2008,18 @@ export default defineNxtComponent({
         this.session.openStep = '2'
         return
       }
+      await this.saveFromMachine()
+    },
+    /** Step 0's Save. The datum comes before the deflection, so it only waits for one that's out of date (#190). */
+    async saveDatum() {
+      if (this.touchProbeReady && this.basisState === 'stale') {
+        this.show(this.t('saveBlockedStale'), 'error')
+        this.session.openStep = '2'
+        return
+      }
+      await this.saveFromMachine()
+    },
+    async saveFromMachine() {
       this.saving = true
       try {
         // The deflection's basis and the block sizes come with the OM snapshot.

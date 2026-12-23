@@ -19,19 +19,29 @@ nxt-config/
       entry.g                 Machine motion chain (no homing at boot)
       movement.g, limits.g, general.g, network-default.g, steps.g
       drives-dir.g, endstops.g   Stock Milo: M569 dirs + M574 min/max (after board)
+      motors.g                v1.5, v2.0-milo, v2.0-miley: M906 / M917 / M84 (after board)
       drives-overlay.g, endstops.g, steps.g   Custom stubs → nxt-user-custom/
       homeall.g, homex.g, …   Deploy-only → 0:/sys/
       sys-deploy-manifest.txt
 ```
 
-**Ownership:** Board packs own controller **pins**, sense resistors, `M584`/`M350`/`M906`. Stock machine packs own XYZ **driver direction** (`drives-dir.g`) and endstop **min/max** (`endstops.g`, re-issuing `M574` with board pins). Custom regenerates full overlays under `0:/sys/nxt-user-custom/`.
+**Ownership:** Board packs own controller **pins**, sense resistors, `M584`/`M350`, and default `M906`/`M917`. Stock machine packs own XYZ **driver direction** (`drives-dir.g`), endstop **min/max** (`endstops.g`, re-issuing `M574` with board pins), and, for `v1.5`, `v2.0-milo` and `v2.0-miley`, motor currents (`motors.g`). The `v1.5`, `v2.0-milo` and `v2.0-miley` packs use the values of the matching RRF-Configs Scylla config (travel, homing speeds, segmentation, motors, fan, probes); `dist/check-pack-values.mjs` checks them. Custom regenerates full overlays under `0:/sys/nxt-user-custom/`.
 Build-time manifest: `dist/generate-nxt-config-manifest.mjs` → `ui/src/generated/nxtConfigManifest.json`.
 
-## Motor idle (mill vs printer)
+## Motor current, standstill and idle
 
-Scylla [`motor-24v/drives.g`](../macros/nxt-config/board/scylla1_0_h723/motor-24v/drives.g) and [`motor-48v/drives.g`](../macros/nxt-config/board/scylla1_0_h723/motor-48v/drives.g) use **`M906 … I100`** (idle current stays at 100% of run current) and **`M917 X10 Y10 Z50`**. Do **not** use **`M84 S0`** / **`M906 T0`** — RRF 3.5.1+ rejects those as “value must be greater than zero”; they never meant “always hold”. Printer-style **`M84 S30`** plus default **`I30`** and **`M917 Z10`** drops holding torque after the idle timeout; gravity-loaded mill Z (8 mm lead, 2:1) can then settle a fraction of a millimetre. nxt idle actions only dim RGB / drop the E-bay fan (`nxtIdleAfter`); they do not jog Z. A already uses mill-sane hold in [`axis-a.g`](../macros/nxt-config/board/scylla1_0_h723/axis-a.g) (`M906 A3500 I100`, `M917 A90`).
+The Scylla [`motor-24v/drives.g`](../macros/nxt-config/board/scylla1_0_h723/motor-24v/drives.g) and [`motor-48v/drives.g`](../macros/nxt-config/board/scylla1_0_h723/motor-48v/drives.g) set **`M906 X2800 Y2800 Z2800 I100`** and **`M917 X10 Y10 Z50`**, the defaults for `v1.6` and `custom`. The `v1.5`, `v2.0-milo` and `v2.0-miley` machine packs then set their own in `motors.g`:
 
-Repo-only current/idle changes do not move live motors until the board pack reloads. Operators already on SD must **re-deploy the board pack** (or paste **`M906 X3000 Y3000 Z3000 I100`** and **`M917 X10 Y10 Z50`** into `0:/sys/` and **M999**). If Z still creeps with motors holding, it is mechanical (leadscrew/coupler), not current.
+| Machine | Run current (`M906`) | Standstill (`M917`) | After the idle timeout (`M84 S30`) |
+|---------|----------------------|---------------------|------------------------------------|
+| `v1.5` | 2800 mA | X10 Y10 Z10 | 30% of run current (`I30`, RRF's default) |
+| `v2.0-milo`, `v2.0-miley` | 2800 mA | X10 Y10 Z50 | No drop (`I100`) |
+
+The run current is the motors' rating. RRF's `M906` value is the peak current, which is what a stepper's rated current compares with. Every motor in the Milo BOMs is a 2.8 A NEMA 23: on V2.0, a 56 mm motor on X and a longer one on Y and Z; on v1.5, 56 mm motors such as the LDO-57STH56-2804AC in LDO's kit. LDO's V2 kit has 3.0 A motors (LDO-57STH81-3004AC) on Y and Z, so 2800 mA suits it too. `dist/check-pack-values.mjs` fails on any X, Y or Z current above 2800 mA in the packs. Standstill and idle are those of the RRF-Configs configs, except Z50 and `I100` on V2.0.
+
+Standstill current applies a fraction of a second after an axis stops; the idle current applies once no axis has moved for the `M84` timeout. `I100` keeps the run current: with the default 30%, a gravity-loaded mill Z (8 mm lead) can settle a fraction of a millimetre after the timeout. Do **not** use **`M84 S0`** / **`M906 T0`**: RRF 3.5.1+ rejects those as "value must be greater than zero"; they never meant "always hold". RRF has one idle setting for all axes, so the machine pack's `I` also applies to an A axis ([`axis-a.g`](../macros/nxt-config/board/scylla1_0_h723/axis-a.g) sets `M906 A3500 I100` and `M917 A90`, and runs before the machine pack). nxt idle actions only dim RGB / drop the E-bay fan (`nxtIdleAfter`); they do not jog Z.
+
+Pack changes reach the motors at the next restart after the plugin update installs them. If Z still creeps with motors holding, it is mechanical (leadscrew/coupler), not current.
 
 | Machine | Homing deploy | Boards (shared) |
 |---------|---------------|-----------------|
@@ -115,7 +125,7 @@ Machine must exist on SD: `0:/sys/nxt-config/machine/<id>/OVERVIEW.txt`.
 
 Each board ships `pinmap.json` (`assigned` + `free`) with human-readable labels from RRF pin names (e.g. Scylla `mist`, `coolant`, `aux0`–`aux2`, `probe`, `tool`; relay is **assigned gpOut P5**, not a free picker pin).
 
-**Scylla probes:** pack `entry.g` loads toolsetter K1 (`PE_7`) and touch probe K0 (`PE_15`, P5) from voltage-specific `toolsetter.g` / `touchprobe.g`, unless overridden by `0:/sys/toolsetter.g` or `0:/sys/touchprobe.g`. Their polarity follows `nxtToolSetterInvert` and `nxtTouchProbeInvert` (Configuration → Invert pin); an override file sets its own.
+**Scylla probes:** pack `entry.g` loads toolsetter K1 (`PE_7`) and touch probe K0 (`PE_15`, P5) from voltage-specific `toolsetter.g` / `touchprobe.g`, unless overridden by `0:/sys/toolsetter.g` or `0:/sys/touchprobe.g`. Their polarity follows `nxtToolSetterInvert` and `nxtTouchProbeInvert` (Configuration → Invert pin), by default `!PE_7` and `PE_15` as in RRF-Configs; an override file sets its own. Speeds are nxt's: `F200:50` for both (touch probe `H2 … F200:50`). RRF-Configs' toolsetter has `F800:400`.
 
 Configuration dropdowns list **free** named pins (Mist, Coolant, Aux, Probe, Toolsetter). Pins already assigned to another role or selected as **fans** are shown **disabled**. Clear a select to unassign. The motor/VFD relay pin is **not** in the gpOut picker — it is board-assigned gpOut P5 (see below).
 
@@ -139,30 +149,38 @@ After create, [`gpio-role-defaults.g`](../macros/nxt-config/board/scylla1_0_h723
 Every Scylla motor pack creates the relay in [`gpio.g`](../macros/nxt-config/board/scylla1_0_h723/gpio.g):
 
 ```gcode
-M950 P5 C"PD_5"
+if { state.atxPowerPort == null }
+    M950 P5 C"PD_5"
 ```
 
-That is the onboard coil (`PD_5`, aliases `relay` / `relayctr`). It stays OFF until Status Activate (UI confirm → `M42 P5 S1`) or console [`M80.9`](../macros/utilities/M80.9.g). Do **not** also `M81 C"relay"` — RRF cannot share the pin with ATX.
+That is the onboard coil (`PD_5`, aliases `relay` / `relayctr`). It stays OFF until Status Activate (UI confirm → `M42 P5 S1`) or console [`M80.9`](../macros/utilities/M80.9.g).
+
+The pack runs `estop.g` before `gpio.g`. When `estop.g` has set up the relay as RRF's ATX power port, as the RRF-Configs Safety Net does (`M81 C"relayctr"`), RRF can't share the pin: `gpio.g` skips P5, `gpio-role-defaults.g` leaves `nxtRelayID` alone, and nxt switches the relay with `M80` / `M81` ([#170](https://github.com/MillenniumMachines/MOS-nxt/issues/170)).
 
 ### UEB contact relay (optional)
 
-For machines with a **Universal Electronics Box** contact relay on the Scylla **relay** pin, nxt ships a three-file safety stack on top of board gpOut P5. UEB is an enclosure name; pin role is always Scylla P5 / PD_5.
+For machines with a **Universal Electronics Box** contact relay on the Scylla **relay** pin. UEB is an enclosure name; the pin is always Scylla PD_5. There are two E-stop setups:
+
+- **RRF-Configs Safety Net:** the `estop.g.example` and `trigger2.g.example` that come with an RRF-Configs config set up the relay as ATX power (`M81 C"relayctr"`), and `trigger2.g` runs `M81 M112`. Use them with that config, with or without the board pack.
+- **Board pack relay (gpOut P5):** nxt ships the three files below. Its examples are named `nxt-*` so they don't replace the RRF-Configs files when the plugin is installed.
 
 | Shipped template | Deploy to SD | Role |
 |------------------|--------------|------|
-| [`estop.g.example`](../macros/system/estop.g.example) | `0:/sys/estop.g` | E-stop contact 2 on `^PC6` → gpIn 0; `M581` fires trigger 2 |
-| [`trigger2.g.example`](../macros/system/trigger2.g.example) | `0:/sys/trigger2.g` | `M42 P5 S0`, red LED, `M112` |
+| [`nxt-estop.g.example`](../macros/system/nxt-estop.g.example) | `0:/sys/estop.g` | E-stop contact 2 on `^PC6` → gpIn 0; `M581` fires trigger 2 |
+| [`nxt-trigger2.g.example`](../macros/system/nxt-trigger2.g.example) | `0:/sys/trigger2.g` | `M42 P5 S0`, red LED, `M112` |
 | [`nxt-relay.g`](../macros/system/nxt-relay.g) | *(plugin sys — no copy)* | Optional manual `M98`; **not** run from boot |
 
-**Deploy:** copy both `.example` files to `0:/sys/`, verify `echo {sensors.gpIn[0].value}` (released = 0, pressed = 1), test E-stop **before** first motion. If you already copied `trigger2.g`, **replace it** — a leftover `M81` will not drop the coil. Reboot loads `estop.g` in the board pack (before gpio), then gpio P5. Boot echoes a UEB hint when Machine Power is on; it does **not** open a Safety Check dialog.
+**Deploy:** copy `nxt-estop.g.example` to `0:/sys/estop.g` and `nxt-trigger2.g.example` to `0:/sys/trigger2.g`, verify `echo {sensors.gpIn[0].value}` (released = 0, pressed = 1; with another input or the other polarity, set it in Configuration → Machine Power), test E-stop **before** first motion. If your `trigger2.g` came from RRF-Configs, **replace it** too — its `M81` doesn't switch gpOut P5. Reboot loads `estop.g` in the board pack (before gpio), then gpio P5. Boot echoes a UEB hint when Machine Power is on; it does **not** open a Safety Check dialog.
 
 **Do not block boot with M291 under `nxt.g`:** a blocking dialog keeps `config.g` → `nxt.g` open on the SD so DSF cannot overwrite `nxt.g` (same class of issue as an open forever-loop `daemon.g`). Arm only after boot returns.
 
-**Runtime:** Enable **Machine Power** in Configuration (`nxtFeatureMachinePower`). After boot returns, the Status tab opens a **Vue** confirm once when the contactor is off; **Activate** sends `M42 P{nxtRelayID} S1` (or `M80` on ATX boards) — not `M80.9`, so M291/M292 races cannot block arming and `nxt.g` stays free to update. Status **Deactivate** uses the same pattern with `M42 … S0` / `M81`. Console / CAM can still use [`M80.9`](../macros/utilities/M80.9.g) / [`M81.9`](../macros/utilities/M81.9.g).
+**Runtime:** Enable **Machine Power** in Configuration (`nxtFeatureMachinePower`). After boot returns, the Status tab opens a **Vue** confirm once when the contactor is off; **Activate** sends `M80` when there's an ATX power port, otherwise `M42 P{nxtRelayID} S1` when that gpOut exists — not `M80.9`, so M291/M292 races cannot block arming and `nxt.g` stays free to update. Status **Deactivate** uses the same pattern with `M81` / `M42 … S0`. Console / CAM can still use [`M80.9`](../macros/utilities/M80.9.g) / [`M81.9`](../macros/utilities/M81.9.g).
 
-`M80.9` refuses if the feature is off or gpIn 0 is pressed. DWC’s built-in ATX panel does **not** appear (no `state.atxPowerPort`).
+**Power starts off.** On TeamGloomy firmware, RRF's ATX power state (`state.atxPower`) starts as on, and `M81 C"relayctr"` in `estop.g` doesn't change it. With Machine Power on, nxt sends a plain `M81` once after each start and when you turn the feature on ([`nxt-power-boot.g`](../macros/system/nxt-power-boot.g)), so `M80.9` and Status show the power as off and ask for it. Duet boards report the pin itself, so nxt leaves them alone ([#188](https://github.com/MillenniumMachines/MOS-nxt/issues/188)).
 
-Configuration reserves coolant/aux when `nxtRelayID` is set. Save may persist `nxtRelayID=5`; gpio-role-defaults fills 5 when still null.
+`M80.9` refuses if the feature is off or the E-stop is pressed. Configuration → Machine Power sets the E-stop input (`nxtEstopInput`, -1 for none) and what it reads while pressed (`nxtEstopPressed`). The default, gpIn 0 reading 1, is the input in `nxt-estop.g.example`. RRF-Configs `estop.g` files that use `M950 J1` need gpIn 1 there. When the input isn't set up, `M80.9` and Status say so and still arm ([#180](https://github.com/MillenniumMachines/MOS-nxt/issues/180)). With the board pack relay, DWC’s built-in ATX panel does **not** appear (no `state.atxPowerPort`).
+
+Configuration reserves coolant/aux when `nxtRelayID` is set or there's an ATX power port. Without an ATX power port, Save fills in `nxtRelayID=5` on a Scylla and gpio-role-defaults fills 5 when still null. With one, Save clears a 5 it filled in before.
 
 **Fans:** `global.nxtBoardFanPins` lists aliases created as `M950 F` instead of `M950 P`. Default when null: always **`aux1`** (PA_5, any motor voltage — matches the UEB wiring guide; change to `aux0` in Configuration if your fan is on PA_4). Persist as a CSV string (`"aux0"` / `"mist,aux1"`); explicit none is `""`. Legacy single-pin vectors still work at boot. Hold-to-test uses `M106` for fan-mode pins and `M42` for gpOut roles — **not** the motor relay.
 

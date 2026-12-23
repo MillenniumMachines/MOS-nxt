@@ -87,6 +87,10 @@ export async function downloadDwcTextFile(fullPath: string): Promise<string> {
     showSuccess: false,
     showError: true
   })
+  return downloadedText(response, filename)
+}
+
+function downloadedText(response: unknown, filename: string): string {
   if (typeof response === 'string') {
     return response
   }
@@ -94,6 +98,31 @@ export async function downloadDwcTextFile(fullPath: string): Promise<string> {
     return new TextDecoder('utf-8').decode(response)
   }
   throw new Error(`Unexpected download response for ${filename}`)
+}
+
+/**
+ * Download a text file, or null when it doesn't exist (no DWC error popup).
+ * Any other failure, such as RRF answering 503 when busy, throws.
+ */
+export async function readDwcTextFileIfExists(fullPath: string): Promise<string | null> {
+  const filename = resolveDwcUploadPath(fullPath)
+  let response: unknown
+  try {
+    response = await store.dispatch('machine/download', {
+      filename,
+      type: 'text',
+      showProgress: false,
+      showSuccess: false,
+      showError: false
+    })
+  } catch (e) {
+    // DWC's connectors set name on their errors, so it survives minification.
+    if (e instanceof Error && e.name === 'FileNotFoundError') {
+      return null
+    }
+    throw e
+  }
+  return downloadedText(response, filename)
 }
 
 type DwcListEntry = { name: string; isDirectory?: boolean }

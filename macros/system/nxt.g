@@ -26,6 +26,9 @@ else
 
 M117 "nxt boot"
 
+; First run since the board started? (nxt.g can be run again by hand.)
+var nxtFirstRun = { !exists(global.nxtVarsLoaded) }
+
 ; 1) Core defaults (once per power-on — nxt-vars uses bare `global` declares)
 if { !exists(global.nxtVarsLoaded) }
     M117 "nxt nxt-vars.g"
@@ -304,6 +307,11 @@ if { fileexists("0:/sys/nxt-user-overrides.g") }
 elif { fileexists("0:/sys/nxt-user-overrides.g.example") }
     echo "nxt: nxt-user-overrides.g not found — copy nxt-user-overrides.g.example to nxt-user-overrides.g on SD to apply overrides"
 
+; Machine power starts off, and RRF's state says so (#188). Not when nxt.g is run again: the
+; power can be on by then.
+if { var.nxtFirstRun }
+    M98 P"nxt-power-boot.g"
+
 ; Steps/mm and backlash the machine started with (X, Y, Z), after everything above. The
 ; Calibration panel compares the live values with them to spot an M92 or M425 sent by hand,
 ; which it then treats as applied and not saved.
@@ -330,8 +338,8 @@ else
 if { global.nxtLoaded }
     if { fileexists("0:/sys/estop.g") }
         if { !fileexists("0:/sys/trigger2.g") }
-            echo "nxt: estop.g present but trigger2.g missing — copy trigger2.g.example to 0:/sys/"
+            echo "nxt: estop.g present but trigger2.g missing — copy the trigger2.g example that goes with your estop.g to 0:/sys/trigger2.g"
         elif { exists(global.nxtFeatureMachinePower) && global.nxtFeatureMachinePower }
             echo "nxt: UEB estop ready — arm motor/VFD with Status Activate or M80.9"
-    elif { fileexists("0:/sys/estop.g.example") }
-        echo "nxt: UEB estop not enabled — copy estop.g.example and trigger2.g.example to 0:/sys/"
+    elif { fileexists("0:/sys/estop.g.example") || fileexists("0:/sys/nxt-estop.g.example") }
+        echo "nxt: UEB estop not enabled — copy estop.g.example and trigger2.g.example (RRF-Configs) or nxt-estop.g.example and nxt-trigger2.g.example (board pack) to estop.g and trigger2.g"

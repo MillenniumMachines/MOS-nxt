@@ -499,6 +499,17 @@
                 {{ $t('plugins.nxt.panels.configuration.boardApplySysFiles') }}
               </v-btn>
             </div>
+            <!-- Result of Apply platform sys files, where the button is (#172) -->
+            <v-alert
+              v-if="sysDeployStatus"
+              :type="sysDeployStatus.type"
+              density="compact"
+              closable
+              class="mt-3"
+              @update:model-value="sysDeployStatus = null"
+            >
+              {{ sysDeployStatus.message }}
+            </v-alert>
             <!-- Boot and board-file details: most setups never need these -->
             <v-expansion-panels class="mt-4">
               <v-expansion-panel>
@@ -774,7 +785,7 @@
               <v-icon class="mr-2">mdi-target</v-icon>
               <strong>Touch Probe Configuration</strong>
               <v-spacer />
-              <v-chip v-bind="featureChip(configDraft.nxtFeatureTouchProbe, touchProbeRequirementsMet)" size="small" variant="tonal" class="mr-3" />
+              <v-chip v-bind="featureChip(configDraft.nxtFeatureTouchProbe, touchProbeRequirementsMet, touchProbeMeasured)" size="small" variant="tonal" class="mr-3" />
             </div>
           </v-expansion-panel-title>
           <v-expansion-panel-text>
@@ -791,8 +802,8 @@
                   class="mt-0"
                 >
                   <template v-slot:prepend>
-                    <v-icon :color="touchProbeRequirementsMet ? 'success' : 'warning'">
-                      {{ touchProbeRequirementsMet ? 'mdi-check-circle' : 'mdi-alert-circle' }}
+                    <v-icon :color="touchProbeRequirementsMet && touchProbeMeasured ? 'success' : 'warning'">
+                      {{ touchProbeRequirementsMet && touchProbeMeasured ? 'mdi-check-circle' : 'mdi-alert-circle' }}
                     </v-icon>
                   </template>
                 </v-switch>
@@ -947,7 +958,7 @@
               <v-icon class="mr-2">mdi-wrench</v-icon>
               <strong>Toolsetter Configuration</strong>
               <v-spacer />
-              <v-chip v-bind="featureChip(configDraft.nxtFeatureToolSetter, toolSetterRequirementsMet)" size="small" variant="tonal" class="mr-3" />
+              <v-chip v-bind="featureChip(configDraft.nxtFeatureToolSetter, toolSetterRequirementsMet, toolSetterMeasured)" size="small" variant="tonal" class="mr-3" />
             </div>
           </v-expansion-panel-title>
           <v-expansion-panel-text>
@@ -964,8 +975,8 @@
                   class="mt-0"
                 >
                   <template v-slot:prepend>
-                    <v-icon :color="toolSetterRequirementsMet ? 'success' : 'warning'">
-                      {{ toolSetterRequirementsMet ? 'mdi-check-circle' : 'mdi-alert-circle' }}
+                    <v-icon :color="toolSetterRequirementsMet && toolSetterMeasured ? 'success' : 'warning'">
+                      {{ toolSetterRequirementsMet && toolSetterMeasured ? 'mdi-check-circle' : 'mdi-alert-circle' }}
                     </v-icon>
                   </template>
                 </v-switch>
@@ -1533,6 +1544,40 @@
                 />
               </v-col>
             </v-row>
+            <!-- E-stop input: Activate and M80.9 refuse while it reads pressed (#180) -->
+            <v-row>
+              <v-col cols="12" md="4">
+                <v-select
+                  :model-value="configDraft.nxtEstopInput"
+                  :items="estopInputItems"
+                  item-title="name"
+                  item-value="id"
+                  :label="$t('plugins.nxt.panels.configuration.estopInput')"
+                  :disabled="uiFrozen"
+                  @update:model-value="onConfigDraftSelect('nxtEstopInput', $event ?? 0)"
+                  :hint="estopInputHint"
+                  persistent-hint
+                />
+              </v-col>
+              <v-col cols="12" md="4">
+                <v-select
+                  :model-value="configDraft.nxtEstopPressed"
+                  :items="estopPressedItems"
+                  item-title="name"
+                  item-value="id"
+                  :label="$t('plugins.nxt.panels.configuration.estopPressed')"
+                  :disabled="uiFrozen || configDraft.nxtEstopInput < 0"
+                  @update:model-value="onConfigDraftSelect('nxtEstopPressed', $event ?? 1)"
+                  :hint="$t('plugins.nxt.panels.configuration.estopPressedHint')"
+                  persistent-hint
+                />
+              </v-col>
+            </v-row>
+            <v-alert v-if="estopDraftState === 'missing'" type="warning" density="compact" variant="outlined" class="mt-4">
+              <div class="text-caption">
+                {{ $t('plugins.nxt.panels.configuration.estopInputMissing', { id: configDraft.nxtEstopInput }) }}
+              </div>
+            </v-alert>
           </v-expansion-panel-text>
         </v-expansion-panel>
 
@@ -1886,11 +1931,13 @@ import {
   type NxtCustomEndstopRoleKey,
   type EndstopPinSelectItem
 } from '../../utils/nxtBoardManifest'
+import { estopState, machinePowerCode, machinePowerRoute, type NxtEstopState, type NxtMachinePowerState } from '../../utils/nxtMachinePower'
+import { probeDeflectionIsSet, toolSetterSetup, touchProbeSetup } from '../../utils/nxtProbeFeatureSetup'
 import {
-  deployBoardTxt,
   deployPlatformSysFiles,
   NXT_SYS_BOARD_TXT_DEST
 } from '../../utils/nxtBoardSysDeploy'
+import { composeSysDeployConfirm, sysBackupDir } from '../../utils/nxtSysBackup'
 import { nxtPlatformFromManifest } from '../../utils/nxtConfigManifestData'
 import {
   NXT_USER_VARS_DWC_PATH,
@@ -1920,7 +1967,6 @@ import {
   carryCalibrationFromOm,
   readConfigNumber,
   formatPersistedStringVector,
-  isFactoryZeroDeflection,
   type NxtUserConfigDraft
 } from '../../utils/nxtUserVarsPersistence'
 import {
@@ -2039,6 +2085,7 @@ export default defineNxtComponent({
 
       pinmapSaving: false,
       sysDeploying: false,
+      sysDeployStatus: null as { message: string; type: 'success' | 'error' } | null,
       boardStateChecking: false,
       boardBootstrapWarnings: [] as string[],
       boardPackWarnings: [] as string[],
@@ -2226,16 +2273,13 @@ export default defineNxtComponent({
       return this.configDraft.nxtSpindleDecelSec
     },
 
-    /**
-     * Check if touch probe requirements are met
-     */
+    /** What the switch needs. The deflection isn't part of it: Calibration measures it with the probe on (#190). */
     touchProbeRequirementsMet(): boolean {
-      const d = this.configDraft
-      return (
-        d.nxtTouchProbeID !== null &&
-        d.nxtProbeTipRadius !== null && d.nxtProbeTipRadius !== 0 &&
-        this.probeDeflectionConfigured
-      )
+      return touchProbeSetup(this.configDraft).canTurnOn
+    },
+
+    touchProbeMeasured(): boolean {
+      return touchProbeSetup(this.configDraft).measured
     },
 
     tipRadiusLooksLikeDiameter(): boolean {
@@ -2257,17 +2301,7 @@ export default defineNxtComponent({
     },
 
     probeDeflectionConfigured(): boolean {
-      const d = this.configDraft.nxtProbeDeflection
-      if (
-        d == null ||
-        d.length < 3 ||
-        !Number.isFinite(d[0]) ||
-        !Number.isFinite(d[1]) ||
-        !Number.isFinite(d[2])
-      ) {
-        return false
-      }
-      return !isFactoryZeroDeflection(d)
+      return probeDeflectionIsSet(this.configDraft.nxtProbeDeflection)
     },
 
     probeDeflectionX(): number | null {
@@ -2289,14 +2323,7 @@ export default defineNxtComponent({
      * Get touch probe requirements message
      */
     touchProbeRequirementsMessage(): string {
-      if (this.touchProbeRequirementsMet) {
-        return 'Setup complete'
-      }
-      const missing = []
-      if (this.configDraft.nxtTouchProbeID === null) missing.push('probe sensor')
-      if (this.configDraft.nxtProbeTipRadius === null || this.configDraft.nxtProbeTipRadius === 0) missing.push('tip radius')
-      if (!this.probeDeflectionConfigured) missing.push('deflection X and Y')
-      return `Needs: ${missing.join(', ')}`
+      return touchProbeSetup(this.configDraft).hint
     },
     /** Live OM probe row for the selected touch-probe sensor index. */
     selectedTouchProbeOm() {
@@ -2443,33 +2470,20 @@ export default defineNxtComponent({
       return `Probe ${id}: reading ${probeReadingText(probe)}, threshold ${probe.threshold ?? '—'}`
     },
 
-    /**
-     * Check if tool setter requirements are met
-     */
+    /** What the switch needs. The position isn't part of it: M5016 measures it with the toolsetter on (#190). */
     toolSetterRequirementsMet(): boolean {
-      const pos = this.configDraft.nxtToolSetterPos
-      return (
-        this.configDraft.nxtToolSetterID !== null &&
-        pos !== null &&
-        Array.isArray(pos) &&
-        pos.length === 3
-      )
+      return toolSetterSetup(this.configDraft).canTurnOn
+    },
+
+    toolSetterMeasured(): boolean {
+      return toolSetterSetup(this.configDraft).measured
     },
 
     /**
      * Get tool setter requirements message
      */
     toolSetterRequirementsMessage(): string {
-      if (this.toolSetterRequirementsMet) {
-        return 'Setup complete'
-      }
-      const missing = []
-      if (this.configDraft.nxtToolSetterID === null) missing.push('toolsetter sensor')
-      const pos = this.configDraft.nxtToolSetterPos
-      if (!pos || !Array.isArray(pos) || pos.length !== 3) {
-        missing.push('position')
-      }
-      return `Needs: ${missing.join(', ')}`
+      return toolSetterSetup(this.configDraft).hint
     },
 
     /**
@@ -2518,8 +2532,51 @@ export default defineNxtComponent({
       if (this.boardHasAtxMotorRelay) {
         return true
       }
+      // An ATX power port from the config (estop.g's M81 C"…"), switched with M80 / M81 (#170).
+      if (machinePowerRoute(this.$store.state.machine.model.state as NxtMachinePowerState, null) != null) {
+        return true
+      }
       const id = this.configDraft.nxtRelayID
       return typeof id === 'number' && id >= 0
+    },
+
+    /** The object model's gpIn inputs (E-stop input picker, #180). */
+    gpInOm(): Array<{ value?: unknown } | null> {
+      const gpIn = this.$store.state.machine.model.sensors?.gpIn
+      return Array.isArray(gpIn) ? (gpIn as Array<{ value?: unknown } | null>) : []
+    },
+
+    /** None, every gpIn the config sets up with its reading now, and the saved one if it isn't set up. */
+    estopInputItems(): Array<{ id: number; name: string }> {
+      const t = (k: string, p?: Record<string, unknown>) => String(this.$t(`plugins.nxt.panels.configuration.${k}`, p ?? {}))
+      const items = [{ id: -1, name: t('estopInputNone') }]
+      this.gpInOm.forEach((pin: { value?: unknown } | null, id: number) => {
+        if (pin != null) {
+          items.push({ id, name: t('estopInputItem', { id, value: String(pin.value ?? '?') }) })
+        }
+      })
+      const cur = this.configDraft.nxtEstopInput
+      if (cur >= 0 && !items.some((it) => it.id === cur)) {
+        items.push({ id: cur, name: t('estopInputItemMissing', { id: cur }) })
+      }
+      return items
+    },
+
+    estopPressedItems(): Array<{ id: 0 | 1; name: string }> {
+      return [
+        { id: 1, name: String(this.$t('plugins.nxt.panels.configuration.estopPressedOne')) },
+        { id: 0, name: String(this.$t('plugins.nxt.panels.configuration.estopPressedZero')) }
+      ]
+    },
+
+    estopDraftState(): NxtEstopState {
+      return estopState(this.gpInOm, this.configDraft.nxtEstopInput, this.configDraft.nxtEstopPressed)
+    },
+
+    /** What the chosen E-stop input says now, then where to find it. */
+    estopInputHint(): string {
+      const now = String(this.$t(`plugins.nxt.panels.configuration.estopNow_${this.estopDraftState}`))
+      return `${now} ${String(this.$t('plugins.nxt.panels.configuration.estopInputHint'))}`
     },
 
     machinePowerRequirementsMessage(): string {
@@ -2928,10 +2985,13 @@ export default defineNxtComponent({
      * Header chip for a feature section: On, Off, or Needs setup while its sensor or output
      * isn't set (also when it is switched on but the setup was since cleared).
      */
-    featureChip(on: boolean, ready: boolean): { text: string; color: string | undefined } {
+    featureChip(on: boolean, ready: boolean, measured = true): { text: string; color: string | undefined } {
       const t = (key: string) => String(this.$t(`plugins.nxt.panels.configuration.${key}`))
       if (!ready) {
         return { text: t('featureNeedsSetup'), color: 'warning' }
+      }
+      if (on && !measured) {
+        return { text: t('featureNotMeasured'), color: 'warning' }
       }
       return on ? { text: t('featureOn'), color: 'success' } : { text: t('featureOff'), color: undefined }
     },
@@ -3552,8 +3612,20 @@ export default defineNxtComponent({
       this.configDraft.nxtBoardPackExpectedEntry = nxtBoardPackRelPath(plat, sn, volt)
       if (boardHasAtxMotorRelay(sn)) {
         const relayIdx = boardMotorRelayGpOutIndex(sn)
-        if (this.configDraft.nxtRelayID == null && relayIdx != null) {
-          this.configDraft.nxtRelayID = relayIdx
+        const omState = this.$store.state.machine.model.state as NxtMachinePowerState | undefined
+        const atx = omState?.atxPowerPort != null && omState.atxPowerPort !== ''
+        if (!atx) {
+          if (this.configDraft.nxtRelayID == null && relayIdx != null) {
+            this.configDraft.nxtRelayID = relayIdx
+          }
+        } else if (
+          relayIdx != null &&
+          this.configDraft.nxtRelayID === relayIdx &&
+          omState?.gpOut?.[relayIdx] == null
+        ) {
+          // estop.g set the relay up as RRF's ATX power port (RRF-Configs Safety Net), so
+          // there's no gpOut on it: drop the default Save used to fill in (#170).
+          this.configDraft.nxtRelayID = null
         }
         const fans = this.configDraft.nxtBoardFanPins
         if (fans != null && fans.some((p: string) => String(p).toLowerCase() === 'relay')) {
@@ -3616,11 +3688,15 @@ export default defineNxtComponent({
       if (value != null && value !== '' && value !== previous) {
         const plat = nxtPlatformFromManifest(value)
         if (plat?.hasCommonDeploy && plat.sysDeployFiles.length > 0) {
-          const msg = (this as any).$t('plugins.nxt.panels.configuration.boardDeployOnPlatformChange', {
-            platform: value,
-            files: this.sysDeployConfirmFiles(value)
-          })
-          if (typeof msg === 'string' && window.confirm(msg)) {
+          const msg = composeSysDeployConfirm(
+            String((this as any).$t('plugins.nxt.panels.configuration.boardDeployOnPlatformChange', {
+              platform: value,
+              files: this.sysDeployConfirmFiles(value)
+            })),
+            String((this as any).$t('plugins.nxt.panels.configuration.boardDeployPackLoadOff')),
+            this.configDraft.nxtBoardBootstrapMode
+          )
+          if (window.confirm(msg)) {
             await this.runDeployPlatformSysFiles(value)
           }
         }
@@ -3646,11 +3722,15 @@ export default defineNxtComponent({
       if (!plat?.hasCommonDeploy) {
         return
       }
-      const msg = (this as any).$t('plugins.nxt.panels.configuration.boardDeployConfirm', {
-        platform: id,
-        files: this.sysDeployConfirmFiles(id)
-      })
-      if (typeof msg === 'string' && !window.confirm(msg)) {
+      const msg = composeSysDeployConfirm(
+        String((this as any).$t('plugins.nxt.panels.configuration.boardDeployConfirm', {
+          platform: id,
+          files: this.sysDeployConfirmFiles(id)
+        })),
+        String((this as any).$t('plugins.nxt.panels.configuration.boardDeployPackLoadOff')),
+        this.configDraft.nxtBoardBootstrapMode
+      )
+      if (!window.confirm(msg)) {
         return
       }
       await this.runDeployPlatformSysFiles(id)
@@ -3658,12 +3738,16 @@ export default defineNxtComponent({
 
     async runDeployPlatformSysFiles(platformId: string) {
       this.sysDeploying = true
+      this.sysDeployStatus = null
       try {
+        // One folder for the copies of every 0:/sys/ file this replaces (#172).
+        const backupDir = sysBackupDir(new Date())
         let written: string[]
+        let backups: string[]
         if (platformId === 'custom') {
           const errs = validateCustomMachineDraft(this.configDraft)
           if (errs.length) {
-            this.showStatus(errs.join('; '), 'error')
+            this.showSysDeployStatus(errs.join('; '), 'error')
             return
           }
           const result = await persistNxtUserConfig(this.configDraft, {
@@ -3672,26 +3756,36 @@ export default defineNxtComponent({
             syncCustomRequested: true,
             ensureCustomGlobals: true,
             deployCustomPack: true,
+            sysBackupDir: backupDir,
+            boardShortName: this.resolvedBoardShortNameForPack,
             sendCode: (c) => this.sendCode(c),
             isConnected: this.isConnected
           })
           written = result.customDeployed
+          backups = result.customBackups
           this.configDraft.nxtBoardSysDeployPlatform = 'custom'
         } else {
-          written = await deployPlatformSysFiles(platformId)
+          const result = await deployPlatformSysFiles(platformId, {
+            backupDir,
+            boardShortName: this.resolvedBoardShortNameForPack
+          })
+          written = result.written
+          backups = result.backups
           this.configDraft.nxtBoardSysDeployPlatform = platformId
           await this.updateVariable('nxtBoardSysDeployPlatform', platformId)
-        }
-        const boardDest = await deployBoardTxt(this.resolvedBoardShortNameForPack)
-        if (boardDest) {
-          written.push(boardDest)
         }
         const msg = (this as any).$t('plugins.nxt.panels.configuration.boardDeploySuccess', {
           count: written.length
         })
         let status =
           typeof msg === 'string' ? msg : `Deployed ${written.length} file(s) to 0:/sys/`
-        if (boardDest) {
+        if (backups.length > 0) {
+          status = `${status} ${(this as any).$t('plugins.nxt.panels.configuration.boardDeployBackedUp', {
+            count: backups.length,
+            dir: backupDir
+          })}`
+        }
+        if (written.includes(NXT_SYS_BOARD_TXT_DEST)) {
           const rebootHint = (this as any)
             .$t('plugins.nxt.panels.configuration.boardTxtRebootHint')
             .toString()
@@ -3699,11 +3793,11 @@ export default defineNxtComponent({
             status = `${status} ${rebootHint}`
           }
         }
-        this.showStatus(status, 'success')
+        this.showSysDeployStatus(status, 'success')
       } catch (e: any) {
         console.error('nxt: deployPlatformSysFiles', e)
         const errMsg = e && typeof e.message === 'string' ? e.message : 'Deploy failed'
-        this.showStatus(errMsg, 'error')
+        this.showSysDeployStatus(errMsg, 'error')
       } finally {
         this.sysDeploying = false
       }
@@ -3835,8 +3929,13 @@ export default defineNxtComponent({
           this.sendCode(c)
         )
         ;(this.configDraft as Record<string, unknown>)[key] = value
-        if (key === 'nxtFeatureMachinePower' && !value) {
-          await this.dropMachinePowerSilent()
+        if (key === 'nxtFeatureMachinePower') {
+          if (value) {
+            // Its power state can say on while the relay is off: start from off, as after a restart (#188).
+            await this.sendCode('M98 P"nxt-power-boot.g"')
+          } else {
+            await this.dropMachinePowerSilent()
+          }
         }
         this.showStatus(
           `${featureName(key)} turned ${value ? 'on' : 'off'}. Save Configuration to keep it.`,
@@ -3851,17 +3950,12 @@ export default defineNxtComponent({
     async dropMachinePowerSilent(): Promise<void> {
       const draftId = this.configDraft.nxtRelayID
       const omId = readFirmwareGlobal(this.$store.state.machine.model.global, 'nxtRelayID')
-      const id =
-        typeof draftId === 'number' && draftId >= 0
-          ? draftId
-          : typeof omId === 'number' && omId >= 0
-            ? omId
-            : null
+      const id = typeof draftId === 'number' && draftId >= 0 ? draftId : omId
+      // ATX power port, else gpOut nxtRelayID if it exists, as M81.9 (#170).
+      const route = machinePowerRoute(this.$store.state.machine.model.state as NxtMachinePowerState, id)
       try {
-        if (id != null) {
-          await this.sendCode(`M42 P${id} S0`)
-        } else {
-          await this.sendCode('M81')
+        if (route != null) {
+          await this.sendCode(machinePowerCode(route, false))
         }
       } catch (e: unknown) {
         console.error('nxt: drop machine power failed', e)
@@ -3910,16 +4004,6 @@ export default defineNxtComponent({
         if (!this.rgbHardwareConfigured) {
           this.configDraft.nxtFeatureRgbLight = false
         }
-        if (
-          this.configDraft.nxtFeatureTouchProbe &&
-          !this.probeDeflectionConfigured
-        ) {
-          this.showStatus(
-            'Touch probe on. Measure the probe deflection before you save: in Calibration, the 1-2-3 block in position 1.',
-            'error'
-          )
-          return
-        }
         if (this.isCustomPlatform) {
           const errs = validateCustomMachineDraft(this.configDraft)
           if (errs.length) {
@@ -3947,12 +4031,24 @@ export default defineNxtComponent({
         if (this.isConnected) {
           await this.runBoardStateChecks()
         }
-        const extra =
+        let extra =
           result.customDeployed.length > 0
             ? ` Custom platform and homing files updated (${result.customDeployed.length}).`
             : ''
+        if (result.customBackups.length > 0) {
+          const dir = result.customBackups[0].slice(0, result.customBackups[0].lastIndexOf('/'))
+          extra = `${extra} ${(this as any).$t('plugins.nxt.panels.configuration.boardDeployBackedUp', {
+            count: result.customBackups.length,
+            dir
+          })}`
+        }
+        // Saving is fine before the deflection is measured: M4006 stops jobs until it is (#190).
+        const next =
+          this.configDraft.nxtFeatureTouchProbe && !this.probeDeflectionConfigured
+            ? " Next, measure the probe deflection in Calibration: jobs don't start until it's measured."
+            : ''
         this.showStatus(
-          `Configuration saved to ${result.userVarsPath} (board pack load: ${result.bootMode}).${extra} Restart the machine to apply board changes.`,
+          `Configuration saved to ${result.userVarsPath} (board pack load: ${result.bootMode}).${extra} Restart the machine to apply board changes.${next}`,
           'success'
         )
       } catch (error: any) {
@@ -4406,6 +4502,11 @@ export default defineNxtComponent({
     showStatus(message: string, type: 'success' | 'error' | 'warning' | 'info') {
       this.statusMessage = message
       this.statusType = type
+    },
+
+    /** Result of Apply platform sys files, shown under its button. */
+    showSysDeployStatus(message: string, type: 'success' | 'error') {
+      this.sysDeployStatus = { message, type }
     }
   },
 

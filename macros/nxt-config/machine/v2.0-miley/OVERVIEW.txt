@@ -4,7 +4,7 @@ Homing requirements: docs/NXT_BOARD_HOMING.md (v2.0-miley — stationary X
 toward max, Y toward Y0, Z reversed, Z800).
 
 Miley v2.0 keeps the X axis fixed (fixture plate moves). X endstop is at MAX
-(M574 X2), X max 308. Y and Z match V2.0 Milo (Y toward min / Y0, Z 800).
+(M574 X2), X max 308. Y and Z match V2.0 Milo (Y toward min / Y0, Y max 210, Z 800).
 Edit under nxt-config/machine/v2.0-miley/ without disturbing v2.0-milo users.
 
 Automatic pack load (opt-in) runs from nxt.g after nxt-vars.g and nxt-user-vars.g

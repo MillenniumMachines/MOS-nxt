@@ -78,6 +78,8 @@ export const NXT_GLOBAL_MANIFEST: NxtGlobalManifestEntry[] = [
   { key: 'nxtCoolantMistID', description: 'Coolant mist GP out ID (Scylla preferred P4)' },
   { key: 'nxtCoolantFloodID', description: 'Coolant flood GP out ID (Scylla preferred P3)' },
   { key: 'nxtRelayID', description: 'Motor/VFD relay gpOut (Scylla P5 / PD_5)' },
+  { key: 'nxtEstopInput', description: 'E-stop gpIn for M80.9 / Status Activate; -1 = none (default 0)' },
+  { key: 'nxtEstopPressed', description: 'What the E-stop gpIn reads while pressed, 0 or 1 (default 1)' },
   { key: 'nxtAux1ID', description: 'Aux 0 GP out ID (Scylla preferred P0, 24V)' },
   { key: 'nxtAux2ID', description: 'Aux 1 GP out ID (Scylla preferred P1, 24V)' },
   { key: 'nxtAux3ID', description: 'Aux 2 GP out ID (Scylla preferred P2, 24V)' },
