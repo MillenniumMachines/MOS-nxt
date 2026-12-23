@@ -213,7 +213,8 @@ Firmware `serial.aux2`: TX=`PD_8` (`tx3`), RX=`PD_9` (`rx3`). [`uart.g`](../macr
 
 ## Opt-in, opt-out, manual override
 
-- **Auto load (recommended):** Configuration → bootstrap **Auto** → **Save** (creates `nxt-board-bootstrap.requested`, and sets `nxtBoardBootstrapMode=auto`). The pack loader also runs when mode is **auto** even if the sentinel file is briefly missing after M999 (then recreates it).
+- **Off (the default):** the machine's own `config.g` sets up the board and the machine, as an RRF-Configs zip's config does. Leave it Off there: loading the packs on top of a full config clashes (pins already in use, different directions and speeds).
+- **Auto load:** for a `config.g` that leaves the board and machine to nxt (see [Installation](../README.md#letting-nxt-set-up-the-board-and-machine-packs)). Configuration → bootstrap **Auto** → **Save** (creates `nxt-board-bootstrap.requested`, and sets `nxtBoardBootstrapMode=auto`). The pack loader also runs when mode is **auto** even if the sentinel file is briefly missing after M999 (then recreates it).
 - **Hard disable:** create `0:/sys/nxt-board-bootstrap.skip` (pack never loads while skip exists).
 - **Manual chain:** add `0:/sys/nxt-user-board.g`; the loader runs this file and returns. See `macros/system/nxt-user-board.g.example`.
 

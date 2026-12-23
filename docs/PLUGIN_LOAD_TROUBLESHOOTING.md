@@ -70,7 +70,7 @@ Build runs `node --check` on the chunk before finishing.
 
 **Wrong layout (404 at `/nxt/js/…`):** `dwc/nxt/js/nxt.abc.js` in the ZIP → DSF puts files at `0:/www/nxt/nxt/js/…` while the browser requests `/nxt/js/…`. Fix: `node dist/fix-plugin-dwc-zip-layout.cjs dist/nxt-*.zip` or rebuild.
 
-**Install timeout:** The ZIP also uploads many `sd/sys/` macros. On slow links the install can time out before `dwc/` lands on `www` → same 404. Retry install; in DWC **Files → System** confirm `www/nxt/js/nxt.<hash>.js` exists.
+**Install timeout:** The ZIP also uploads many `sd/sys/` macros. On slow links the install can time out before `dwc/` lands on `www` → same 404. Retry install; in DWC **Files → Explorer** confirm `www/nxt/js/nxt.<hash>.js` exists.
 
 `plugin.json` in the ZIP is **not** uploaded — only `dwc/*` and `sd/*`.
 
