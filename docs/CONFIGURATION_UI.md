@@ -16,6 +16,8 @@ The nxt Configuration UI is a comprehensive web-based interface that replaces th
 
 Each feature section (Touch Probe, Toolsetter, Outputs: Coolant and Fans, Machine Power, Fourth Axis, Tool Changer, RGB / Work Light) starts with its **Enable** switch. The section header shows whether the feature is **On**, **Off** or **Needs setup**. Needs setup means a required sensor or output isn't set yet: the switch is greyed out and the hint under it says what's missing.
 
+The touch probe's deflection and the toolsetter's position are measured in Calibration with the switches on, so the switches don't wait for them. Until they're measured, the header shows **On, not measured yet**. You can save in between: jobs don't start until the deflection is measured (`M4006`), and a tool change without a toolsetter position has you set Z by hand (`G37.1`).
+
 **Changes are applied immediately** to the object model when toggled. **Save Configuration** keeps them after a restart.
 
 ### 2. Spindle Configuration
