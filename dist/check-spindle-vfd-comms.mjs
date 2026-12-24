@@ -10,7 +10,9 @@
  * - No macro calls arborctl/control-spindle.g: only ArborCTL's daemon talks to the VFD.
  * - M3.9 / M4.9 stop the job (M5, then abort) before the M3 / M4 when ArborCTL can't
  *   control the spindle, and after the wait when the VFD doesn't report it running.
- *   Running but not yet at speed carries on, as before.
+ *   Past the ramp time they keep waiting while the VFD's speed is still changing, up to
+ *   3 times the ramp time or 30 s, so a job doesn't cut while the spindle speeds up
+ *   (#194). Running, but no longer getting to speed, carries on with a warning.
  * - M5.9 waits for OK (M291 S2) when it can't confirm the stop, also when RRF already
  *   shows the spindle stopped; from the daemon, trigger or autopause channels it echoes.
  *   Past the decel time it keeps waiting while the VFD's frequency is still falling,
@@ -127,7 +129,7 @@ function toJs(expr) {
 		return `\u0000${lits.length - 1}\u0000`;
 	});
 	s = s
-		.replace(/\bfloor\(/g, "Math.floor(")
+		.replace(/\b(floor|max)\(/g, "Math.$1(")
 		.replace(/exists\(global\.(\w+)\)/g, '("$1" in g)')
 		.replace(/exists\(param\.(\w+)\)/g, '("$1" in p)')
 		.replace(/#global\.(\w+)/g, "g.$1.length")
@@ -288,6 +290,17 @@ const slows = (fromHz, hzPerSec, holdHz = 0, also) => (ctx) => {
 	if (also) also(ctx, sec);
 };
 
+/**
+ * Daemon for a VFD changing speed: RPM(sec) read once a second, at speed when it's
+ * within 60 RPM of `target`. 0 RPM reads as stopped. `also(ctx, sec)` runs on every read.
+ */
+const ramps = (rpmAt, target, also) => (ctx) => {
+	const sec = Math.floor((ctx.om.t - 100000) / 1000);
+	const rpm = Math.max(0, rpmAt(sec));
+	ctx.g.arborVFDStatus[0] = [rpm > 0, 1, rpm / 60, rpm, rpm > 0 && Math.abs(rpm - target) < 60];
+	if (also) also(ctx, sec);
+};
+
 function expect(name, res, { aborts, started, prompt, echoes, quiet, maxMs, minMs }) {
 	const tag = `${name}:`;
 	if (res.error) {
@@ -336,7 +349,7 @@ for (const [rel, word] of [["macros/spindle/M3.9.g", "M3"], ["macros/spindle/M4.
 	go("busy daemon, reaches speed after the ramp time", { globals: ramp25, passMs: 2000, daemon: slow({ 2: [true, 1, 100, 6000, false], 3: [true, 1, 150, 9000, true] }) },
 		{ aborts: false, started: true, minMs: 6000, maxMs: 6250 });
 	go("busy daemon, running but not at speed", { globals: ramp25, passMs: 2000, daemon: slow({ 2: [true, 1, 100, 6000, false] }) },
-		{ aborts: false, started: true, echoes: /not at speed after 6s/, minMs: 6000, maxMs: 6250 });
+		{ aborts: false, started: true, echoes: /not at speed after 7s \(6000 RPM\)/, minMs: 7000, maxMs: 7250 }); // 3 s after the last change, at 4 s
 	go("busy daemon, VFD never runs", { globals: ramp25, passMs: 2000, daemon: slow({}) },
 		{ aborts: /not started after 6s: the VFD doesn't report it running/, minMs: 6000, maxMs: 6250 });
 	go("VFD never runs, 2.5 s ramp", { globals: ramp25 }, { aborts: /not started after 2\.5s:/, minMs: 2500, maxMs: 2500 });
@@ -345,6 +358,33 @@ for (const [rel, word] of [["macros/spindle/M3.9.g", "M3"], ["macros/spindle/M4.
 	go("daemon stopped counting", { globals: ramp25, stalled: true, daemon: settles(0, [true, 1, 150, 9000, true]) },
 		{ aborts: /hasn't read the VFD/, minMs: 22500, maxMs: 22750 });
 	go("nxt doesn't count passes", { globals: uncounted({ arborVFDStatus: [[true, 1, 150, 9000, true]] }) }, { aborts: false, started: true, maxMs: 0 });
+
+	// #194: 24000 RPM took about 8.6 s on an H100, with 2.5 s set.
+	const S24k = { params: { S: 24000 }, globals: arbor({ arborWizardRamp: [[2.5, 2.5]] }) };
+	const up = (sec) => Math.min(24000, 2800 * sec);
+	go("still speeding up after the ramp time", { ...S24k, daemon: ramps(up, 24000) },
+		{ aborts: false, echoes: /stable after 9s/, quiet: /not at speed/, minMs: 9000, maxMs: 9250 });
+	go("still speeding up: says so", { ...S24k, daemon: ramps(up, 24000) }, { aborts: false, echoes: /still changing speed after 2\.5s \(5600 RPM\)\. The spindle accel time/ });
+	go("ramp time long enough", { ...S24k, globals: arbor({ arborWizardRamp: [[10, 10]] }), daemon: ramps(up, 24000) },
+		{ aborts: false, quiet: /still changing|not at speed/, minMs: 9000, maxMs: 9250 });
+	go("stops speeding up below the speed", { ...S24k, daemon: ramps((sec) => Math.min(14000, 2800 * sec), 24000) },
+		{ aborts: false, echoes: /not at speed after 8s \(14000 RPM\)/, minMs: 8000, maxMs: 8250 });
+	go("speeding up for longer than the limit", { ...S24k, daemon: ramps((sec) => 500 * sec, 24000) },
+		{ aborts: false, echoes: /not at speed after 30s/, minMs: 30000, maxMs: 30250 });
+	go("speeding up for longer than 3x the ramp time", { ...S24k, globals: arbor({ arborWizardRamp: [[12, 12]] }), daemon: ramps((sec) => 500 * sec, 24000) },
+		{ aborts: false, echoes: /not at speed after 36s/, minMs: 36000, maxMs: 36250 });
+	go("trips while speeding up", { ...S24k, daemon: ramps((sec) => (sec < 5 ? 2800 * sec : 14000 - 5000 * (sec - 4)), 24000) },
+		{ aborts: /doesn't report it running/, maxMs: 11000 });
+	go("VFD stops answering past the ramp time", { ...S24k, daemon: ramps(up, 24000, (ctx, sec) => { if (sec >= 6) ctx.g.arborVFDCommLost[0] = true; }) },
+		{ aborts: /isn't responding/, minMs: 6000, maxMs: 6250 });
+	go("slowing down past the decel time", { globals: arbor({ arborWizardRamp: [[2.5, 2.5]], arborVFDStatus: [[true, 1, 400, 24000, true]] }), rrfState: "forward", rrfCurrent: 24000,
+		daemon: ramps((sec) => Math.max(9000, 24000 - 2500 * sec), 9000) }, { aborts: false, echoes: /The spindle decel time/, quiet: /not at speed/, minMs: 6000, maxMs: 6250 });
+	go("changing direction at the same speed", { globals: arbor({ arborWizardRamp: [[2.5, 2.5]], arborVFDStatus: [[true, -1, 150, 9000, true]] }), rrfState: "reverse", rrfCurrent: 9000,
+		daemon: (ctx) => { const t = (ctx.om.t - 100000) / 1000; const r = Math.abs(9000 - 3000 * Math.floor(t)); ctx.g.arborVFDStatus[0] = [r > 0, 1, r / 60, Math.min(9000, r), t >= 6]; } },
+		{ aborts: false, echoes: /stable after 6s/, quiet: /not at speed/, minMs: 6000, maxMs: 6250 });
+	// M7000 varies the speed around the commanded one: no reason to wait past the ramp time.
+	go("variable spindle speed", { ...S24k, params: { S: 12000 }, daemon: (ctx) => { const r = 12000 + (Math.floor(ctx.om.t / 1000) % 2 ? 250 : -250); ctx.g.arborVFDStatus[0] = [true, 1, r / 60, r, false]; } },
+		{ aborts: false, echoes: /not at speed after 2\.5s/, minMs: 2500, maxMs: 2750 });
 
 	// #183: ArborCTL's ramp, not nxt's.
 	const ramp4 = arbor({ arborWizardRamp: [[4, 3]] });
