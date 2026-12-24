@@ -75,12 +75,14 @@ if { var.arbor && exists(global.arborWizardRamp) }
                 set var.decelSec = { global.arborWizardRamp[var.spindleID][1] }
 
 var dwellTime = { var.accelSec }
+var rampName = "accel"
 if { exists(param.D) }
     set var.dwellTime = { param.D }
 elif { exists(param.S) }
     ; Slowing down: wait up to the deceleration time
     if { spindles[var.spindleID].current > param.S }
         set var.dwellTime = { var.decelSec }
+        set var.rampName = "decel"
 
 ; Don't start a spindle ArborCTL can't control: the job would cut with it stopped,
 ; or ArborCTL couldn't stop it. M5 too, in case it's already running.
@@ -137,10 +139,20 @@ if { !var.arbor }
 ; have read the VFD before it, and the next one may read it before sending the M4.
 ; On a busy machine a pass took about 2 s, longer than the ramp time, so wait past
 ; the ramp time for that reading, at most 20 s more (#182).
+; Past the ramp time, keep waiting while the VFD's speed is still changing (by more
+; than 60 RPM within 3 s), up to 3 times the ramp time or 30 s, whichever is longer, so
+; the job doesn't cut before the spindle is at speed (#194). Changes within 5% of the
+; commanded speed don't count: M7000 varies the speed all the time.
 var startMs = { state.upTime * 1000 + state.msUpTime }
 var nowMs = { var.startMs }
 var endMs = { var.startMs + var.dwellTime * 1000 }
 var staleMs = { var.endMs + 20000 }
+var capMs = { var.startMs + max(var.dwellTime * 3000, 30000) }
+var rpm = { global.arborVFDStatus[var.spindleID] != null ? abs(global.arborVFDStatus[var.spindleID][3]) : 0 }
+var lastRpm = { var.rpm }
+var movedMs = { var.startMs - 3000 }
+var cmdRpm = 0
+var told = false
 var fresh = { var.passes0 < 0 }
 var gotReady = false
 var noReply = false
@@ -154,15 +166,27 @@ while { var.waiting }
     elif { var.fresh && global.arborVFDStatus[var.spindleID] != null && global.arborVFDStatus[var.spindleID][4] }
         set var.gotReady = true
         set var.waiting = false
-    elif { var.nowMs >= var.endMs && (var.fresh || var.nowMs >= var.staleMs) }
-        set var.waiting = false
     else
-        G4 P250
-        set var.nowMs = { state.upTime * 1000 + state.msUpTime }
+        if { global.arborVFDStatus[var.spindleID] != null }
+            set var.rpm = { abs(global.arborVFDStatus[var.spindleID][3]) }
+        if { abs(var.rpm - var.lastRpm) > 60 }
+            set var.lastRpm = { var.rpm }
+            set var.cmdRpm = { abs(spindles[var.spindleID].active) }
+            if { abs(var.rpm - var.cmdRpm) > var.cmdRpm * 0.05 }
+                set var.movedMs = { var.nowMs }
+        if { var.nowMs >= var.endMs && (var.fresh || var.nowMs >= var.staleMs) && (var.nowMs >= var.capMs || var.nowMs - var.movedMs >= 3000) }
+            set var.waiting = false
+        else
+            if { !var.told && var.fresh && var.nowMs >= var.endMs }
+                set var.told = true
+                var hint = { "The spindle " ^ var.rampName ^ " time may be too short." }
+                echo { "nxt: Spindle #" ^ var.spindleID ^ " still changing speed after " ^ var.dwellTime ^ "s (" ^ floor(var.rpm) ^ " RPM). " ^ var.hint }
+            G4 P250
+            set var.nowMs = { state.upTime * 1000 + state.msUpTime }
 
 if { var.gotReady }
-    if { !global.nxtExpertMode }
-        echo { "nxt: Spindle #" ^ var.spindleID ^ " stable" }
+    if { !global.nxtExpertMode || var.told }
+        echo { "nxt: Spindle #" ^ var.spindleID ^ " stable after " ^ floor((var.nowMs - var.startMs) / 1000) ^ "s" }
     M99
 
 ; The ramp time, or how long it waited if it waited longer for ArborCTL.
@@ -170,12 +194,12 @@ var waited = { var.dwellTime }
 if { var.nowMs - var.endMs >= 500 }
     set var.waited = { floor((var.nowMs - var.startMs) / 1000) }
 
-; Running but not yet at speed: carry on, as before.
+; Running, but not at speed and no longer getting there: carry on with a warning.
 var vfdRun = false
 if { var.fresh && !var.noReply && global.arborVFDStatus[var.spindleID] != null }
     set var.vfdRun = { global.arborVFDStatus[var.spindleID][0] }
 if { var.vfdRun }
-    echo { "nxt: Spindle #" ^ var.spindleID ^ " not at speed after " ^ var.waited ^ "s — continuing" }
+    echo { "nxt: Spindle #" ^ var.spindleID ^ " not at speed after " ^ var.waited ^ "s (" ^ floor(var.rpm) ^ " RPM) — continuing" }
     M99
 
 ; Not confirmed running: stop the job rather than cut with the spindle stopped.
