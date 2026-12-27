@@ -283,9 +283,9 @@ properties = {
     ],
     value: "none"
   },
-  fourthAxisIsTable: {
-    title: "4th Axis is a table",
-    description: "True - table, false - rotary",
+  fourthAxisReverse: {
+    title: "Reverse 4th axis direction",
+    description: "Reverses the direction of the A axis. Leave it off for a Spit Roast set up with the MosFourthAxis plugin.",
     group: "multiAxis",
     scope: "post",
     type: "boolean",
@@ -1087,18 +1087,30 @@ function setWorkPlane(abc) {
 
 function onOpen() {
   // Configure 4th axis if enabled.
+  // The rotary turns the part, so it is a table axis. The default direction
+  // (negative axis vector) gives the same A sign as the Spit Roast beta post.
+  // The range is not cyclic: A angles run on continuously (RRF doesn't take
+  // the short way round on a Cartesian machine), within the MosFourthAxis
+  // limits of M208 A-3600:3600.
   if (getProperty("fourthAxisAround") != "none") {
+    var sign = getProperty("fourthAxisReverse") ? 1 : -1;
     var aAxis = createAxis({
       coordinate: 0,
-      table: getProperty("fourthAxisIsTable"),
-      axis: [(getProperty("fourthAxisAround") == "x" ? 1 : 0), (getProperty("fourthAxisAround") == "y" ? 1 : 0), 0],
-      cyclic: true,
-      range: [-180, 180],
-      preference: 0
+      table: true,
+      axis: [(getProperty("fourthAxisAround") == "x" ? sign : 0), (getProperty("fourthAxisAround") == "y" ? sign : 0), 0],
+      cyclic: false,
+      range: [-3600, 3600],
+      preference: 0,
+      tcp: false
     });
     machineConfiguration = new MachineConfiguration(aAxis);
     setMachineConfiguration(machineConfiguration);
-    optimizeMachineAngles2(1); // map tip mode
+    // Have the post engine work out inverse-time (G93) feeds from the real
+    // tool-tip path. It passes FEED_INVERSE_TIME to onLinear5D for moves where
+    // A turns, and a normal feed otherwise.
+    machineConfiguration.setMultiAxisFeedrate(FEED_INVERSE_TIME, 99999.9999, INVERSE_MINUTES, 0.5, 1.0);
+    setMachineConfiguration(machineConfiguration);
+    optimizeMachineAngles2(OPTIMIZE_AXIS); // TCP is off, so the tool tip is mapped to machine XYZ
   }
 
   if (!machineConfiguration.isMachineCoordinate(0)) {
@@ -1381,9 +1393,19 @@ function onSection() {
     writeln("");
   }
 
+  if (currentSection.isMultiAxis() && !machineConfiguration.isMultiAxisConfiguration()) {
+    error("Multi-axis simultaneous toolpath is not supported: set 'Fourth axis mounted along' to X or Y.");
+    return;
+  }
+
   // If the work plane is changing, set it.
   if (newWorkPlane) {
-    if (machineConfiguration.isMultiAxisConfiguration()) {
+    if (currentSection.isMultiAxis()) {
+      // Simultaneous moves come in machine coordinates: drop any indexed
+      // rotation and turn A to the toolpath's start angle.
+      cancelTransformation();
+      setWorkPlane(currentSection.getInitialToolAxisABC());
+    } else if (machineConfiguration.isMultiAxisConfiguration()) {
       var abc = getWorkPlaneMachineABC(currentSection.workPlane);
       setWorkPlane(abc); // Writes the G0 A# move
     } else {
@@ -1514,6 +1536,11 @@ function onSectionEnd() {
   if (feedMode == 93) {
     writeBlock(gCodes.format(94));
     feedMode = 94;
+  }
+
+  // A simultaneous section leaves A wherever the path ended: force the next index to be output.
+  if (currentSection.isMultiAxis()) {
+    currentWorkPlaneABC = undefined;
   }
 
   // Reset all variable outputs ready for the next section
@@ -1897,16 +1924,24 @@ function onRapid5D(_x, _y, _z, _a, _b, _c) {
   var b = bVar.format(_b);
   var c = cVar.format(_c);
 
-  writeBlock(gCodesF.format(0), x, y, z, a, b, c);
+  if (x || y || z || a || b || c) {
+    writeBlock(gCodesF.format(0), x, y, z, a, b, c);
+  }
 
   currentMachineABC = new Vector(_a, _b, _c);
   fVar.reset();
 }
 
-function onLinear5D(_x, _y, _z, _a, _b, _c, feed) {
-  if (feedMode != 93) {
+function onLinear5D(_x, _y, _z, _a, _b, _c, feed, feedMode5D) {
+  // The engine gives an inverse-time value when the rotary axis moves, units/min otherwise.
+  var inverse = (feedMode5D == FEED_INVERSE_TIME);
+  if (inverse && feedMode != 93) {
     writeBlock(gCodes.format(93));
     feedMode = 93;
+  } else if (!inverse && feedMode == 93) {
+    writeBlock(gCodes.format(94));
+    feedMode = 94;
+    fVar.reset();
   }
 
   var x = xVar.format(_x);
@@ -1916,23 +1951,9 @@ function onLinear5D(_x, _y, _z, _a, _b, _c, feed) {
   var b = bVar.format(_b);
   var c = cVar.format(_c);
 
-  // G93 F = feedrate / distance. Use XYZ distance, or rotary angle (degrees)
-  // if the move is purely rotary.
-  var start = getCurrentPosition();
-  var startABC = currentMachineABC || new Vector(0, 0, 0);
-  var dist = Vector.diff(new Vector(_x, _y, _z), start).length;
-
-  if (dist < 1e-4) {
-    var distA = Math.abs(_a - startABC.x);
-    if (distA > 180) { distA = 360 - distA; }
-    dist = distA;
-  }
-
-  var f = (dist > 1e-5) ? feed / dist : feed;
-
+  // RRF needs F on every G93 move.
   if (x || y || z || a || b || c) {
-    inverseTimeOutput.reset();
-    writeBlock(gCodesF.format(1), x, y, z, a, b, c, inverseTimeOutput.format(f));
+    writeBlock(gCodesF.format(1), x, y, z, a, b, c, inverse ? inverseTimeOutput.format(feed) : fVar.format(feed));
   }
 
   currentMachineABC = new Vector(_a, _b, _c);
