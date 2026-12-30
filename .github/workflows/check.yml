@@ -51,6 +51,15 @@ jobs:
       - name: Check the bore/boss centre doesn't depend on the start position
         run: node dist/check-circle-fit.mjs
 
+  corner-intersect:
+    name: Corner probe intersection
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the corner is right on a nearly square part
+        run: node dist/check-corner-intersect.mjs
+
   macro-line-length:
     name: Macro line length (RRF ≤255)
     runs-on: ubuntu-latest

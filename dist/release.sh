@@ -11,6 +11,8 @@ echo "Checking RRF macro line lengths (max 200)..."
 node "${ROOT}/dist/check-gcode-line-length.mjs" || exit 1
 echo "Checking the G6500/G6501 circle fit..."
 node "${ROOT}/dist/check-circle-fit.mjs" || exit 1
+echo "Checking the corner probe intersection..."
+node "${ROOT}/dist/check-corner-intersect.mjs" || exit 1
 echo "Checking M98 must not invoke numbered M####/G#### macros..."
 node "${ROOT}/dist/check-m98-numbered-meta.mjs" || exit 1
 echo "Checking probe pin polarity at boot..."
