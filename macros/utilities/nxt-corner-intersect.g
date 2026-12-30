@@ -47,65 +47,29 @@ if { var.xFace1pt && var.yFace1pt }
     echo "nxt-corner-intersect: 1+1 pt corner X=" ^ var.x1 ^ " Y=" ^ var.y3
     M99
 
-; Build slopes; 1-pt X-face → vertical; 1-pt Y-face → horizontal
-var m1 = { null }
-var m2 = { null }
-var c1 = 0
-var c2 = 0
+; Each face is a line from its first touch: X face x = x1 + kX * (y - y1), Y face y = y3 + kY * (x - x3).
+; On a nearly square part both slopes are close to 0. Never use the X face's dy/dx: it's huge there,
+; and y = m * x + c then loses up to tenths of a mm in RRF's 32-bit floats (#199).
+; A 1-pt face is taken as square to its axis: slope 0.
+var kX = 0
+var kY = 0
 
-if { var.xFace1pt }
-    set var.m1 = { null }
-else
-    var dx1 = { var.x2 - var.x1 }
-    if { abs(var.dx1) < 0.0005 }
-        set var.m1 = { null }
-    else
-        set var.m1 = { (var.y2 - var.y1) / var.dx1 }
-        set var.c1 = { var.y1 - (var.m1 * var.x1) }
+if { !var.xFace1pt }
+    if { abs(var.y2 - var.y1) < 0.0005 }
+        abort { "nxt-corner-intersect: X-face touches have the same Y — cannot intersect" }
+    set var.kX = { (var.x2 - var.x1) / (var.y2 - var.y1) }
 
-if { var.yFace1pt }
-    set var.m2 = { 0 }
-    set var.c2 = { var.y3 }
-else
-    var dx2 = { var.x4 - var.x3 }
-    if { abs(var.dx2) < 0.0005 }
-        set var.m2 = { null }
-    else
-        set var.m2 = { (var.y4 - var.y3) / var.dx2 }
-        set var.c2 = { var.y3 - (var.m2 * var.x3) }
+if { !var.yFace1pt }
+    if { abs(var.x4 - var.x3) < 0.0005 }
+        abort { "nxt-corner-intersect: Y-face touches have the same X — cannot intersect" }
+    set var.kY = { (var.y4 - var.y3) / (var.x4 - var.x3) }
 
-var xIntersect = { null }
-var yIntersect = { null }
-
-if { var.m1 == null && var.m2 == null }
-    abort { "nxt-corner-intersect: Both faces vertical — cannot intersect" }
-elif { var.m1 == null }
-    set var.xIntersect = { var.x1 }
-    if { var.m2 == 0 }
-        set var.yIntersect = { var.y3 }
-    else
-        set var.yIntersect = { var.m2 * var.xIntersect + var.c2 }
-elif { var.m2 == null }
-    set var.xIntersect = { var.x3 }
-    if { var.m1 == 0 }
-        set var.yIntersect = { var.y1 }
-    else
-        set var.yIntersect = { var.m1 * var.xIntersect + var.c1 }
-elif { var.m1 == 0 && var.m2 == 0 }
-    abort { "nxt-corner-intersect: Both faces horizontal — cannot intersect" }
-elif { var.m1 == 0 }
-    set var.yIntersect = { var.y1 }
-    set var.xIntersect = { (var.yIntersect - var.c2) / var.m2 }
-elif { var.m2 == 0 }
-    set var.yIntersect = { var.y3 }
-    set var.xIntersect = { (var.yIntersect - var.c1) / var.m1 }
-else
-    set var.xIntersect = { (var.c2 - var.c1) / (var.m1 - var.m2) }
-    set var.yIntersect = { (var.m1 * var.xIntersect) + var.c1 }
+; Distance along Y from the first X-face touch to the corner
+var cornerDY = { ((var.y3 - var.y1) + var.kY * (var.x1 - var.x3)) / (1 - var.kX * var.kY) }
+var xIntersect = { var.x1 + var.kX * var.cornerDY }
+var yIntersect = { var.y1 + var.cornerDY }
 
 if { isnan(var.xIntersect) || isnan(var.yIntersect) }
-    abort { "nxt-corner-intersect: Could not calculate intersection" }
-if { var.xIntersect == null || var.yIntersect == null }
     abort { "nxt-corner-intersect: Could not calculate intersection" }
 
 set global.nxtFaceCornerX = { var.xIntersect }
