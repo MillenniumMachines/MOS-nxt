@@ -24,8 +24,9 @@ The FreeCAD `PostProcessor` base class handles these features through the machin
 - `_convert_spindle_command` adds the `.9` wait suffix so RRF blocks until the spindle reaches speed.
 - `_convert_dwell` emits `G4 P` as `G4 S`. FreeCAD's `P` is in seconds, but RRF reads `G4 P` as milliseconds. This matters for translated `G82` cycles and for a non-zero `toolhead_wait` or `coolant_delay`.
 - `_convert_fixture` parks before a WCS change, then optionally probes and emits M5011.
+- `_check_spindle_started` refuses an operation that would move with the spindle stopped, unless `allow_zero_rpm` is on: a tool controller without a speed, or a WCS change after the tool change, where `G27` and `G6600` stop the spindle and FreeCAD writes no new tool change. The legacy post refuses the same jobs.
 - `_convert_coolant_command` labels coolant commands inserted by FreeCAD.
-- `_delay_leading_z`, called from `_convert_item_commands`, moves a leading Z-only approach after the first XY move.
+- `_delay_leading_z`, called from `_expand_xy_before_z`, moves a leading Z-only approach after the first XY move, unless it goes up.
 - `get_sanity_checks` warns about rotary axes, multiple spindles, and disabled version checks.
 - `_optimize_duplicates_doubles` and `_convert_linear_move` implement the arc-start restatement after plane changes; see "Parity with the legacy post's v0.7.0 fixes" in the README.
 
@@ -41,7 +42,13 @@ Compatibility fixes:
 
 FreeCAD commonly emits `G0 Z5` followed by `G0 X.. Y..`. After a tool change, the machine is parked above the toolsetter. Descending before traversing can send the XY move through the toolsetter, so the post defers the leading pure-Z move until after the first XY move.
 
-Only pure-Z moves are deferred; legacy also deferred combined XYZ moves. Any deferred move left at the end of an operation is emitted rather than dropped. The held move is flushed before the next move, so a coolant-on between them still precedes the descent. The reorder runs after the base class's axis-word deduplication; this is safe because a pure-Z move and an XY move touch disjoint axes.
+FreeCAD 26.3 follows the `G0 Z5` of some operations (Adaptive with a helix entry, Facing) with a combined `G0 X.. Y.. Z5`. Its own `xy_before_z_after_tool_change` only looks at the first move, so that rapid would drop on a diagonal from over the toolsetter. The post splits it into XY and then Z when it goes down. The tool counts as parked high after a change to another tool, after the first WCS, and after a rotary index with a Pre-Rotary Move. Elsewhere `_height_after` takes its height from the last Z, or from a drill cycle's `R`. A combined rapid from a lower or unknown height stays whole. FreeCAD #34783 (weekly-2026.12.23, not in 26.3) splits it after a tool change, but not after a rotary index.
+
+FreeCAD follows every WCS but the first with its own `G0 Z` down to clearance height. The post writes that after `G27`, `G6600` and `M5011`, so before a tool change it would only take the old tool or the touch probe down first. `_expand_xy_before_z` drops it when a tool change comes before the next operation. Without one it stays, because the probe may stand lower than that; the post only accepts such a job with `allow_zero_rpm` on.
+
+A leading Z that goes up keeps FreeCAD's order. If the next operation with the same tool has a higher clearance height, for example over a clamp, the tool rises first and then crosses. The legacy post crosses at the old height.
+
+Any deferred move left at the end of an operation is emitted rather than dropped. The held move is flushed before the next move, so a coolant-on between them still precedes the descent. The reorder runs during expansion, before axis-word deduplication, and applies regardless of `xy_before_z_after_tool_change`.
 
 ## Upstream FreeCAD behavior
 

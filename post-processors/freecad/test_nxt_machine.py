@@ -3,7 +3,8 @@
 
 FreeCAD's modules are replaced with small stubs so the post imports under plain
 python3. Covers the MQTT tool telemetry (payload helpers, tool-change and
-per-file event logic), the tool names and the tool-number check.
+per-file event logic), the tool names, the tool-number and spindle checks, and
+the approach after a tool change.
 Run: python3 post-processors/freecad/test_nxt_machine.py
 
 Do not name this file *_post.py: FreeCAD imports every such file on its post
@@ -45,6 +46,9 @@ class _StubPostProcessor:
     def _expand_prefix(self, postables):
         pass
 
+    def _expand_xy_before_z(self, postables):
+        pass
+
     def _convert_item_commands(self, item, gcode_lines):
         gcode_lines.append(f"(item {item.label})")
 
@@ -83,9 +87,21 @@ def _stub_module(name, **attrs):
     return module
 
 
+class _StubPathCommand:
+    def __init__(self, name, parameters=None, annotations=None):
+        self.Name = name
+        self.Parameters = dict(parameters or {})
+        self.Annotations = dict(annotations or {})
+
+
+class _StubPath:
+    def __init__(self, commands=()):
+        self.Commands = list(commands)
+
+
 _log = types.SimpleNamespace(debug=lambda *a: None, error=lambda *a: None, warning=lambda *a: None)
 _stub_module("FreeCAD", Qt=types.SimpleNamespace(translate=lambda _ctx, text: text))
-_stub_module("Path", Log=_log)
+_stub_module("Path", Log=_log, Command=_StubPathCommand, Path=_StubPath)
 _stub_module("Path.Post")
 _stub_module("Path.Post.Processor", PostProcessor=_StubPostProcessor)
 _stub_module("Path.Post.Utils", FilenameGenerator=_StubFilenameGenerator)
@@ -835,6 +851,212 @@ class TestToolNumbers(unittest.TestCase):
         pp = _make_post(MQTT_TELEMETRY=False)
         job = types.SimpleNamespace(Operations=types.SimpleNamespace(Group=[_op(5, "6mm")]))
         self.assertEqual(pp.get_sanity_checks(job), [])
+
+
+def _item(item_type, *lines, number=None, label="item"):
+    """A postable whose path holds the given G-code lines."""
+    commands = []
+    for line in lines:
+        name, *words = line.split()
+        commands.append(
+            _StubPathCommand(name, {word[0]: float(word[1:]) for word in words}, {"line": line})
+        )
+    return types.SimpleNamespace(
+        item_type=item_type, label=label, data={"tool_number": number}, path=_StubPath(commands)
+    )
+
+
+def _tool(number, rpm=10000):
+    lines = [f"M6 T{number}"] + ([f"M3 S{rpm}"] if rpm else [])
+    return _item("tool_controller", *lines, number=number, label=f"TC: tool {number}")
+
+
+class TestApproach(unittest.TestCase):
+    """From where the tool is parked high, the first move goes over the part, then down."""
+
+    TWO_MOVES = ("G0 Z5", "G0 X10 Y20", "G0 Z3", "G1 Z-1")
+    COMBINED = ("G0 Z5", "G0 X10 Y20 Z5", "G0 Z3", "G1 Z-1")
+
+    @staticmethod
+    def _moves(item):
+        return [
+            " ".join([c.Name] + [f"{k}{v:g}" for k, v in c.Parameters.items()])
+            for c in item.path.Commands
+        ]
+
+    def _run(self, *items, **values):
+        _make_post(**values)._expand_xy_before_z([("allitems", list(items))])
+        return self._moves(items[-1])
+
+    def test_two_moves_after_a_tool_change(self):
+        self.assertEqual(
+            self._run(_tool(5), _item("operation", *self.TWO_MOVES)),
+            ["G0 X10 Y20", "G0 Z5", "G0 Z3", "G1 Z-1"],
+        )
+
+    def test_combined_rapid_after_a_tool_change_is_split(self):
+        op = _item("operation", *self.COMBINED)
+        self.assertEqual(
+            self._run(_tool(5), op), ["G0 X10 Y20", "G0 Z5", "G0 Z5", "G0 Z3", "G1 Z-1"]
+        )
+        self.assertEqual(op.path.Commands[0].Annotations, {"line": "G0 X10 Y20 Z5"})
+
+    def test_combined_rapid_alone_and_a_comment_before_it(self):
+        self.assertEqual(
+            self._run(_tool(5), _item("operation", "(Adaptive)", "G0 X10 Y20 Z5 F0")),
+            ["(Adaptive)", "G0 X10 Y20 F0", "G0 Z5"],
+        )
+
+    def test_a_feed_move_stays_whole(self):
+        self.assertEqual(
+            self._run(_tool(5), _item("operation", "G1 X10 Y20 Z-1 F5")), ["G1 X10 Y20 Z-1 F5"]
+        )
+
+    def test_operation_without_moves_keeps_the_tool_parked(self):
+        self.assertEqual(
+            self._run(_tool(5), _item("operation", "M0"), _item("operation", "G0 X1 Y2 Z5")),
+            ["G0 X1 Y2", "G0 Z5"],
+        )
+
+    def test_next_operation_with_the_same_tool_stays_whole(self):
+        # The tool may be lower than this Z: crossing first would be worse than the diagonal.
+        for between in ([], [_tool(5, 8000)]):
+            with self.subTest(speed_change=bool(between)):
+                first = _item("operation", *self.TWO_MOVES)
+                self.assertEqual(
+                    self._run(_tool(5), first, *between, _item("operation", "G0 X1 Y2 Z30")),
+                    ["G0 X1 Y2 Z30"],
+                )
+
+    def test_higher_clearance_goes_up_before_crossing(self):
+        for name, first in (
+            ("retract", self.TWO_MOVES + ("G0 Z5",)),
+            ("drill cycle", ("G0 Z5", "G0 X10 Y20", "G81 X10 Y20 Z-4 R5")),
+        ):
+            for approach in (("G0 X1 Y2",), ("G0 X1 Y2 Z30",)):
+                with self.subTest(first=name, approach=approach):
+                    second = ("G0 Z30", *approach, "G0 Z3")
+                    self.assertEqual(
+                        self._run(_tool(5), _item("operation", *first), _item("operation", *second)),
+                        list(second),
+                    )
+
+    def test_lower_clearance_crosses_before_going_down(self):
+        first = _item("operation", "G0 Z30", "G0 X10 Y20", "G1 Z-1", "G0 Z30")
+        for approach, expected in (
+            (("G0 X1 Y2",), ["G0 X1 Y2", "G0 Z5"]),
+            (("G0 X1 Y2 Z5",), ["G0 X1 Y2", "G0 Z5", "G0 Z5"]),
+        ):
+            with self.subTest(approach=approach):
+                self.assertEqual(
+                    self._run(_tool(5), first, _item("operation", "G0 Z5", *approach)), expected
+                )
+
+    def test_unknown_height_crosses_first(self):
+        custom = _item("operation", *self.TWO_MOVES, "G27")
+        self.assertEqual(
+            self._run(_tool(5), custom, _item("operation", "G0 Z30", "G0 X1 Y2")),
+            ["G0 X1 Y2", "G0 Z30"],
+        )
+
+    def test_after_a_rotary_index(self):
+        first = _item("operation", *self.TWO_MOVES)
+        for retract, expected in (
+            ("G53 G0 Z0", ["G0 X1 Y2", "G0 Z14"]),
+            ("", ["G0 X1 Y2 Z14"]),  # nothing raised the tool
+        ):
+            with self.subTest(retract=retract):
+                self.assertEqual(
+                    self._run(
+                        _tool(5), first, _item("rotation", "G0 A90"),
+                        _item("operation", "G0 X1 Y2 Z14"), PRE_ROTARY_MOVE=retract,
+                    ),
+                    expected,
+                )
+
+    def test_after_a_wcs_change(self):
+        for fixture, expected in (
+            (["G54"], ["G0 X1 Y2", "G0 Z5"]),
+            (["G55", "G0 Z5"], ["G0 X1 Y2 Z5"]),  # FreeCAD has already come down
+        ):
+            with self.subTest(fixture=fixture):
+                self.assertEqual(
+                    self._run(_item("fixture", *fixture), _item("operation", "G0 X1 Y2 Z5")),
+                    expected,
+                )
+
+    def test_wcs_change_before_a_tool_change_stays_up(self):
+        # The old tool, or the touch probe, is still in the spindle there.
+        for between in ([], [_item("command", "M0")]):
+            with self.subTest(block_between=bool(between)):
+                fixture = _item("fixture", "G55", "G0 Z5")
+                op = _item("operation", *self.TWO_MOVES)
+                moves = self._run(
+                    _tool(5), _item("operation", *self.TWO_MOVES), fixture, *between, _tool(5), op
+                )
+                self.assertEqual(self._moves(fixture), ["G55"])
+                self.assertEqual(moves, ["G0 X10 Y20", "G0 Z5", "G0 Z3", "G1 Z-1"])
+
+    def test_wcs_change_without_a_tool_change_keeps_its_height(self):
+        # The probe may stand lower than clearance height. A tool change after the operation
+        # doesn't count.
+        fixture = _item("fixture", "G55", "G0 Z5")
+        self._run(fixture, _item("operation", *self.TWO_MOVES), _tool(6))
+        self.assertEqual(self._moves(fixture), ["G55", "G0 Z5"])
+
+
+class TestSpindleStarted(unittest.TestCase):
+    """Posting refuses an operation that would move with the spindle stopped."""
+
+    @staticmethod
+    def _check(*sections, **values):
+        values.setdefault("PROBE_MODE", "ON_CHANGE")
+        pp = _make_post(MQTT_TELEMETRY=False, **values)
+        pp._check_spindle_started([(str(i), list(items)) for i, items in enumerate(sections)])
+
+    @staticmethod
+    def _op(label="Adaptive"):
+        return _item("operation", "(Adaptive)", "G0 X1 Y2", "G1 Z-1", label=label)
+
+    def test_running_spindle(self):
+        self._check([_item("fixture", "G54"), _tool(5), self._op(), _tool(6), self._op()])
+
+    def test_tool_without_a_speed(self):
+        items = [_item("fixture", "G54"), _tool(5), self._op(), _tool(37, 0), self._op("Slot")]
+        with self.assertRaisesRegex(ValueError, "before operation Slot. TC: tool 37 has no"):
+            self._check(items)
+        self._check(items, ALLOW_ZERO_RPM=True)
+
+    def test_operation_without_moves_is_fine(self):
+        self._check([_tool(5, 0), _item("operation", "(note)", "M0")])
+
+    def test_operation_that_starts_its_own_spindle(self):
+        self._check([_tool(5, 0), _item("operation", "M3 S9000", "G0 X1")])
+
+    def test_wcs_change_stops_the_spindle(self):
+        for name, items in (
+            ("ordered by tool", [_tool(5), _item("fixture", "G54"), self._op()]),
+            ("two WCSs, one tool", [_item("fixture", "G54"), _tool(5), self._op(),
+                                    _item("fixture", "G55", "G0 Z5"), self._op("Second")]),
+        ):
+            with self.subTest(name):
+                with self.assertRaisesRegex(ValueError, "The change to G5[45] before it stops"):
+                    self._check(items)
+
+    def test_first_wcs_without_probing_or_park(self):
+        # _convert_fixture() writes neither a park nor a probe there.
+        for mode in ("NONE", "AT_START"):
+            with self.subTest(mode):
+                self._check([_tool(5), _item("fixture", "G54"), self._op()], PROBE_MODE=mode)
+
+    def test_tool_change_after_the_wcs_change(self):
+        self._check([_item("fixture", "G54"), _tool(5), self._op(),
+                     _item("fixture", "G55", "G0 Z5"), _tool(6), self._op()])
+
+    def test_each_output_file_needs_its_own_start(self):
+        with self.assertRaisesRegex(ValueError, "The change to G55"):
+            self._check([_item("fixture", "G54"), _tool(5), self._op()],
+                        [_item("fixture", "G55", "G0 Z5"), self._op()])
 
 
 class TestRotationStrategy(unittest.TestCase):

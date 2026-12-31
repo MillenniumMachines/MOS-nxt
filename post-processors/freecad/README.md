@@ -15,7 +15,7 @@ Targets the **nxt v0.7.0** line. Implementation details and upstream FreeCAD beh
 | `machines/*.fcm` | — | machine definitions, see below |
 | `tools/compare_gcode.py` | — | semantic diff between the two posts' output |
 | `tools/post_cli.py` | — | post a job to G-code headlessly, without the GUI |
-| `test_nxt_machine.py` | — | tests for the machine post's MQTT telemetry, tool names and tool-number check, runs without FreeCAD |
+| `test_nxt_machine.py` | — | tests for the machine post's MQTT telemetry, tool names, tool-number and spindle checks, and approach moves, runs without FreeCAD |
 
 ### Included machine definitions
 
@@ -118,7 +118,7 @@ To read the firmware values, send `M208` and `M203` with no parameters in the nx
 
 ### Workflow preferences, not machine facts
 
-These sit in `postprocessor.properties` and are yours to set: `probe_mode` (`AT_START`, `ON_CHANGE`, `NONE`), `home_before_start`, `vssc` with `vssc_period` and `vssc_variance`, `output_tools`, `output_job_setup`, and `allow_zero_rpm`. The shipped values are `ON_CHANGE` probing, homing on, VSSC on at 4000 ms / 200 rpm. Change these to match your needs! The optional MQTT settings are covered in [MQTT telemetry](#mqtt-telemetry-optional).
+These sit in `postprocessor.properties` and are yours to set: `probe_mode` (`AT_START`, `ON_CHANGE`, `NONE`), `home_before_start`, `vssc` with `vssc_period` and `vssc_variance`, `output_tools`, `output_job_setup`, and `allow_zero_rpm`. The shipped values are `ON_CHANGE` probing, homing on, VSSC on at 4000 ms / 200 rpm. Change these to match your needs! With `allow_zero_rpm` off, the post refuses an operation that would run with the spindle stopped; turn it on for a drag knife. The optional MQTT settings are covered in [MQTT telemetry](#mqtt-telemetry-optional).
 
 One field is deliberately zero and worth understanding before changing: `toolheads[0].toolhead_wait` is `0.0` because this post emits `M3.9`, which already blocks until the spindle reaches speed. Setting it non-zero adds a `G4` dwell on top, so you would wait twice. Raise it only if your spindle genuinely does not reach speed by the time `M3.9` returns (if you have run the nxt config wizard, this should not be the case).
 
@@ -328,7 +328,7 @@ The comparison tool ignores formatting differences and compares commands and num
 
 ## Before you cut
 
-After a tool change, the post moves to XY while still at park height, then descends to clearance to avoid traversing through the toolsetter. The MillenniumOS port this tracks has been tested on over a dozen jobs there, but **nothing here has been run against nxt firmware**. **Dry-run your first job above the workpiece and verify clearance.**
+After a tool change, the post moves to XY while still at park height, then descends to clearance to avoid traversing through the toolsetter. When the next operation with the same tool has a higher clearance height, it goes up first and then across. The MillenniumOS port this tracks has been tested on over a dozen jobs there, but **nothing here has been run against nxt firmware**. **Dry-run your first job above the workpiece and verify clearance.**
 
 - The post outputs nxt-specific G/M-codes for probing, tool setup, and job preamble. It targets RRF 3.5+ with nxt macros installed.
 - Version compatibility is checked at job start via `M4005` when **version-check** is enabled (default). `M4005` matches major.minor only, so a 0.7 post runs on `v0.7.0-beta.N` / `v0.7.0-rcN` / `v0.7.x` firmware without re-exporting.
