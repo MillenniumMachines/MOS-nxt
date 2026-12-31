@@ -985,6 +985,25 @@ class TestApproach(unittest.TestCase):
                     expected,
                 )
 
+    def test_wcs_change_before_a_tool_change_stays_up(self):
+        # The old tool, or the touch probe, is still in the spindle there.
+        for between in ([], [_item("command", "M0")]):
+            with self.subTest(block_between=bool(between)):
+                fixture = _item("fixture", "G55", "G0 Z5")
+                op = _item("operation", *self.TWO_MOVES)
+                moves = self._run(
+                    _tool(5), _item("operation", *self.TWO_MOVES), fixture, *between, _tool(5), op
+                )
+                self.assertEqual(self._moves(fixture), ["G55"])
+                self.assertEqual(moves, ["G0 X10 Y20", "G0 Z5", "G0 Z3", "G1 Z-1"])
+
+    def test_wcs_change_without_a_tool_change_keeps_its_height(self):
+        # The probe may stand lower than clearance height. A tool change after the operation
+        # doesn't count.
+        fixture = _item("fixture", "G55", "G0 Z5")
+        self._run(fixture, _item("operation", *self.TWO_MOVES), _tool(6))
+        self.assertEqual(self._moves(fixture), ["G55", "G0 Z5"])
+
 
 class TestSpindleStarted(unittest.TestCase):
     """Posting refuses an operation that would move with the spindle stopped."""
