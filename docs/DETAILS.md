@@ -41,7 +41,7 @@ In nxt, **“skew” means in-plane workpiece rotation vs machine +X**, not mach
 | **M5011** (job start) | Apply **G68** per **Q** (or **G69**); set session globals only when applied |
 | Toolchange (`tpost`) | Native **G6512** uses **G53** (safe under G68). End of `tpost` always **`nxt-job-g68-restore.g`** so **G6512.2**/**G37.1** `G69` does not drop job rotation |
 | Pause / resume | Leave G68; resume re-asserts restore helper if needed |
-| **cancel.g** | Always **`nxt-job-g68-clear.g`** (`G69` + null globals) |
+| **cancel.g** | **`G27 Z1`** (raise Z, stop the spindle), then always **`nxt-job-g68-clear.g`** (`G69` + null globals) |
 | **stop.g** | Clear only when **not** paused/pausing/resuming (avoids killing mid-job rotation if `stop.g` runs on pause) |
 
 ### What this corrects vs what it does not
