@@ -26,7 +26,7 @@ if { var.tsProbeTravelAvail < 5.0 }
     M99
 var tsSamplesRaw = { exists(global.nxtToolSetterInnerSampleCount) && global.nxtToolSetterInnerSampleCount > 0 ? global.nxtToolSetterInnerSampleCount : global.nxtProbeInnerSampleCount }
 var tsSamples = { var.tsSamplesRaw < 2 ? 2 : var.tsSamplesRaw }
-; Platen default 0.02 mm — do not inherit touch-probe 0.0075 unless override is set
+; Platen default 0.02 mm — do not inherit touch-probe 0.075 unless override is set
 var tsTol = 0.02
 if { exists(global.nxtToolSetterMaxSampleSpreadMm) }
     if { global.nxtToolSetterMaxSampleSpreadMm >= 0 }
