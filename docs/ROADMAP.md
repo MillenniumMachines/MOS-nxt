@@ -184,7 +184,7 @@ Pre-releases on **`v0.7.0`** (`v0.7.0-beta.1` … `v0.7.0-rc9`). Targets **RRF /
 | RRF 3.7 migration docs + pin bump (`ci/dwc-build-ref` → v3.7.0-beta.1) | ✅ |
 | Pin bump to stable RRF / DWC 3.7.0 (`ci/dwc-build-ref` → v3.7.0) | ✅ |
 | Pin bump to RRF / DWC 3.7.1 (`ci/dwc-build-ref` → v3.7.1, #109) | ✅ |
-| Strict consecutive-pair probe tolerance (`G6512`, 3 touches, default 0.0075 mm) | ✅ (from v0.6 line) |
+| Strict consecutive-pair probe tolerance (`G6512`, 3 touches, default 0.075 mm) | ✅ (from v0.6 line) |
 | MOS → nxt configuration migration (`nxt-mos-import.g`, auto-detect on boot) | ✅ |
 | `auto-major` DWC/RRF compatibility in built `plugin.json` | ✅ |
 | Configuration panel save to SD via DWC upload API | ✅ |

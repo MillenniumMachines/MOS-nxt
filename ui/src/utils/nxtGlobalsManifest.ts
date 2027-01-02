@@ -54,7 +54,7 @@ export const NXT_GLOBAL_MANIFEST: NxtGlobalManifestEntry[] = [
   { key: 'nxtProbeDeflection', description: 'Probe deflection {X,Y,Z} mm; Z unused (always 0)' },
   { key: 'nxtProbeDeflectionBasis', description: 'X/Y steps/mm and backlash the deflection was measured with {stepsX, stepsY, backlashX, backlashY}; M4006 warns on a mismatch' },
   { key: 'nxtProbeInnerSampleCount', description: 'G6512 inner samples when R omitted (default nxt-vars.g; override nxt-user-overrides.g)' },
-  { key: 'nxtProbeMaxSampleSpreadMm', description: 'G6512 max consecutive-pair deviation (mm); 0 disables (default 0.0075 in nxt-vars.g)' },
+  { key: 'nxtProbeMaxSampleSpreadMm', description: 'G6512 max consecutive-pair deviation (mm); 0 disables (default 0.075 in nxt-vars.g)' },
   { key: 'nxtProbeSampleOuterRetries', description: 'G6512 extra sample blocks after failed spread (default nxt-vars.g)' },
   { key: 'nxtCornerOffset', description: 'Along-face inset from corner before Z dive (mm); G6508/G6509/G6520 when E omitted' },
   { key: 'nxtFaceLineN', description: 'Session: last nxt-probe-face-line point count (1 or 3)' },
